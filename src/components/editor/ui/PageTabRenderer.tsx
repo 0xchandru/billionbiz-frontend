@@ -6,6 +6,7 @@ import { CollapsibleGroup } from './CollapsibleGroup';
 import { SpacingEditor, SectionWidthEditor } from './SpacingEditor';
 import { VisibilityEditor } from './VisibilityEditor';
 import { AdvancedEditor } from './AdvancedEditor';
+import { LayoutSelector } from './LayoutSelector';
 import styles from '../../../pages/editor/EditorLayout.module.css';
 
 interface PageTabRendererProps {
@@ -18,7 +19,7 @@ interface PageTabRendererProps {
 
 export const PageTabRenderer: React.FC<PageTabRendererProps> = ({
   tabs,
-  layouts: _layouts,
+  layouts = [],
   props,
   onPropChange,
   pageName: _pageName,
@@ -32,12 +33,12 @@ export const PageTabRenderer: React.FC<PageTabRendererProps> = ({
     allTabs.push({ id: tab.id, label: tab.label });
   });
 
-  // Universal look & appearance tabs
-  allTabs.push({ id: '__look__', label: 'Look' });
+  // Universal layout & appearance tabs (replaces legacy Look tab)
+  allTabs.push({ id: '__layout__', label: 'Layout & Spacing' });
   allTabs.push({ id: '__visibility__', label: 'Visibility' });
   allTabs.push({ id: '__advanced__', label: 'Advanced' });
 
-  const [activeTabId, setActiveTabId] = useState(allTabs[0]?.id || '__look__');
+  const [activeTabId, setActiveTabId] = useState(allTabs[0]?.id || '__layout__');
   const tabsRef = useRef<HTMLDivElement>(null);
 
   // Ensure active tab is valid
@@ -50,11 +51,28 @@ export const PageTabRenderer: React.FC<PageTabRendererProps> = ({
   };
 
   const renderTabContent = () => {
-    // 1. Look & Spacing tab
-    if (validTabId === '__look__') {
+    // 1. Layout & Spacing tab
+    if (validTabId === '__layout__') {
+      const activeLayout = props._selectedLayout || props.selectedLayout || props.layout || layouts[0]?.id || '';
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          
+          {layouts.length > 0 && (
+            <div>
+              <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
+                Page Layout Preset
+              </div>
+              <LayoutSelector
+                layouts={layouts as any}
+                value={activeLayout}
+                onChange={(layoutId) => {
+                  onPropChange('_selectedLayout', layoutId);
+                  onPropChange('selectedLayout', layoutId);
+                  onPropChange('layout', layoutId);
+                }}
+              />
+            </div>
+          )}
+
           <SectionWidthEditor
             value={props.pageWidth || 'standard'}
             onChange={(v) => onPropChange('pageWidth', v)}

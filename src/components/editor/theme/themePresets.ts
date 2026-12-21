@@ -1,7 +1,33 @@
 // ============================================================
-// THEME PRESETS & DESIGN TOKENS
-// Centralized theme design tokens for Shopify-like website builder
+// THEME KITS & DESIGN SYSTEM TOKENS
+// Centralized design tokens for the BillionBiz Ecommerce Builder
 // ============================================================
+
+import type { UploadedFontPack } from './fontCatalog';
+
+export interface CustomThemeColor {
+  id: string;
+  name: string;
+  value: string;
+}
+
+export interface ThemeLoaderConfig {
+  style: 'skeleton' | 'spinner' | 'dots' | 'pulse' | 'progress' | 'bars' | 'ring';
+  size: 'small' | 'medium' | 'large';
+  color: string;
+  bgMode: 'blur' | 'solid' | 'transparent';
+  customBg: string;
+  showLogo: boolean;
+  showText: boolean;
+  loadingText: string;
+  speed: 'fast' | 'normal' | 'slow';
+  skeletonLayout?: 'storefront' | 'product' | 'minimal';
+  skeletonAnimation?: 'wave' | 'pulse';
+  skeletonBaseColor?: string;
+  skeletonHighlightColor?: string;
+  skeletonRadius?: number;
+  skeletonShowHeader?: boolean;
+}
 
 export interface ThemeColorPalette {
   brand: {
@@ -68,29 +94,59 @@ export interface ThemeTypography {
   };
 }
 
+export type ButtonHoverEffect = 'none' | 'lift' | 'glow' | 'scale' | 'shadow-pop';
+
+export interface ThemeButtonVariantStyle {
+  bg: string;
+  text: string;
+  border: string;
+  borderRadius: string;
+  fontWeight?: number;
+  hoverBg?: string;
+  hoverText?: string;
+  hoverBorder?: string;
+  hoverEffect?: ButtonHoverEffect;
+  sizePreset?: 'compact' | 'default' | 'large' | 'custom';
+  widthMode?: 'default' | 'full' | 'custom';
+  maxWidth?: number;
+  customWidth?: number;
+  paddingX?: number;
+  paddingY?: number;
+  fontSize?: number;
+  letterSpacing?: number;
+  textTransform?: 'none' | 'uppercase' | 'capitalize';
+  shadow?: 'none' | 'sm' | 'md' | 'lg';
+  hoverOpacity?: number;
+}
+
 export interface ThemeButtons {
-  primary: {
-    bg: string;
-    text: string;
-    border: string;
-    borderRadius: string;
-    fontWeight: number;
-  };
-  secondary: {
-    bg: string;
-    text: string;
-    border: string;
-    borderRadius: string;
-  };
+  primary: ThemeButtonVariantStyle & { fontWeight: number };
+  secondary: ThemeButtonVariantStyle;
+  ghost?: ThemeButtonVariantStyle;
   states: {
     hoverOpacity: number;
     hoverLift: boolean;
     focusRingColor: string;
     pressedScale: number;
     disabledOpacity: number;
+    hoverScale?: number;
   };
   style: 'filled' | 'outline' | 'ghost' | 'soft';
   shape: 'square' | 'rounded' | 'pill';
+  sizing?: {
+    sizePreset?: 'compact' | 'default' | 'large' | 'custom';
+    widthMode?: 'default' | 'full' | 'custom';
+    maxWidth?: number;
+    customWidth?: number;
+    paddingX: number;
+    paddingY: number;
+    fontSize: number;
+    letterSpacing: number;
+    textTransform: 'none' | 'uppercase' | 'capitalize';
+    borderWidth: number;
+    shadow: 'none' | 'sm' | 'md' | 'lg';
+    iconGap: number;
+  };
 }
 
 export interface ThemeEffects {
@@ -104,7 +160,9 @@ export interface ThemeEffects {
 
 export interface GlobalThemeData {
   presetName: string;
+  category?: string;
   description: string;
+  isCustomKit?: boolean;
   // Legacy backward compatibility
   colors: {
     primary: string;
@@ -122,15 +180,22 @@ export interface GlobalThemeData {
   };
   layout: {
     maxWidth: number;
+    sectionSpacing?: number;
+    gridGap?: number;
+    cardRadius?: number;
+    inputRadius?: number;
   };
   animation: {
     enableScrollReveal: boolean;
   };
-  // Full Design Tokens
+  // Full Design System Tokens
   palette: ThemeColorPalette;
+  customColors?: CustomThemeColor[];
   typography: ThemeTypography;
+  uploadedFonts?: UploadedFontPack[];
   buttons: ThemeButtons;
   effects: ThemeEffects;
+  loader?: ThemeLoaderConfig;
   customCss?: string;
 }
 
@@ -148,697 +213,684 @@ const defaultTypographyStyles: ThemeTypography['styles'] = {
   quote: { fontSize: 18, fontWeight: 500, lineHeight: 1.5, letterSpacing: 0, fontFamily: 'heading' },
 };
 
-// --- PRESET DEFINITIONS ---
+const defaultButtonSizing: NonNullable<ThemeButtons['sizing']> = {
+  sizePreset: 'default',
+  widthMode: 'default',
+  maxWidth: 420,
+  customWidth: 220,
+  paddingX: 22,
+  paddingY: 12,
+  fontSize: 14,
+  letterSpacing: 0.2,
+  textTransform: 'none',
+  borderWidth: 1,
+  shadow: 'none',
+  iconGap: 8,
+};
 
-export const themePresets: Record<string, GlobalThemeData> = {
-  Modern: {
-    presetName: 'Modern',
-    description: 'Crisp royal blue and indigo with sleek geometry',
+interface KitSeed {
+  presetName: string;
+  category: string;
+  description: string;
+  isCustomKit?: boolean;
+  primary: string;
+  secondary: string;
+  accent: string;
+  link: string;
+  background: string;
+  surface: string;
+  sectionBg: string;
+  containerBg: string;
+  footerBg: string;
+  heading: string;
+  subheading: string;
+  body: string;
+  muted: string;
+  inverse: string;
+  footerText: string;
+  footerMuted: string;
+  border: string;
+  divider: string;
+  footerBorder: string;
+  headingFont: string;
+  bodyFont: string;
+  buttonFont?: string;
+  accentFont?: string;
+  baseSize?: number;
+  h1Size?: number;
+  h2Size?: number;
+  h1Weight?: number;
+  h1LetterSpacing?: number;
+  btnStyle?: ThemeButtons['style'];
+  btnShape?: ThemeButtons['shape'];
+  btnRadius?: string;
+  btnSecondaryBg?: string;
+  btnSecondaryText?: string;
+  btnSecondaryBorder?: string;
+  btnPrimaryText?: string;
+  btnHoverBg?: string;
+  btnHoverText?: string;
+  btnTextTransform?: 'none' | 'uppercase' | 'capitalize';
+  btnShadow?: 'none' | 'sm' | 'md' | 'lg';
+  radius?: string;
+  shadow?: string;
+  hoverBehavior?: ThemeEffects['hoverBehavior'];
+  animationStyle?: ThemeEffects['animationStyle'];
+  animationSpeed?: ThemeEffects['animationSpeed'];
+  glassmorphism?: boolean;
+  maxWidth?: number;
+  loaderStyle?: ThemeLoaderConfig['style'];
+  loaderColor?: string;
+}
+
+function buildThemeKit(seed: KitSeed): GlobalThemeData {
+  const radius = seed.radius ?? '8px';
+  const btnRadius = seed.btnRadius ?? (seed.btnShape === 'pill' ? '9999px' : seed.btnShape === 'square' ? '0px' : '8px');
+  const shadow = seed.shadow ?? '0 4px 12px rgba(0, 0, 0, 0.06)';
+  const btnFont = seed.buttonFont ?? seed.bodyFont;
+  const accentFont = seed.accentFont ?? seed.headingFont;
+
+  return {
+    presetName: seed.presetName,
+    category: seed.category,
+    description: seed.description,
+    isCustomKit: seed.isCustomKit,
     colors: {
-      primary: '#2563eb',
-      secondary: '#4f46e5',
-      background: '#ffffff',
-      text: '#0f172a',
-      accent: '#f59e0b',
-      border: '#e2e8f0',
+      primary: seed.primary,
+      secondary: seed.secondary,
+      background: seed.background,
+      text: seed.body,
+      accent: seed.accent,
+      border: seed.border,
     },
     ui: {
-      borderRadius: '8px',
-      shadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-      buttonHover: 'lift',
-      glassmorphism: false,
+      borderRadius: radius,
+      shadow,
+      buttonHover: seed.hoverBehavior ?? 'lift',
+      glassmorphism: seed.glassmorphism ?? false,
     },
-    layout: { maxWidth: 1280 },
+    layout: { maxWidth: seed.maxWidth ?? 1280 },
     animation: { enableScrollReveal: true },
     palette: {
       brand: {
-        primary: '#2563eb',
-        secondary: '#4f46e5',
-        accent: '#f59e0b',
-        link: '#2563eb',
+        primary: seed.primary,
+        secondary: seed.secondary,
+        accent: seed.accent,
+        link: seed.link,
       },
       background: {
-        background: '#ffffff',
-        surface: '#f8fafc',
-        sectionBg: '#f8fafc',
-        containerBg: '#ffffff',
-        footerBg: '#0f172a',
+        background: seed.background,
+        surface: seed.surface,
+        sectionBg: seed.sectionBg,
+        containerBg: seed.containerBg,
+        footerBg: seed.footerBg,
       },
       text: {
-        heading: '#0f172a',
-        subheading: '#334155',
-        body: '#475569',
-        muted: '#94a3b8',
-        inverse: '#ffffff',
-        footerText: '#f8fafc',
-        footerMuted: '#94a3b8',
+        heading: seed.heading,
+        subheading: seed.subheading,
+        body: seed.body,
+        muted: seed.muted,
+        inverse: seed.inverse,
+        footerText: seed.footerText,
+        footerMuted: seed.footerMuted,
       },
       border: {
-        border: '#e2e8f0',
-        divider: '#f1f5f9',
-        footerBorder: '#1e293b',
-      },
-      states: {
-        success: '#10b981',
-        warning: '#f59e0b',
-        error: '#ef4444',
-        info: '#3b82f6',
-      },
-    },
-    typography: {
-      headingFont: 'Outfit, sans-serif',
-      bodyFont: 'Inter, sans-serif',
-      buttonFont: 'Inter, sans-serif',
-      accentFont: 'Space Grotesk, sans-serif',
-      baseSize: 16,
-      styles: { ...defaultTypographyStyles },
-    },
-    buttons: {
-      primary: {
-        bg: '#2563eb',
-        text: '#ffffff',
-        border: '1px solid #2563eb',
-        borderRadius: '8px',
-        fontWeight: 600,
-      },
-      secondary: {
-        bg: '#f1f5f9',
-        text: '#0f172a',
-        border: '1px solid #e2e8f0',
-        borderRadius: '8px',
-      },
-      states: {
-        hoverOpacity: 0.9,
-        hoverLift: true,
-        focusRingColor: '#93c5fd',
-        pressedScale: 0.98,
-        disabledOpacity: 0.5,
-      },
-      style: 'filled',
-      shape: 'rounded',
-    },
-    effects: {
-      borderRadius: '8px',
-      shadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-      transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-      hoverBehavior: 'lift',
-      animationStyle: 'smooth',
-      animationSpeed: 'normal',
-    },
-  },
-
-  Minimal: {
-    presetName: 'Minimal',
-    description: 'Understated monochrome, strict typography, clean lines',
-    colors: {
-      primary: '#18181b',
-      secondary: '#71717a',
-      background: '#ffffff',
-      text: '#18181b',
-      accent: '#09090b',
-      border: '#e4e4e7',
-    },
-    ui: {
-      borderRadius: '2px',
-      shadow: 'none',
-      buttonHover: 'none',
-      glassmorphism: false,
-    },
-    layout: { maxWidth: 1200 },
-    animation: { enableScrollReveal: false },
-    palette: {
-      brand: {
-        primary: '#18181b',
-        secondary: '#71717a',
-        accent: '#27272a',
-        link: '#18181b',
-      },
-      background: {
-        background: '#ffffff',
-        surface: '#fafafa',
-        sectionBg: '#f4f4f5',
-        containerBg: '#ffffff',
-        footerBg: '#18181b',
-      },
-      text: {
-        heading: '#09090b',
-        subheading: '#27272a',
-        body: '#52525b',
-        muted: '#a1a1aa',
-        inverse: '#ffffff',
-        footerText: '#fafafa',
-        footerMuted: '#a1a1aa',
-      },
-      border: {
-        border: '#e4e4e7',
-        divider: '#f4f4f5',
-        footerBorder: '#27272a',
-      },
-      states: {
-        success: '#15803d',
-        warning: '#b45309',
-        error: '#b91c1c',
-        info: '#1d4ed8',
-      },
-    },
-    typography: {
-      headingFont: 'Inter, sans-serif',
-      bodyFont: 'Inter, sans-serif',
-      buttonFont: 'Inter, sans-serif',
-      accentFont: 'Inter, sans-serif',
-      baseSize: 15,
-      styles: {
-        ...defaultTypographyStyles,
-        h1: { fontSize: 40, fontWeight: 600, lineHeight: 1.15, letterSpacing: -0.5, fontFamily: 'heading' },
-        h2: { fontSize: 30, fontWeight: 600, lineHeight: 1.2, letterSpacing: -0.3, fontFamily: 'heading' },
-      },
-    },
-    buttons: {
-      primary: {
-        bg: '#18181b',
-        text: '#ffffff',
-        border: '1px solid #18181b',
-        borderRadius: '2px',
-        fontWeight: 500,
-      },
-      secondary: {
-        bg: '#ffffff',
-        text: '#18181b',
-        border: '1px solid #18181b',
-        borderRadius: '2px',
-      },
-      states: {
-        hoverOpacity: 0.85,
-        hoverLift: false,
-        focusRingColor: '#a1a1aa',
-        pressedScale: 0.99,
-        disabledOpacity: 0.4,
-      },
-      style: 'filled',
-      shape: 'square',
-    },
-    effects: {
-      borderRadius: '2px',
-      shadow: 'none',
-      transition: 'all 0.15s ease',
-      hoverBehavior: 'none',
-      animationStyle: 'snappy',
-      animationSpeed: 'fast',
-    },
-  },
-
-  Luxury: {
-    presetName: 'Luxury',
-    description: 'Gold & obsidian prestige with editorial serif headings',
-    colors: {
-      primary: '#c5a880',
-      secondary: '#e5d5be',
-      background: '#0d0d12',
-      text: '#f8f6f0',
-      accent: '#d4af37',
-      border: '#2a2a38',
-    },
-    ui: {
-      borderRadius: '0px',
-      shadow: '0 20px 25px -5px rgb(0 0 0 / 0.5)',
-      buttonHover: 'glow',
-      glassmorphism: true,
-    },
-    layout: { maxWidth: 1320 },
-    animation: { enableScrollReveal: true },
-    palette: {
-      brand: {
-        primary: '#c5a880',
-        secondary: '#e5d5be',
-        accent: '#d4af37',
-        link: '#c5a880',
-      },
-      background: {
-        background: '#0d0d12',
-        surface: '#15151e',
-        sectionBg: '#12121a',
-        containerBg: '#181824',
-        footerBg: '#08080c',
-      },
-      text: {
-        heading: '#f8f6f0',
-        subheading: '#dcd6cd',
-        body: '#b8b2a7',
-        muted: '#7a756c',
-        inverse: '#0d0d12',
-        footerText: '#f8f6f0',
-        footerMuted: '#a8a29e',
-      },
-      border: {
-        border: '#2a2a38',
-        divider: '#20202e',
-        footerBorder: '#22222e',
-      },
-      states: {
-        success: '#10b981',
-        warning: '#f59e0b',
-        error: '#f43f5e',
-        info: '#38bdf8',
-      },
-    },
-    typography: {
-      headingFont: 'Playfair Display, serif',
-      bodyFont: 'Inter, sans-serif',
-      buttonFont: 'Playfair Display, serif',
-      accentFont: 'Playfair Display, serif',
-      baseSize: 16,
-      styles: {
-        ...defaultTypographyStyles,
-        h1: { fontSize: 48, fontWeight: 600, lineHeight: 1.1, letterSpacing: -0.5, fontFamily: 'heading' },
-        h2: { fontSize: 36, fontWeight: 600, lineHeight: 1.2, letterSpacing: 0, fontFamily: 'heading' },
-        button: { fontSize: 14, fontWeight: 600, lineHeight: 1, letterSpacing: 1.5, fontFamily: 'button' },
-      },
-    },
-    buttons: {
-      primary: {
-        bg: '#c5a880',
-        text: '#0d0d12',
-        border: '1px solid #c5a880',
-        borderRadius: '0px',
-        fontWeight: 600,
-      },
-      secondary: {
-        bg: 'transparent',
-        text: '#c5a880',
-        border: '1px solid #c5a880',
-        borderRadius: '0px',
-      },
-      states: {
-        hoverOpacity: 0.9,
-        hoverLift: true,
-        focusRingColor: '#d4af37',
-        pressedScale: 0.98,
-        disabledOpacity: 0.4,
-      },
-      style: 'filled',
-      shape: 'square',
-    },
-    effects: {
-      borderRadius: '0px',
-      shadow: '0 20px 25px -5px rgb(0 0 0 / 0.4)',
-      transition: 'all 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
-      hoverBehavior: 'glow',
-      animationStyle: 'smooth',
-      animationSpeed: 'normal',
-    },
-  },
-
-  Ocean: {
-    presetName: 'Ocean',
-    description: 'Refreshing marine blues and teals with soft curves',
-    colors: {
-      primary: '#0284c7',
-      secondary: '#0d9488',
-      background: '#f0f9ff',
-      text: '#0c4a6e',
-      accent: '#38bdf8',
-      border: '#bae6fd',
-    },
-    ui: {
-      borderRadius: '999px',
-      shadow: '0 10px 15px -3px rgba(2, 132, 199, 0.12)',
-      buttonHover: 'lift',
-      glassmorphism: false,
-    },
-    layout: { maxWidth: 1280 },
-    animation: { enableScrollReveal: true },
-    palette: {
-      brand: {
-        primary: '#0284c7',
-        secondary: '#0d9488',
-        accent: '#38bdf8',
-        link: '#0284c7',
-      },
-      background: {
-        background: '#f0f9ff',
-        surface: '#ffffff',
-        sectionBg: '#e0f2fe',
-        containerBg: '#ffffff',
-        footerBg: '#082f49',
-      },
-      text: {
-        heading: '#0c4a6e',
-        subheading: '#0369a1',
-        body: '#334155',
-        muted: '#64748b',
-        inverse: '#ffffff',
-        footerText: '#f0f9ff',
-        footerMuted: '#7dd3fc',
-      },
-      border: {
-        border: '#bae6fd',
-        divider: '#e0f2fe',
-        footerBorder: '#0c4a6e',
-      },
-      states: {
-        success: '#14b8a6',
-        warning: '#f59e0b',
-        error: '#ef4444',
-        info: '#0284c7',
-      },
-    },
-    typography: {
-      headingFont: 'Outfit, sans-serif',
-      bodyFont: 'Inter, sans-serif',
-      buttonFont: 'Outfit, sans-serif',
-      accentFont: 'Outfit, sans-serif',
-      baseSize: 16,
-      styles: { ...defaultTypographyStyles },
-    },
-    buttons: {
-      primary: {
-        bg: '#0284c7',
-        text: '#ffffff',
-        border: 'none',
-        borderRadius: '999px',
-        fontWeight: 600,
-      },
-      secondary: {
-        bg: '#e0f2fe',
-        text: '#0284c7',
-        border: '1px solid #bae6fd',
-        borderRadius: '999px',
-      },
-      states: {
-        hoverOpacity: 0.9,
-        hoverLift: true,
-        focusRingColor: '#7dd3fc',
-        pressedScale: 0.97,
-        disabledOpacity: 0.5,
-      },
-      style: 'filled',
-      shape: 'pill',
-    },
-    effects: {
-      borderRadius: '16px',
-      shadow: '0 10px 15px -3px rgba(2, 132, 199, 0.1)',
-      transition: 'all 0.25s ease',
-      hoverBehavior: 'lift',
-      animationStyle: 'smooth',
-      animationSpeed: 'normal',
-    },
-  },
-
-  Warm: {
-    presetName: 'Warm',
-    description: 'Earthy terracotta, warm cream background, organic comfort',
-    colors: {
-      primary: '#b45309',
-      secondary: '#78350f',
-      background: '#fdfbf7',
-      text: '#292524',
-      accent: '#d97706',
-      border: '#e7e5e4',
-    },
-    ui: {
-      borderRadius: '12px',
-      shadow: '0 4px 12px rgba(180, 83, 9, 0.08)',
-      buttonHover: 'lift',
-      glassmorphism: false,
-    },
-    layout: { maxWidth: 1240 },
-    animation: { enableScrollReveal: true },
-    palette: {
-      brand: {
-        primary: '#b45309',
-        secondary: '#78350f',
-        accent: '#d97706',
-        link: '#b45309',
-      },
-      background: {
-        background: '#fdfbf7',
-        surface: '#ffffff',
-        sectionBg: '#f7f3ec',
-        containerBg: '#ffffff',
-        footerBg: '#1c1917',
-      },
-      text: {
-        heading: '#292524',
-        subheading: '#44403c',
-        body: '#57534e',
-        muted: '#a8a29e',
-        inverse: '#ffffff',
-        footerText: '#fafaf9',
-        footerMuted: '#a8a29e',
-      },
-      border: {
-        border: '#e7e5e4',
-        divider: '#f5f5f4',
-        footerBorder: '#292524',
-      },
-      states: {
-        success: '#15803d',
-        warning: '#d97706',
-        error: '#dc2626',
-        info: '#0369a1',
-      },
-    },
-    typography: {
-      headingFont: 'Playfair Display, serif',
-      bodyFont: 'Lato, sans-serif',
-      buttonFont: 'Lato, sans-serif',
-      accentFont: 'Playfair Display, serif',
-      baseSize: 16,
-      styles: {
-        ...defaultTypographyStyles,
-        h1: { fontSize: 44, fontWeight: 700, lineHeight: 1.15, letterSpacing: -0.5, fontFamily: 'heading' },
-        h2: { fontSize: 32, fontWeight: 700, lineHeight: 1.2, letterSpacing: 0, fontFamily: 'heading' },
-      },
-    },
-    buttons: {
-      primary: {
-        bg: '#b45309',
-        text: '#ffffff',
-        border: 'none',
-        borderRadius: '10px',
-        fontWeight: 600,
-      },
-      secondary: {
-        bg: '#f7f3ec',
-        text: '#78350f',
-        border: '1px solid #e7e5e4',
-        borderRadius: '10px',
-      },
-      states: {
-        hoverOpacity: 0.92,
-        hoverLift: true,
-        focusRingColor: '#fcd34d',
-        pressedScale: 0.98,
-        disabledOpacity: 0.5,
-      },
-      style: 'filled',
-      shape: 'rounded',
-    },
-    effects: {
-      borderRadius: '12px',
-      shadow: '0 4px 12px rgba(180, 83, 9, 0.08)',
-      transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-      hoverBehavior: 'lift',
-      animationStyle: 'smooth',
-      animationSpeed: 'normal',
-    },
-  },
-
-  Corporate: {
-    presetName: 'Corporate',
-    description: 'Commanding sapphire blue, stable structure, business clarity',
-    colors: {
-      primary: '#1e3a8a',
-      secondary: '#0284c7',
-      background: '#ffffff',
-      text: '#1e293b',
-      accent: '#2563eb',
-      border: '#cbd5e1',
-    },
-    ui: {
-      borderRadius: '6px',
-      shadow: '0 2px 4px rgba(0, 0, 0, 0.06)',
-      buttonHover: 'none',
-      glassmorphism: false,
-    },
-    layout: { maxWidth: 1280 },
-    animation: { enableScrollReveal: false },
-    palette: {
-      brand: {
-        primary: '#1e3a8a',
-        secondary: '#0284c7',
-        accent: '#2563eb',
-        link: '#1e3a8a',
-      },
-      background: {
-        background: '#ffffff',
-        surface: '#f8fafc',
-        sectionBg: '#f1f5f9',
-        containerBg: '#ffffff',
-        footerBg: '#0f172a',
-      },
-      text: {
-        heading: '#1e293b',
-        subheading: '#334155',
-        body: '#475569',
-        muted: '#94a3b8',
-        inverse: '#ffffff',
-        footerText: '#ffffff',
-        footerMuted: '#94a3b8',
-      },
-      border: {
-        border: '#cbd5e1',
-        divider: '#e2e8f0',
-        footerBorder: '#1e293b',
+        border: seed.border,
+        divider: seed.divider,
+        footerBorder: seed.footerBorder,
       },
       states: {
         success: '#16a34a',
-        warning: '#ca8a04',
+        warning: '#d97706',
         error: '#dc2626',
         info: '#2563eb',
       },
     },
+    customColors: [],
+    uploadedFonts: [],
     typography: {
-      headingFont: 'Inter, sans-serif',
-      bodyFont: 'Inter, sans-serif',
-      buttonFont: 'Inter, sans-serif',
-      accentFont: 'Inter, sans-serif',
-      baseSize: 15,
+      headingFont: seed.headingFont,
+      bodyFont: seed.bodyFont,
+      buttonFont: btnFont,
+      accentFont,
+      baseSize: seed.baseSize ?? 16,
       styles: {
         ...defaultTypographyStyles,
-        h1: { fontSize: 40, fontWeight: 700, lineHeight: 1.2, letterSpacing: -0.5, fontFamily: 'heading' },
-        h2: { fontSize: 30, fontWeight: 700, lineHeight: 1.25, letterSpacing: -0.3, fontFamily: 'heading' },
+        h1: {
+          ...defaultTypographyStyles.h1,
+          fontSize: seed.h1Size ?? 44,
+          fontWeight: seed.h1Weight ?? 700,
+          letterSpacing: seed.h1LetterSpacing ?? -1,
+        },
+        h2: {
+          ...defaultTypographyStyles.h2,
+          fontSize: seed.h2Size ?? 34,
+        },
       },
     },
     buttons: {
       primary: {
-        bg: '#1e3a8a',
-        text: '#ffffff',
-        border: '1px solid #1e3a8a',
-        borderRadius: '6px',
+        bg: seed.primary,
+        text: seed.btnPrimaryText ?? seed.inverse,
+        border: `1px solid ${seed.primary}`,
+        borderRadius: btnRadius,
         fontWeight: 600,
+        hoverBg: seed.btnHoverBg ?? seed.secondary,
+        hoverText: seed.btnHoverText ?? (seed.btnPrimaryText ?? seed.inverse),
+        hoverBorder: seed.btnHoverBg ?? seed.secondary,
+        hoverEffect: 'lift',
       },
       secondary: {
-        bg: '#ffffff',
-        text: '#1e3a8a',
-        border: '1px solid #cbd5e1',
-        borderRadius: '6px',
+        bg: seed.btnSecondaryBg ?? 'transparent',
+        text: seed.btnSecondaryText ?? seed.primary,
+        border: `1px solid ${seed.btnSecondaryBorder ?? seed.border}`,
+        borderRadius: btnRadius,
+        fontWeight: 600,
+        hoverBg: seed.surface,
+        hoverText: seed.heading,
+        hoverBorder: seed.primary,
+        hoverEffect: 'lift',
+      },
+      ghost: {
+        bg: 'transparent',
+        text: seed.primary,
+        border: '1px solid transparent',
+        borderRadius: btnRadius,
+        fontWeight: 600,
+        hoverBg: seed.surface,
+        hoverText: seed.heading,
+        hoverBorder: 'transparent',
+        hoverEffect: 'scale',
       },
       states: {
-        hoverOpacity: 0.9,
-        hoverLift: false,
-        focusRingColor: '#93c5fd',
+        hoverOpacity: 0.92,
+        hoverLift: (seed.hoverBehavior ?? 'lift') === 'lift',
+        focusRingColor: seed.accent,
         pressedScale: 0.98,
-        disabledOpacity: 0.5,
+        disabledOpacity: 0.48,
+        hoverScale: 1.01,
       },
-      style: 'filled',
-      shape: 'rounded',
+      style: seed.btnStyle ?? 'filled',
+      shape: seed.btnShape ?? 'rounded',
+      sizing: {
+        ...defaultButtonSizing,
+        textTransform: seed.btnTextTransform ?? 'none',
+        shadow: seed.btnShadow ?? 'none',
+      },
     },
     effects: {
-      borderRadius: '6px',
-      shadow: '0 2px 4px rgba(0, 0, 0, 0.06)',
-      transition: 'all 0.15s ease',
-      hoverBehavior: 'none',
-      animationStyle: 'snappy',
-      animationSpeed: 'normal',
+      borderRadius: radius,
+      shadow,
+      transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+      hoverBehavior: seed.hoverBehavior ?? 'lift',
+      animationStyle: seed.animationStyle ?? 'smooth',
+      animationSpeed: seed.animationSpeed ?? 'normal',
     },
-  },
+    loader: {
+      style: seed.loaderStyle ?? 'skeleton',
+      size: 'medium',
+      color: seed.loaderColor ?? seed.primary,
+      bgMode: 'blur',
+      customBg: seed.background,
+      showLogo: true,
+      showText: true,
+      loadingText: 'Loading storefront...',
+      speed: 'normal',
+      skeletonLayout: 'storefront',
+      skeletonAnimation: 'wave',
+      skeletonBaseColor: '#e2e8f0',
+      skeletonHighlightColor: '#f8fafc',
+      skeletonRadius: 8,
+      skeletonShowHeader: true,
+    },
+    customCss: '',
+  };
+}
 
-  Custom: {
+// --- THEME KITS (Custom FIRST + 10 Professionally Designed Default Theme Kits) ---
+
+export const themePresets: Record<string, GlobalThemeData> = {
+  Custom: buildThemeKit({
     presetName: 'Custom',
-    description: 'Fully personalized design system tokens',
-    colors: {
-      primary: '#198754',
-      secondary: '#ff6b00',
-      background: '#ffffff',
-      text: '#0f172a',
-      accent: '#facc15',
-      border: '#e2e8f0',
-    },
-    ui: {
-      borderRadius: '8px',
-      shadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-      buttonHover: 'lift',
-      glassmorphism: false,
-    },
-    layout: { maxWidth: 1280 },
-    animation: { enableScrollReveal: true },
-    palette: {
-      brand: {
-        primary: '#198754',
-        secondary: '#ff6b00',
-        accent: '#facc15',
-        link: '#198754',
-      },
-      background: {
-        background: '#ffffff',
-        surface: '#f8fafc',
-        sectionBg: '#f8fafc',
-        containerBg: '#ffffff',
-        footerBg: '#0f172a',
-      },
-      text: {
-        heading: '#0f172a',
-        subheading: '#334155',
-        body: '#0f172a',
-        muted: '#64748b',
-        inverse: '#ffffff',
-        footerText: '#f8fafc',
-        footerMuted: '#94a3b8',
-      },
-      border: {
-        border: '#e2e8f0',
-        divider: '#f1f5f9',
-        footerBorder: '#1e293b',
-      },
-      states: {
-        success: '#198754',
-        warning: '#f59e0b',
-        error: '#ef4444',
-        info: '#0d6efd',
-      },
-    },
-    typography: {
-      headingFont: 'Outfit, sans-serif',
-      bodyFont: 'Inter, sans-serif',
-      buttonFont: 'Inter, sans-serif',
-      accentFont: 'Space Grotesk, sans-serif',
-      baseSize: 16,
-      styles: { ...defaultTypographyStyles },
-    },
-    buttons: {
-      primary: {
-        bg: '#198754',
-        text: '#ffffff',
-        border: '1px solid #198754',
-        borderRadius: '8px',
-        fontWeight: 600,
-      },
-      secondary: {
-        bg: '#f1f5f9',
-        text: '#0f172a',
-        border: '1px solid #e2e8f0',
-        borderRadius: '8px',
-      },
-      states: {
-        hoverOpacity: 0.9,
-        hoverLift: true,
-        focusRingColor: '#86efac',
-        pressedScale: 0.98,
-        disabledOpacity: 0.5,
-      },
-      style: 'filled',
-      shape: 'rounded',
-    },
-    effects: {
-      borderRadius: '8px',
-      shadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-      transition: 'all 0.2s ease',
-      hoverBehavior: 'lift',
-      animationStyle: 'smooth',
-      animationSpeed: 'normal',
-    },
-  },
+    category: 'Blank Canvas',
+    description: 'Clean black & white starter kit ready to customize from scratch',
+    isCustomKit: true,
+    primary: '#000000',
+    secondary: '#262626',
+    accent: '#52525b',
+    link: '#000000',
+    background: '#ffffff',
+    surface: '#f4f4f5',
+    sectionBg: '#ffffff',
+    containerBg: '#ffffff',
+    footerBg: '#09090b',
+    heading: '#000000',
+    subheading: '#27272a',
+    body: '#18181b',
+    muted: '#71717a',
+    inverse: '#ffffff',
+    footerText: '#ffffff',
+    footerMuted: '#a1a1aa',
+    border: '#e4e4e7',
+    divider: '#f4f4f5',
+    footerBorder: '#27272a',
+    headingFont: 'Inter, sans-serif',
+    bodyFont: 'Inter, sans-serif',
+    buttonFont: 'Inter, sans-serif',
+    accentFont: 'Inter, sans-serif',
+    btnStyle: 'filled',
+    btnShape: 'rounded',
+    btnRadius: '8px',
+    btnSecondaryBg: '#ffffff',
+    btnSecondaryText: '#000000',
+    btnSecondaryBorder: '#d4d4d8',
+    btnHoverBg: '#27272a',
+    radius: '8px',
+    shadow: '0 2px 8px rgba(0, 0, 0, 0.06)',
+    loaderStyle: 'spinner',
+    loaderColor: '#000000',
+  }),
+
+  'Minimalist Studio': buildThemeKit({
+    presetName: 'Minimalist Studio',
+    category: 'Minimal',
+    description: 'Architectural Scandinavian balance with warm stone surfaces',
+    primary: '#18181b',
+    secondary: '#3f3f46',
+    accent: '#a16207',
+    link: '#18181b',
+    background: '#fafaf9',
+    surface: '#f5f5f4',
+    sectionBg: '#fafaf9',
+    containerBg: '#ffffff',
+    footerBg: '#1c1917',
+    heading: '#0c0a09',
+    subheading: '#44403c',
+    body: '#292524',
+    muted: '#78716c',
+    inverse: '#fafaf9',
+    footerText: '#fafaf9',
+    footerMuted: '#a8a29e',
+    border: '#e7e5e4',
+    divider: '#f5f5f4',
+    footerBorder: '#292524',
+    headingFont: 'DM Sans, sans-serif',
+    bodyFont: 'Inter, sans-serif',
+    btnStyle: 'filled',
+    btnShape: 'square',
+    btnRadius: '2px',
+    btnSecondaryBg: 'transparent',
+    btnSecondaryText: '#18181b',
+    btnSecondaryBorder: '#18181b',
+    radius: '4px',
+    shadow: '0 1px 3px rgba(0, 0, 0, 0.05)',
+    hoverBehavior: 'none',
+    loaderStyle: 'progress',
+  }),
+
+  'Modern Commerce': buildThemeKit({
+    presetName: 'Modern Commerce',
+    category: 'Ecommerce',
+    description: 'High-converting royal indigo & crisp slate for modern DTC brands',
+    primary: '#2563eb',
+    secondary: '#4f46e5',
+    accent: '#f59e0b',
+    link: '#2563eb',
+    background: '#ffffff',
+    surface: '#f8fafc',
+    sectionBg: '#ffffff',
+    containerBg: '#ffffff',
+    footerBg: '#0f172a',
+    heading: '#0f172a',
+    subheading: '#334155',
+    body: '#334155',
+    muted: '#64748b',
+    inverse: '#ffffff',
+    footerText: '#f8fafc',
+    footerMuted: '#94a3b8',
+    border: '#e2e8f0',
+    divider: '#f1f5f9',
+    footerBorder: '#1e293b',
+    headingFont: 'Plus Jakarta Sans, sans-serif',
+    bodyFont: 'Inter, sans-serif',
+    btnStyle: 'filled',
+    btnShape: 'rounded',
+    btnRadius: '10px',
+    btnSecondaryBg: '#f1f5f9',
+    btnSecondaryText: '#0f172a',
+    btnSecondaryBorder: '#cbd5e1',
+    btnShadow: 'sm',
+    radius: '10px',
+    shadow: '0 6px 20px rgba(15, 23, 42, 0.07)',
+    loaderStyle: 'spinner',
+  }),
+
+  'Editorial Luxury': buildThemeKit({
+    presetName: 'Editorial Luxury',
+    category: 'Luxury',
+    description: 'Obsidian espresso, brushed champagne gold & refined serif poise',
+    primary: '#1c1917',
+    secondary: '#b48a3e',
+    accent: '#c5a059',
+    link: '#9a732a',
+    background: '#fdfbf7',
+    surface: '#f6f1e9',
+    sectionBg: '#fdfbf7',
+    containerBg: '#ffffff',
+    footerBg: '#0b0a09',
+    heading: '#171412',
+    subheading: '#57534e',
+    body: '#292524',
+    muted: '#78716c',
+    inverse: '#fdfbf7',
+    footerText: '#f5efe6',
+    footerMuted: '#a8a29e',
+    border: '#e6dfd3',
+    divider: '#efe9df',
+    footerBorder: '#292524',
+    headingFont: 'Playfair Display, Georgia, serif',
+    bodyFont: 'Plus Jakarta Sans, sans-serif',
+    accentFont: 'Cinzel, Georgia, serif',
+    h1Size: 50,
+    h1Weight: 600,
+    h1LetterSpacing: -0.5,
+    btnStyle: 'filled',
+    btnShape: 'square',
+    btnRadius: '0px',
+    btnTextTransform: 'uppercase',
+    btnSecondaryBg: 'transparent',
+    btnSecondaryText: '#1c1917',
+    btnSecondaryBorder: '#b48a3e',
+    radius: '2px',
+    shadow: '0 8px 24px rgba(28, 25, 23, 0.08)',
+    loaderStyle: 'ring',
+    loaderColor: '#b48a3e',
+  }),
+
+  'Organic Earth': buildThemeKit({
+    presetName: 'Organic Earth',
+    category: 'Wellness & Food',
+    description: 'Deep botanical sage, warm clay & natural artisan textures',
+    primary: '#2d5a43',
+    secondary: '#b45309',
+    accent: '#d97706',
+    link: '#2d5a43',
+    background: '#fbf9f5',
+    surface: '#f2ede4',
+    sectionBg: '#fbf9f5',
+    containerBg: '#ffffff',
+    footerBg: '#1c2b23',
+    heading: '#1a261f',
+    subheading: '#4a5d52',
+    body: '#2c3a32',
+    muted: '#6b7a71',
+    inverse: '#ffffff',
+    footerText: '#f4f1ea',
+    footerMuted: '#a3b3aa',
+    border: '#e2d9cb',
+    divider: '#ede6da',
+    footerBorder: '#2f4238',
+    headingFont: 'Fraunces, Georgia, serif',
+    bodyFont: 'Lato, sans-serif',
+    btnStyle: 'filled',
+    btnShape: 'pill',
+    btnRadius: '9999px',
+    btnSecondaryBg: '#f2ede4',
+    btnSecondaryText: '#2d5a43',
+    btnSecondaryBorder: '#cbd5c0',
+    radius: '14px',
+    shadow: '0 6px 18px rgba(45, 90, 67, 0.08)',
+    loaderStyle: 'dots',
+  }),
+
+  'Bold Streetwear': buildThemeKit({
+    presetName: 'Bold Streetwear',
+    category: 'Apparel & Drops',
+    description: 'High-voltage crimson & carbon contrast built for limited drops',
+    primary: '#ef4444',
+    secondary: '#111827',
+    accent: '#facc15',
+    link: '#ef4444',
+    background: '#ffffff',
+    surface: '#f3f4f6',
+    sectionBg: '#ffffff',
+    containerBg: '#f9fafb',
+    footerBg: '#09090b',
+    heading: '#09090b',
+    subheading: '#27272a',
+    body: '#18181b',
+    muted: '#52525b',
+    inverse: '#ffffff',
+    footerText: '#ffffff',
+    footerMuted: '#a1a1aa',
+    border: '#d4d4d8',
+    divider: '#e4e4e7',
+    footerBorder: '#27272a',
+    headingFont: 'Space Grotesk, sans-serif',
+    bodyFont: 'Inter, sans-serif',
+    accentFont: 'Space Mono, monospace',
+    h1Size: 52,
+    h1Weight: 800,
+    h1LetterSpacing: -1.5,
+    btnStyle: 'filled',
+    btnShape: 'square',
+    btnRadius: '0px',
+    btnTextTransform: 'uppercase',
+    btnHoverBg: '#09090b',
+    btnSecondaryBg: '#ffffff',
+    btnSecondaryText: '#09090b',
+    btnSecondaryBorder: '#09090b',
+    radius: '0px',
+    shadow: '4px 4px 0px #09090b',
+    hoverBehavior: 'scale',
+    animationStyle: 'snappy',
+    loaderStyle: 'bars',
+  }),
+
+  'Coastal Calm': buildThemeKit({
+    presetName: 'Coastal Calm',
+    category: 'Lifestyle',
+    description: 'Deep ocean teal, sea-glass mist & breezy rounded geometry',
+    primary: '#0e7490',
+    secondary: '#0284c7',
+    accent: '#14b8a6',
+    link: '#0e7490',
+    background: '#f8fafc',
+    surface: '#ecfeff',
+    sectionBg: '#ffffff',
+    containerBg: '#ffffff',
+    footerBg: '#082f49',
+    heading: '#0c4a6e',
+    subheading: '#0369a1',
+    body: '#334155',
+    muted: '#64748b',
+    inverse: '#ffffff',
+    footerText: '#f0f9ff',
+    footerMuted: '#7dd3fc',
+    border: '#cffafe',
+    divider: '#e0f2fe',
+    footerBorder: '#0c4a6e',
+    headingFont: 'Outfit, sans-serif',
+    bodyFont: 'Open Sans, sans-serif',
+    btnStyle: 'filled',
+    btnShape: 'pill',
+    btnRadius: '9999px',
+    btnSecondaryBg: '#ecfeff',
+    btnSecondaryText: '#0e7490',
+    btnSecondaryBorder: '#a5f3fc',
+    radius: '16px',
+    shadow: '0 8px 24px rgba(14, 116, 144, 0.08)',
+    loaderStyle: 'pulse',
+  }),
+
+  'Pastel Boutique': buildThemeKit({
+    presetName: 'Pastel Boutique',
+    category: 'Beauty & Gifts',
+    description: 'Velvet plum, dusty rose & soft luminous cards for beauty stores',
+    primary: '#9d174d',
+    secondary: '#be185d',
+    accent: '#f472b6',
+    link: '#9d174d',
+    background: '#fffbfc',
+    surface: '#fdf2f8',
+    sectionBg: '#fffbfc',
+    containerBg: '#ffffff',
+    footerBg: '#4c0519',
+    heading: '#500724',
+    subheading: '#831843',
+    body: '#4a3540',
+    muted: '#8c6d7c',
+    inverse: '#ffffff',
+    footerText: '#fff1f2',
+    footerMuted: '#fda4af',
+    border: '#fce7f3',
+    divider: '#fdf2f8',
+    footerBorder: '#831843',
+    headingFont: 'Cormorant Garamond, Georgia, serif',
+    bodyFont: 'Poppins, sans-serif',
+    h1Size: 48,
+    btnStyle: 'filled',
+    btnShape: 'pill',
+    btnRadius: '9999px',
+    btnSecondaryBg: '#fdf2f8',
+    btnSecondaryText: '#9d174d',
+    btnSecondaryBorder: '#fbcfe8',
+    radius: '14px',
+    shadow: '0 6px 20px rgba(157, 23, 77, 0.07)',
+    loaderStyle: 'dots',
+  }),
+
+  'Nordic Craft': buildThemeKit({
+    presetName: 'Nordic Craft',
+    category: 'Home & Furniture',
+    description: 'Slate midnight navy with warm cognac accents and calm clarity',
+    primary: '#1e3a5f',
+    secondary: '#b45309',
+    accent: '#d97706',
+    link: '#1e3a5f',
+    background: '#fcfcfd',
+    surface: '#f1f5f9',
+    sectionBg: '#ffffff',
+    containerBg: '#ffffff',
+    footerBg: '#0f172a',
+    heading: '#0f172a',
+    subheading: '#334155',
+    body: '#334155',
+    muted: '#64748b',
+    inverse: '#ffffff',
+    footerText: '#f8fafc',
+    footerMuted: '#94a3b8',
+    border: '#e2e8f0',
+    divider: '#f1f5f9',
+    footerBorder: '#1e293b',
+    headingFont: 'Albert Sans, sans-serif',
+    bodyFont: 'Inter, sans-serif',
+    btnStyle: 'filled',
+    btnShape: 'rounded',
+    btnRadius: '6px',
+    btnSecondaryBg: '#ffffff',
+    btnSecondaryText: '#1e3a5f',
+    btnSecondaryBorder: '#cbd5e1',
+    radius: '8px',
+    shadow: '0 4px 14px rgba(15, 23, 42, 0.06)',
+    loaderStyle: 'spinner',
+  }),
+
+  'Tech Hardware': buildThemeKit({
+    presetName: 'Tech Hardware',
+    category: 'Electronics',
+    description: 'Precision carbon graphite, electric cyan & crisp monospace specs',
+    primary: '#0284c7',
+    secondary: '#0f172a',
+    accent: '#06b6d4',
+    link: '#0284c7',
+    background: '#ffffff',
+    surface: '#f1f5f9',
+    sectionBg: '#f8fafc',
+    containerBg: '#ffffff',
+    footerBg: '#020617',
+    heading: '#020617',
+    subheading: '#1e293b',
+    body: '#334155',
+    muted: '#64748b',
+    inverse: '#ffffff',
+    footerText: '#f8fafc',
+    footerMuted: '#94a3b8',
+    border: '#cbd5e1',
+    divider: '#e2e8f0',
+    footerBorder: '#1e293b',
+    headingFont: 'Sora, sans-serif',
+    bodyFont: 'Inter, sans-serif',
+    accentFont: 'JetBrains Mono, monospace',
+    btnStyle: 'filled',
+    btnShape: 'rounded',
+    btnRadius: '6px',
+    btnHoverBg: '#0369a1',
+    btnSecondaryBg: '#f1f5f9',
+    btnSecondaryText: '#0f172a',
+    btnSecondaryBorder: '#94a3b8',
+    radius: '8px',
+    shadow: '0 4px 16px rgba(2, 132, 199, 0.1)',
+    animationStyle: 'snappy',
+    loaderStyle: 'progress',
+  }),
+
+  'Vibrant Pop': buildThemeKit({
+    presetName: 'Vibrant Pop',
+    category: 'CPG & Creators',
+    description: 'Energetic electric violet, tangerine coral & playful rounded UI',
+    primary: '#7c3aed',
+    secondary: '#f97316',
+    accent: '#eab308',
+    link: '#7c3aed',
+    background: '#ffffff',
+    surface: '#faf5ff',
+    sectionBg: '#ffffff',
+    containerBg: '#ffffff',
+    footerBg: '#1e1b4b',
+    heading: '#1e1b4b',
+    subheading: '#4338ca',
+    body: '#312e81',
+    muted: '#6b7280',
+    inverse: '#ffffff',
+    footerText: '#ffffff',
+    footerMuted: '#c4b5fd',
+    border: '#e9d5ff',
+    divider: '#f3e8ff',
+    footerBorder: '#312e81',
+    headingFont: 'Montserrat, sans-serif',
+    bodyFont: 'Nunito Sans, sans-serif',
+    btnStyle: 'filled',
+    btnShape: 'pill',
+    btnRadius: '9999px',
+    btnShadow: 'md',
+    btnSecondaryBg: '#fff7ed',
+    btnSecondaryText: '#ea580c',
+    btnSecondaryBorder: '#fed7aa',
+    radius: '16px',
+    shadow: '0 10px 25px rgba(124, 58, 237, 0.12)',
+    hoverBehavior: 'lift',
+    loaderStyle: 'dots',
+  }),
 };
 
-export const getDefaultTheme = (): GlobalThemeData => JSON.parse(JSON.stringify(themePresets.Modern));
+const LEGACY_PRESET_ALIASES: Record<string, string> = {
+  Modern: 'Modern Commerce',
+  Minimal: 'Minimalist Studio',
+  Luxury: 'Editorial Luxury',
+  Ocean: 'Coastal Calm',
+  Warm: 'Organic Earth',
+  Corporate: 'Nordic Craft',
+  Custom: 'Custom',
+};
+
+export function resolveThemeKitPreset(name?: string): GlobalThemeData {
+  if (!name) return themePresets.Custom;
+  if (themePresets[name]) return themePresets[name];
+  const alias = LEGACY_PRESET_ALIASES[name];
+  if (alias && themePresets[alias]) return themePresets[alias];
+  return themePresets.Custom;
+}
+
+export const getDefaultTheme = (): GlobalThemeData =>
+  JSON.parse(JSON.stringify(themePresets.Custom));

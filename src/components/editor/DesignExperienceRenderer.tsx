@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useLandingEditorStore } from '../../store/landingEditorStore';
 import { useSiteStore } from '../../store/siteStore';
-import { ThemesPanel } from './theme/panels/ThemesPanel';
 import { ColorPalettePanel } from './theme/panels/ColorPalettePanel';
 import { TypographyPanel } from './theme/panels/TypographyPanel';
 import { ButtonsPanel } from './theme/panels/ButtonsPanel';
@@ -127,8 +126,7 @@ const ThemeCanvasView: React.FC = () => {
 
         <div style={{ padding: '0 24px 24px', maxWidth: '850px' }}>
           <div style={{ background: '#fff', borderRadius: '12px', border: '1px solid var(--border-color)', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.03)' }}>
-            {selectedThemeCategory === 'themes' && <ThemesPanel />}
-            {selectedThemeCategory === 'colors' && <ColorPalettePanel />}
+            {(selectedThemeCategory === 'colors' || selectedThemeCategory === 'themes' || !selectedThemeCategory) && <ColorPalettePanel />}
             {selectedThemeCategory === 'typography' && <TypographyPanel />}
             {selectedThemeCategory === 'buttons' && <ButtonsPanel />}
             {selectedThemeCategory === 'effects' && <EffectsPanel />}

@@ -64,6 +64,8 @@ import {
   AlertCircle,
   X,
   Layout,
+  Award,
+  Flame,
 } from 'lucide-react';
 import { usePdpStore } from './pdpStore';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
@@ -72,6 +74,7 @@ import type { PdpProduct } from './types/pdpProductTypes';
 import { isProductInfoBlock, isTemplateSection } from './pdpBlockRegistry';
 import { PdpComponentLibraryModal } from './PdpComponentLibraryModal';
 import { PdpTemplateManagerModal } from './PdpTemplateManagerModal';
+import { scrollPreviewToPdpBlock } from '../utils/previewScroll';
 
 // ─── ICON MAP ────────────────────────────────────────────────
 const PDP_NODE_ICON_MAP: Record<string, React.FC<{ size?: number; className?: string; style?: React.CSSProperties; color?: string }>> = {
@@ -131,6 +134,9 @@ const PDP_NODE_ICON_MAP: Record<string, React.FC<{ size?: number; className?: st
   trust_payment_icons: CreditCard,
   trust_shipping_benefits: Sparkles,
   trust_estimated_delivery: Clock,
+  trust_warranty_card: Award,
+  promo_free_shipping: Truck,
+  promo_countdown: Flame,
   // 7. Recommendations
   rec_related: Sparkles,
   rec_frequently_bought: ShoppingBag,
@@ -203,6 +209,9 @@ function getPdpBlockDisplayName(block: PdpBlock): string {
     trust_payment_icons: 'Payment icons',
     trust_shipping_benefits: 'Shipping benefits',
     trust_estimated_delivery: 'Estimated delivery',
+    trust_warranty_card: 'Warranty & protection',
+    promo_free_shipping: 'Free shipping bar',
+    promo_countdown: 'Offer countdown',
     rec_related: 'Related products',
     rec_frequently_bought: 'Frequently bought together',
     rec_recently_viewed: 'Recently viewed',
@@ -372,18 +381,7 @@ const InsertDivider: React.FC<InsertDividerProps> = ({
   );
 };
 
-// ─── ICON COLOR CATEGORY MAPPING ─────────────────────────────
-const getCategoryIconColor = (type: string, isSelected: boolean, isHovered: boolean) => {
-  if (isSelected || isHovered) return '#2563eb';
-  if (type.startsWith('media_')) return '#2563eb';
-  if (type.startsWith('info_')) return '#0284c7';
-  if (type.startsWith('price_')) return '#059669';
-  if (type.startsWith('action_')) return '#7c3aed';
-  if (type.startsWith('detail_')) return '#d97706';
-  if (type.startsWith('trust_')) return '#0d9488';
-  if (type.startsWith('rec_')) return '#e11d48';
-  return '#475569';
-};
+// Unified neutral slate icon color matching FooterLeftRail (turns blue on hover/selection)
 
 // ─── TREE NODE ROW (IDENTICAL TO FOOTER TREE PANEL) ──────────
 interface TreeNodeRowProps {
@@ -656,16 +654,12 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
         onDragLeave={handleRowDragLeave}
         onDrop={handleDrop}
         onClick={() => {
-          if (isSelected) {
-            selectBlock(null);
-            setRightSidebarOpen(false);
-          } else {
-            selectBlock(node.id);
-            if (isGroup && !isExpanded) {
-              toggleBlockExpanded(node.id);
-            }
-            setRightSidebarOpen(true);
+          selectBlock(node.id);
+          scrollPreviewToPdpBlock(node.id);
+          if (isGroup && !isExpanded) {
+            toggleBlockExpanded(node.id);
           }
+          setRightSidebarOpen(true);
         }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
@@ -735,17 +729,17 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: getCategoryIconColor(node.type, isSelected, isHovered),
+            color: isSelected ? '#2563eb' : isHovered ? '#2563eb' : '#64748b',
             flexShrink: 0,
             pointerEvents: 'none',
             transition: 'color 0.12s ease',
           }}
           title={isHovered ? 'Drag to reorder' : displayName}
         >
-          {isHovered ? <GripVertical size={16} color="#2563eb" /> : <IconComp size={16} />}
+          {isHovered ? <GripVertical size={16} /> : <IconComp size={16} />}
         </div>
 
-        {/* 3. Item Name with high visibility & Hidden tag */}
+        {/* 3. Compact Item Name (Matches Footer Left Rail) */}
         <span
           style={{
             flex: 1,
@@ -756,17 +750,12 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
-            opacity: node.isHidden ? 0.55 : 1,
+            opacity: node.isHidden ? 0.5 : 1,
             pointerEvents: 'none',
           }}
           title={displayName}
         >
           {displayName}
-          {node.isHidden && (
-            <span style={{ marginLeft: '6px', fontSize: '11px', color: '#94a3b8', fontWeight: 400 }}>
-              (Hidden)
-            </span>
-          )}
         </span>
 
         {/* 4. Rightside Actions: Eye, Delete, Three-Dot */}
@@ -924,7 +913,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                         borderRadius: '4px',
                         backgroundColor: 'transparent',
                         color: '#1e293b',
-                        fontSize: '12px',
+                        fontSize: '13px',
                         fontWeight: 500,
                         cursor: 'pointer',
                         textAlign: 'left',
@@ -933,7 +922,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                       onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
                       onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                     >
-                      <Plus size={13} color="#2563eb" />
+                      <Plus size={15} color="#2563eb" />
                       <span>Add Block Inside</span>
                     </button>
                   )}
@@ -954,7 +943,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                       borderRadius: '4px',
                       backgroundColor: 'transparent',
                       color: '#1e293b',
-                      fontSize: '12px',
+                      fontSize: '13px',
                       fontWeight: 500,
                       cursor: 'pointer',
                       textAlign: 'left',
@@ -963,7 +952,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                   >
-                    <Copy size={13} color="#64748b" />
+                    <Copy size={15} color="#64748b" />
                     <span>Duplicate</span>
                   </button>
 
@@ -980,7 +969,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                         borderRadius: '4px',
                         backgroundColor: 'transparent',
                         color: '#1e293b',
-                        fontSize: '12px',
+                        fontSize: '13px',
                         fontWeight: 500,
                         cursor: 'pointer',
                         textAlign: 'left',
@@ -989,7 +978,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                       onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
                       onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                     >
-                      <ArrowUp size={13} color="#64748b" />
+                      <ArrowUp size={15} color="#64748b" />
                       <span>Move Up</span>
                     </button>
                   )}
@@ -1007,7 +996,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                         borderRadius: '4px',
                         backgroundColor: 'transparent',
                         color: '#1e293b',
-                        fontSize: '12px',
+                        fontSize: '13px',
                         fontWeight: 500,
                         cursor: 'pointer',
                         textAlign: 'left',
@@ -1016,7 +1005,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                       onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
                       onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                     >
-                      <ArrowDown size={13} color="#64748b" />
+                      <ArrowDown size={15} color="#64748b" />
                       <span>Move Down</span>
                     </button>
                   )}
@@ -1039,7 +1028,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                       borderRadius: '4px',
                       backgroundColor: 'transparent',
                       color: '#ef4444',
-                      fontSize: '12px',
+                      fontSize: '13px',
                       fontWeight: 500,
                       cursor: 'pointer',
                       textAlign: 'left',
@@ -1048,7 +1037,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#fee2e2')}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                   >
-                    <Trash2 size={13} color="#ef4444" />
+                    <Trash2 size={15} color="#ef4444" />
                     <span>Delete</span>
                   </button>
                 </div>
@@ -1069,7 +1058,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
                 depth={depth + 1}
                 targetBlockId={child.id}
                 insertPosition="above"
-                insertMode="block"
+                insertMode={node.zone === 'full_width' ? 'section' : 'block'}
               />
               <TreeNodeRow node={child} depth={depth + 1} parentId={node.id} siblings={children} />
             </React.Fragment>
@@ -1082,7 +1071,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
             depth={depth + 1}
             targetBlockId={children[children.length - 1]?.id}
             insertPosition="below"
-            insertMode="block"
+            insertMode={node.zone === 'full_width' ? 'section' : 'block'}
           />
 
           {/* Under every opened group: "Add block" button at bottom of children */}
@@ -1100,18 +1089,18 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                openComponentLibrary('inside', node.id, 'block');
+                openComponentLibrary('inside', node.id, node.zone === 'full_width' ? 'section' : 'block');
               }}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '7px',
-                padding: '3px 4px',
+                padding: '5px 8px',
                 border: 'none',
                 borderRadius: '4px',
                 background: 'transparent',
                 color: '#2563eb',
-                fontSize: '12.5px',
+                fontSize: '13px',
                 fontWeight: 500,
                 cursor: 'pointer',
                 transition: 'background-color 0.12s ease',
@@ -1119,8 +1108,8 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId, siblin
               onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#eff6ff')}
               onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
             >
-              <div style={{ width: '16px', height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <PlusCircle size={15} color="#2563eb" />
+              <div style={{ width: '18px', height: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <PlusCircle size={16} color="#2563eb" />
               </div>
               <span>Add block</span>
             </button>
@@ -1151,6 +1140,8 @@ export const PdpLeftRail: React.FC = () => {
     expandedBlockIds,
     toggleBlockExpanded,
   } = usePdpStore();
+
+  const activeProduct = products.find((p) => p.id === selectedProductId) || products[0];
 
   const setRightSidebarOpen = useLandingEditorStore((state) => state.setRightSidebarOpen);
   const navigateToPage = useLandingEditorStore((state) => state.navigateToPage);
@@ -1454,6 +1445,48 @@ export const PdpLeftRail: React.FC = () => {
             }}
           />
         </button>
+
+        {/* Active Prototype Product Preview Switcher */}
+        {activeProduct && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            marginTop: '6px',
+            padding: '4px 8px',
+            borderRadius: '6px',
+            backgroundColor: '#f8fafc',
+            border: '1px solid #e2e8f0',
+          }}>
+            <img
+              src={activeProduct.images[0] || ''}
+              alt=""
+              style={{ width: '18px', height: '18px', borderRadius: '4px', objectFit: 'cover', flexShrink: 0 }}
+            />
+            <select
+              aria-label="Preview prototype product"
+              value={activeProduct.id}
+              onChange={(e) => selectProduct(e.target.value)}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                border: 'none',
+                background: 'transparent',
+                fontSize: '11px',
+                fontWeight: 600,
+                color: '#334155',
+                outline: 'none',
+                cursor: 'pointer',
+              }}
+            >
+              {products.map((prod) => (
+                <option key={prod.id} value={prod.id}>
+                  {prod.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* ── Minimal & Professional Floating Template Widget (Portal) ── */}
@@ -2364,7 +2397,7 @@ export const PdpLeftRail: React.FC = () => {
             alignItems: 'center',
             gap: 8,
             minHeight: 40,
-            padding: '0 12px',
+            padding: '0 10px',
             borderRadius: 6,
             background: isProductInfoSelected ? '#eff6ff' : 'transparent',
             borderLeft: isProductInfoSelected ? '3px solid #2563eb' : '3px solid transparent',
@@ -2377,7 +2410,7 @@ export const PdpLeftRail: React.FC = () => {
             aria-label={isProductInfoExpanded ? 'Collapse Product Section' : 'Expand Product Section'}
             onClick={() => toggleBlockExpanded('section-product-info')}
             style={{
-              width: 20,
+              width: 18,
               height: 22,
               display: 'inline-flex',
               alignItems: 'center',
@@ -2394,15 +2427,10 @@ export const PdpLeftRail: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              if (isProductInfoSelected) {
-                selectBlock(null);
-                setRightSidebarOpen(false);
-              } else {
-                selectBlock('section-product-info');
-                setRightSidebarOpen(true);
-                if (!isProductInfoExpanded) {
-                  toggleBlockExpanded('section-product-info');
-                }
+              selectBlock('section-product-info');
+              setRightSidebarOpen(true);
+              if (!isProductInfoExpanded) {
+                toggleBlockExpanded('section-product-info');
               }
             }}
             style={{
@@ -2413,7 +2441,7 @@ export const PdpLeftRail: React.FC = () => {
               minWidth: 0,
               border: 0,
               background: 'transparent',
-              padding: '6px 0',
+              padding: '5px 0',
               color: isProductInfoSelected ? '#1d4ed8' : '#202223',
               textAlign: 'left',
               fontSize: 14,
@@ -2426,24 +2454,11 @@ export const PdpLeftRail: React.FC = () => {
             ) : (
               <Folder size={18} color={isProductInfoSelected ? '#2563eb' : '#475467'} />
             )}
-            <span>Product Section</span>
-            <span
-              style={{
-                fontSize: '11px',
-                padding: '1px 6px',
-                borderRadius: '4px',
-                background: isProductInfoSelected ? '#dbeafe' : '#f1f5f9',
-                color: isProductInfoSelected ? '#1d4ed8' : '#475569',
-                fontWeight: 600,
-                marginLeft: 'auto',
-              }}
-            >
-              Section
-            </span>
+            <span>Product Hero</span>
           </button>
         </div>
 
-        {/* Indented ⊕ Add block directly below Product information */}
+        {/* Indented ⊕ Add block directly below Product Hero */}
         {isProductInfoExpanded && (
           <>
             <button
@@ -2452,9 +2467,9 @@ export const PdpLeftRail: React.FC = () => {
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 8,
+                gap: 7,
                 alignSelf: 'flex-start',
-                margin: '2px 0 6px 34px',
+                margin: '2px 0 5px 34px',
                 padding: '6px 10px',
                 border: 0,
                 borderRadius: 5,
@@ -2511,7 +2526,7 @@ export const PdpLeftRail: React.FC = () => {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b', letterSpacing: '0.05em' }}>
-              Template Sections
+              Page Content Blocks
             </span>
             <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>
               ({templateSections.length})
@@ -2543,7 +2558,7 @@ export const PdpLeftRail: React.FC = () => {
           />
         </div>
 
-        {/* ── Bottom ⊕ Add Section Button ── */}
+        {/* ── Bottom ⊕ Add Block Button (Same Unified Widget) ── */}
         <div style={{ padding: '8px 4px 6px', marginTop: '6px' }}>
           <button
             type="button"
@@ -2574,7 +2589,7 @@ export const PdpLeftRail: React.FC = () => {
             }}
           >
             <PlusCircle size={16} color="#2563eb" />
-            <span>Add Section</span>
+            <span>Add block</span>
           </button>
         </div>
 

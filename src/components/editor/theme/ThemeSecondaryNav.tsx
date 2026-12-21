@@ -1,6 +1,5 @@
 import React from 'react';
 import { 
-  Sparkles, 
   Palette, 
   Type, 
   MousePointerClick, 
@@ -28,12 +27,6 @@ interface CategoryItem {
 
 const CATEGORIES: CategoryItem[] = [
   {
-    id: 'themes',
-    label: 'Themes',
-    description: 'Predefined presets & design styles',
-    icon: Sparkles,
-  },
-  {
     id: 'colors',
     label: 'Color Palette',
     description: 'Brand, background, text & border colors',
@@ -48,7 +41,7 @@ const CATEGORIES: CategoryItem[] = [
   {
     id: 'buttons',
     label: 'Buttons',
-    description: 'Primary, secondary, shapes & states',
+    description: 'Primary, secondary & ghost buttons',
     icon: MousePointerClick,
   },
   {
@@ -99,7 +92,7 @@ export const ThemeSecondaryNav: React.FC = () => {
     setRightSidebarOpen(true);
   };
 
-  const activeCategoryId = selectedThemeCategory || 'themes';
+  const activeCategoryId = !selectedThemeCategory || selectedThemeCategory === 'themes' ? 'colors' : selectedThemeCategory;
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, backgroundColor: '#ffffff' }}>

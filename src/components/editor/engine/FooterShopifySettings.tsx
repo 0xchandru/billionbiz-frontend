@@ -32,10 +32,10 @@ const shopifyIconOptions: Option[] = [
   ].map(([label, value]) => ({ label, value })),
 ];
 
-const labelStyle: React.CSSProperties = { display: 'block', marginBottom: 6, color: '#475467', fontSize: 12, fontWeight: 500 };
-const inputStyle: React.CSSProperties = { boxSizing: 'border-box', width: '100%', minWidth: 0, padding: '8px 10px', border: '1px solid #cfd4dc', borderRadius: 6, color: '#202223', background: '#fff', fontSize: 13 };
-const rowStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4 };
-const contentStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 16, padding: '14px 16px 18px' };
+const labelStyle: React.CSSProperties = { display: 'block', marginBottom: 6, color: '#1e293b', fontSize: 13, fontWeight: 600, lineHeight: 1.3 };
+const inputStyle: React.CSSProperties = { boxSizing: 'border-box', width: '100%', minWidth: 0, minHeight: 38, padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: 6, color: '#0f172a', background: '#fff', fontSize: 13.5, outline: 'none' };
+const rowStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 2 };
+const contentStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 18, padding: '20px 18px 24px' };
 
 export const FooterShopifySettings: React.FC<{ node: FooterTreeNode | null; rootRow?: FooterRow }> = ({ node, rootRow }) => {
   const {
@@ -134,6 +134,22 @@ export const FooterShopifySettings: React.FC<{ node: FooterTreeNode | null; root
           <PaddingSettings value={responsivePadding} onChange={(value) => setRootResponsive({ padding: value })} />
           <RangeSetting label="Section gap" value={rootResponsive.sectionGap ?? layout.sectionGap ?? layout.gap ?? 20} min={0} max={160} onChange={(value) => setRootResponsive({ sectionGap: value })} />
           {responsiveBreakpoint === 'mobile' && <SelectSetting label="Mobile columns" value={String(rootRow.responsive?.mobileColumnCount ?? 1)} options={[{ label: '1 column', value: '1' }, { label: '2 columns', value: '2' }, { label: '3 columns', value: '3' }]} onChange={(value) => updateFooterRow(rootRow.id, { responsive: { ...rootRow.responsive, mobileColumnCount: Number(value) } })} />}
+        </SettingsSection>
+        <SettingsSection title="Custom CSS">
+          <textarea
+            rows={4}
+            placeholder={`/* Scope styles to this footer */\nfooter a:hover { text-decoration: underline; }`}
+            value={styling.customCss || ''}
+            onChange={(e) => setStyling({ customCss: e.target.value })}
+            style={{
+              ...inputStyle,
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              fontSize: 12,
+              lineHeight: 1.5,
+              minHeight: 92,
+              resize: 'vertical',
+            }}
+          />
         </SettingsSection>
       </div>
     );
@@ -476,8 +492,8 @@ const typographyOptions: Option[] = [
 ];
 
 const SettingsSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <section style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 14, borderTop: '1px solid #e4e7ec' }}>
-    <h4 style={{ margin: 0, color: '#202223', fontSize: 13, fontWeight: 600 }}>{title}</h4>
+  <section style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 4 }}>
+    <h4 style={{ margin: 0, color: '#64748b', fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase' }}>{title}</h4>
     {children}
   </section>
 );
@@ -587,25 +603,46 @@ const ImageUploadSetting: React.FC<{ label: string; value: string; onChange: (va
 
 const Segmented: React.FC<{ label: string; value: string; options: Option[]; onChange: (value: string) => void }> = ({ label, value, options, onChange }) => (
   <div style={rowStyle}>
-    <span style={labelStyle}>{label}</span>
-    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, gap: 4, padding: 3, border: '1px solid #d0d5dd', borderRadius: 8, background: '#f9fafb' }}>
-      {options.map((option) => (
-        <button key={option.value} type="button" onClick={() => onChange(option.value)} style={{ minWidth: 0, padding: '7px 5px', border: value === option.value ? '1px solid #aab4c0' : '1px solid transparent', borderRadius: 6, background: value === option.value ? '#fff' : 'transparent', color: value === option.value ? '#202223' : '#667085', fontSize: 12, fontWeight: value === option.value ? 600 : 500, cursor: 'pointer' }}>
-          {option.label}
-        </button>
-      ))}
+    {label && <span style={labelStyle}>{label}</span>}
+    <div style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 6, background: '#f1f5f9' }}>
+      {options.map((option) => {
+        const active = value === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => onChange(option.value)}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              padding: '6px 8px',
+              border: 'none',
+              borderRadius: 4,
+              background: active ? '#fff' : 'transparent',
+              color: active ? '#2563eb' : '#64748b',
+              boxShadow: active ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+              fontSize: 12,
+              fontWeight: active ? 600 : 500,
+              cursor: 'pointer',
+              transition: 'all 0.12s ease',
+            }}
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   </div>
 );
 
 const RangeSetting: React.FC<{ label: string; value: number; min: number; max: number; unit?: string; onChange: (value: number) => void }> = ({ label, value, min, max, unit = 'px', onChange }) => (
   <label style={rowStyle}>
-    <span style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', marginBottom: 0 }}><span>{label}</span><span style={{ color: '#344054', fontWeight: 600 }}>{value}{unit}</span></span>
+    <span style={{ ...labelStyle, display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span>{label}</span><span style={{ color: '#2563eb', fontWeight: 600, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{value}{unit}</span></span>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
       <input type="range" min={min} max={max} value={Math.max(min, Math.min(max, Number(value) || 0))} onChange={(event) => onChange(Number(event.target.value))} style={{ flex: 1, minWidth: 0, accentColor: '#2563eb' }} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: 82, flexShrink: 0 }}>
-        <input type="number" min={min} max={max} step={1} value={value} onChange={(event) => onChange(Math.max(min, Math.min(max, Number(event.target.value) || 0)))} style={{ ...inputStyle, padding: '6px 7px' }} aria-label={`${label} value`} />
-        <span style={{ color: '#667085', fontSize: 11 }}>{unit}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: 76, flexShrink: 0 }}>
+        <input type="number" min={min} max={max} step={1} value={value} onChange={(event) => onChange(Math.max(min, Math.min(max, Number(event.target.value) || 0)))} style={{ ...inputStyle, minHeight: 32, padding: '4px 6px', fontSize: 12, textAlign: 'center' }} aria-label={`${label} value`} />
+        <span style={{ color: '#64748b', fontSize: 11 }}>{unit}</span>
       </div>
     </div>
   </label>
@@ -614,10 +651,10 @@ const RangeSetting: React.FC<{ label: string; value: number; min: number; max: n
 const ColorSetting: React.FC<{ label: string; value: string; onChange: (value: string) => void }> = ({ label, value, onChange }) => (
   <label style={rowStyle}>
     <span style={labelStyle}>{label}</span>
-    <span style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 9px', border: '1px solid #cfd4dc', borderRadius: 6 }}>
-      <input type="color" value={value || '#ffffff'} onChange={(event) => onChange(event.target.value)} aria-label={label} style={{ width: 20, height: 20, padding: 0, border: 0, background: 'none', cursor: 'pointer' }} />
-      <span style={{ color: '#344054', fontSize: 12, flex: 1 }}>{value || 'Theme color'}</span>
-      {value && <button type="button" onClick={() => onChange('')} style={{ padding: 0, border: 0, color: '#667085', background: 'none', fontSize: 11, cursor: 'pointer' }}>Reset</button>}
+    <span style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 6, background: '#fff' }}>
+      <input type="color" value={value || '#ffffff'} onChange={(event) => onChange(event.target.value)} aria-label={label} style={{ width: 22, height: 22, padding: 0, border: 0, background: 'none', cursor: 'pointer' }} />
+      <span style={{ color: '#0f172a', fontSize: 12.5, fontFamily: 'monospace', flex: 1 }}>{value || 'Theme color'}</span>
+      {value && <button type="button" onClick={() => onChange('')} style={{ padding: 0, border: 0, color: '#64748b', background: 'none', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}>Reset</button>}
     </span>
   </label>
 );
@@ -625,16 +662,16 @@ const ColorSetting: React.FC<{ label: string; value: string; onChange: (value: s
 const ColorCodeSetting: React.FC<{ label: string; value: string; onChange: (value: string) => void }> = ({ label, value, onChange }) => (
   <label style={rowStyle}>
     <span style={labelStyle}>{label}</span>
-    <span style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 9px', border: '1px solid #cfd4dc', borderRadius: 6 }}>
+    <span style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: 6, background: '#fff' }}>
       <input type="color" value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#ffffff'} onChange={(event) => onChange(event.target.value)} aria-label={`${label} picker`} style={{ width: 22, height: 22, padding: 0, border: 0, background: 'none', cursor: 'pointer' }} />
-      <input value={value} onChange={(event) => onChange(event.target.value)} aria-label={`${label} code`} placeholder="#ffffff" style={{ ...inputStyle, border: 0, padding: '3px 0', fontFamily: 'monospace' }} />
+      <input value={value} onChange={(event) => onChange(event.target.value)} aria-label={`${label} code`} placeholder="#ffffff" style={{ ...inputStyle, minHeight: 24, border: 0, padding: '2px 0', fontFamily: 'monospace', fontSize: 12.5 }} />
     </span>
   </label>
 );
 
 const ToggleSetting: React.FC<{ label: string; checked: boolean; onChange: (checked: boolean) => void }> = ({ label, checked, onChange }) => (
-  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, color: '#344054', fontSize: 12 }}>
-    <span>{label}</span><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} style={{ width: 16, height: 16, accentColor: '#2563eb' }} />
+  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '6px 0', color: '#1e293b', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+    <span>{label}</span><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} style={{ width: 18, height: 18, accentColor: '#2563eb', cursor: 'pointer' }} />
   </label>
 );
 

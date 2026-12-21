@@ -505,7 +505,7 @@ export const HeaderSectionInspector: React.FC<HeaderSectionInspectorProps> = ({
   // ─── Tabs tailored per row type ───
   const primaryTabs = isPrimaryNav
     ? [
-        { id: 'presets', label: 'Look' },
+        { id: 'presets', label: 'Layout' },
         { id: 'content', label: 'Components' },
         { id: 'design', label: 'Design' },
         { id: 'behavior', label: 'Behavior' },

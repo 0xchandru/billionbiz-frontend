@@ -1,5 +1,5 @@
 import type { GlobalThemeData } from './themePresets';
-import { getDefaultTheme, themePresets } from './themePresets';
+import { resolveThemeKitPreset } from './themePresets';
 import type { ThemeCategoryType } from '../../../store/landingEditorStore';
 
 /**
@@ -32,7 +32,7 @@ export function isDeepEqual(a: any, b: any): boolean {
  */
 export function isThemeModified(theme: GlobalThemeData): boolean {
   if (!theme) return false;
-  const preset = themePresets[theme.presetName] || getDefaultTheme();
+  const preset = resolveThemeKitPreset(theme.presetName);
   return (
     !isDeepEqual(theme.palette, preset.palette) ||
     !isDeepEqual(theme.colors, preset.colors) ||
@@ -40,6 +40,8 @@ export function isThemeModified(theme: GlobalThemeData): boolean {
     !isDeepEqual(theme.buttons, preset.buttons) ||
     !isDeepEqual(theme.effects, preset.effects) ||
     !isDeepEqual(theme.ui, preset.ui) ||
+    Boolean(theme.customColors && theme.customColors.length > 0) ||
+    Boolean(theme.uploadedFonts && theme.uploadedFonts.length > 0) ||
     Boolean(theme.customCss && theme.customCss.trim().length > 0)
   );
 }
@@ -56,10 +58,11 @@ export function isThemeDefault(theme: GlobalThemeData): boolean {
  */
 export function isPaletteDefault(theme: GlobalThemeData): boolean {
   if (!theme) return true;
-  const preset = themePresets[theme.presetName] || getDefaultTheme();
+  const preset = resolveThemeKitPreset(theme.presetName);
   return (
     isDeepEqual(theme.palette, preset.palette) &&
-    isDeepEqual(theme.colors, preset.colors)
+    isDeepEqual(theme.colors, preset.colors) &&
+    (!theme.customColors || theme.customColors.length === 0)
   );
 }
 
@@ -68,8 +71,11 @@ export function isPaletteDefault(theme: GlobalThemeData): boolean {
  */
 export function isTypographyDefault(theme: GlobalThemeData): boolean {
   if (!theme) return true;
-  const preset = themePresets[theme.presetName] || getDefaultTheme();
-  return isDeepEqual(theme.typography, preset.typography);
+  const preset = resolveThemeKitPreset(theme.presetName);
+  return (
+    isDeepEqual(theme.typography, preset.typography) &&
+    (!theme.uploadedFonts || theme.uploadedFonts.length === 0)
+  );
 }
 
 /**
@@ -77,7 +83,7 @@ export function isTypographyDefault(theme: GlobalThemeData): boolean {
  */
 export function isButtonsDefault(theme: GlobalThemeData): boolean {
   if (!theme) return true;
-  const preset = themePresets[theme.presetName] || getDefaultTheme();
+  const preset = resolveThemeKitPreset(theme.presetName);
   return isDeepEqual(theme.buttons, preset.buttons);
 }
 
@@ -86,7 +92,7 @@ export function isButtonsDefault(theme: GlobalThemeData): boolean {
  */
 export function isEffectsDefault(theme: GlobalThemeData): boolean {
   if (!theme) return true;
-  const preset = themePresets[theme.presetName] || getDefaultTheme();
+  const preset = resolveThemeKitPreset(theme.presetName);
   return (
     isDeepEqual(theme.effects, preset.effects) &&
     isDeepEqual(theme.ui, preset.ui)
@@ -99,6 +105,12 @@ export function isEffectsDefault(theme: GlobalThemeData): boolean {
 export function isCustomCssDefault(theme: GlobalThemeData): boolean {
   if (!theme) return true;
   return !theme.customCss || theme.customCss.trim().length === 0;
+}
+
+export function isLayoutDefault(theme: GlobalThemeData): boolean {
+  if (!theme) return true;
+  const preset = resolveThemeKitPreset(theme.presetName);
+  return isDeepEqual(theme.layout, preset.layout);
 }
 
 /**
@@ -114,6 +126,8 @@ export function isCategoryDefault(category: ThemeCategoryType, theme: GlobalThem
       return isTypographyDefault(theme);
     case 'buttons':
       return isButtonsDefault(theme);
+    case 'layout':
+      return isLayoutDefault(theme);
     case 'effects':
       return isEffectsDefault(theme);
     case 'custom-css':

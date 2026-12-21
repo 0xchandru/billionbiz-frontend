@@ -20,8 +20,6 @@ import {
   CURATED_PDP_BLOCK_TYPES,
   isPdpBlockSingleUse,
   isBlockTypeInPdpBlocks,
-  isPdpSectionType,
-  isPdpBlockTypeForProductSection,
 } from './pdpBlockRegistry';
 import type { PdpBlockType } from './types/pdpBlockTypes';
 import { PdpIcon } from './pdpIcons';
@@ -39,7 +37,6 @@ export const PdpComponentLibraryModal: React.FC = () => {
   } = usePdpStore();
 
   const [activeCategory, setActiveCategory] = useState<string>('All');
-  const [scopeFilter, setScopeFilter] = useState<'all' | 'block' | 'section'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [placementOption, setPlacementOption] = useState<'bottom' | 'above' | 'below' | 'inside'>(insertPosition);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -47,12 +44,8 @@ export const PdpComponentLibraryModal: React.FC = () => {
   const activeTemplate = getActiveTemplate();
   const selectedBlock = getSelectedBlock();
 
-  // Synchronize initial filter scope and placement when opened
   useEffect(() => {
     if (isComponentLibraryOpen) {
-      if (libraryMode === 'block') setScopeFilter('block');
-      else if (libraryMode === 'section') setScopeFilter('section');
-      else setScopeFilter('all');
       setActiveCategory('All');
       setSearchQuery('');
       setPlacementOption(insertPosition);
@@ -87,55 +80,39 @@ export const PdpComponentLibraryModal: React.FC = () => {
   }, [isComponentLibraryOpen, closeComponentLibrary]);
 
   const allBlockDefs = useMemo(() => {
-    return Object.values(PDP_BLOCK_DEFINITIONS).filter((b) =>
+    const list = Object.values(PDP_BLOCK_DEFINITIONS).filter((b) =>
       CURATED_PDP_BLOCK_TYPES.has(b.type)
     );
+    // Always place Group Container first
+    return list.sort((a, b) => (a.type === 'group' ? -1 : b.type === 'group' ? 1 : 0));
   }, []);
 
-  // Filtered components based on search, category, and scope (block vs section)
   const filteredBlocks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return allBlockDefs.filter((block) => {
-      const isForProductSection = isPdpBlockTypeForProductSection(block.type);
-      const isSection = isPdpSectionType(block.type);
-
-      // Scope filter: block vs section
-      if (scopeFilter === 'block' && !isForProductSection) return false;
-      if (scopeFilter === 'section' && !isSection) return false;
-
-      // Category filter
-      const matchesCategory =
-        activeCategory === 'All' || block.category === activeCategory;
+      if (block.type === 'group' && activeCategory === 'All' && !query) {
+        return false; // Shown in pinned Group banner at top
+      }
+      const matchesCategory = activeCategory === 'All' || block.category === activeCategory;
       if (!matchesCategory) return false;
-
-      // Search query filter
       if (!query) return true;
 
-      const inName = block.name.toLowerCase().includes(query);
-      const inDesc = block.description.toLowerCase().includes(query);
-      const inCat = block.category.toLowerCase().includes(query);
-      const inType = block.type.toLowerCase().includes(query);
-
-      return inName || inDesc || inCat || inType;
+      return (
+        block.name.toLowerCase().includes(query) ||
+        block.description.toLowerCase().includes(query) ||
+        block.category.toLowerCase().includes(query) ||
+        block.type.toLowerCase().includes(query)
+      );
     });
-  }, [allBlockDefs, scopeFilter, activeCategory, searchQuery]);
+  }, [allBlockDefs, activeCategory, searchQuery]);
 
-  // Dynamic Category counts based on current scopeFilter
   const categoryCounts = useMemo(() => {
-    const scopedDefs = allBlockDefs.filter((b) => {
-      const isForProductSection = isPdpBlockTypeForProductSection(b.type);
-      const isSection = isPdpSectionType(b.type);
-      if (scopeFilter === 'block') return isForProductSection;
-      if (scopeFilter === 'section') return isSection;
-      return true;
-    });
-
-    const counts: Record<string, number> = { All: scopedDefs.length };
-    scopedDefs.forEach((b) => {
+    const counts: Record<string, number> = { All: allBlockDefs.length };
+    allBlockDefs.forEach((b) => {
       counts[b.category] = (counts[b.category] || 0) + 1;
     });
     return counts;
-  }, [allBlockDefs, scopeFilter]);
+  }, [allBlockDefs]);
 
   // Categories list
   const categoryItems = useMemo(() => {
@@ -155,12 +132,13 @@ export const PdpComponentLibraryModal: React.FC = () => {
     closeComponentLibrary();
   };
 
-  const modalTitle =
-    libraryMode === 'block'
-      ? 'Add Block to Product Section'
-      : libraryMode === 'section'
-      ? 'Add Section to Template'
-      : 'Add Component';
+  const targetLabel =
+    insertPosition === 'inside' && insertTargetBlockId && insertTargetBlockId !== 'section-product-info'
+      ? 'Inside Group'
+      : libraryMode === 'block'
+      ? 'Product Hero'
+      : 'Below-the-Fold Area';
+  const modalTitle = 'Add Block';
 
   const modalContent = (
     <div
@@ -240,7 +218,7 @@ export const PdpComponentLibraryModal: React.FC = () => {
                     color: '#475569',
                   }}
                 >
-                  {activeTemplate.name}
+                  {activeTemplate.name} • {targetLabel}
                 </span>
               </div>
             </div>
@@ -321,7 +299,7 @@ export const PdpComponentLibraryModal: React.FC = () => {
             flexShrink: 0,
           }}
         >
-          {/* Top Row: Search Input + Scope Filter (All / Blocks / Sections) */}
+          {/* Search Input */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{ position: 'relative', flex: 1 }}>
               <Search
@@ -337,7 +315,7 @@ export const PdpComponentLibraryModal: React.FC = () => {
               <input
                 ref={searchInputRef}
                 type="text"
-                placeholder="Search components (e.g. Gallery, Price, Reviews, FAQ, Ingredients)..."
+                placeholder="Search any block (Group, Gallery, Price, Description, FAQ, Reviews)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 style={{
@@ -373,70 +351,6 @@ export const PdpComponentLibraryModal: React.FC = () => {
                   <X size={14} />
                 </button>
               )}
-            </div>
-
-            {/* Scope Filter Segmented Pill: All / Blocks / Sections */}
-            <div
-              style={{
-                display: 'flex',
-                background: '#e2e8f0',
-                padding: '3px',
-                borderRadius: '8px',
-                gap: '2px',
-                flexShrink: 0,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setScopeFilter('all')}
-                style={{
-                  padding: '5px 10px',
-                  fontSize: '12px',
-                  fontWeight: scopeFilter === 'all' ? 600 : 500,
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: scopeFilter === 'all' ? '#ffffff' : 'transparent',
-                  color: scopeFilter === 'all' ? '#0f172a' : '#64748b',
-                  boxShadow: scopeFilter === 'all' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                All
-              </button>
-              <button
-                type="button"
-                onClick={() => setScopeFilter('block')}
-                style={{
-                  padding: '5px 10px',
-                  fontSize: '12px',
-                  fontWeight: scopeFilter === 'block' ? 600 : 500,
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: scopeFilter === 'block' ? '#ffffff' : 'transparent',
-                  color: scopeFilter === 'block' ? '#15803d' : '#64748b',
-                  boxShadow: scopeFilter === 'block' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                Blocks
-              </button>
-              <button
-                type="button"
-                onClick={() => setScopeFilter('section')}
-                style={{
-                  padding: '5px 10px',
-                  fontSize: '12px',
-                  fontWeight: scopeFilter === 'section' ? 600 : 500,
-                  borderRadius: '6px',
-                  border: 'none',
-                  background: scopeFilter === 'section' ? '#ffffff' : 'transparent',
-                  color: scopeFilter === 'section' ? '#1d4ed8' : '#64748b',
-                  boxShadow: scopeFilter === 'section' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                Sections
-              </button>
             </div>
           </div>
 
@@ -502,6 +416,81 @@ export const PdpComponentLibraryModal: React.FC = () => {
             background: '#ffffff',
           }}
         >
+          {/* Pinned Group Block at top of Add Block widget */}
+          {activeCategory === 'All' && !searchQuery.trim() && (
+            <div
+              onClick={() => handleSelectBlock('group')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '12px 14px',
+                borderRadius: '11px',
+                border: '1.5px solid #cbd5e1',
+                background: 'linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)',
+                cursor: 'pointer',
+                marginBottom: '14px',
+                transition: 'all 0.14s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = '#2563eb';
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(37, 99, 235, 0.12)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = '#cbd5e1';
+                e.currentTarget.style.boxShadow = 'none';
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '9px',
+                  backgroundColor: '#2563eb',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}>
+                  <PdpIcon name="Folder" size={18} />
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                    <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>Group Container</span>
+                    <span style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '2px 7px',
+                      borderRadius: '999px',
+                      backgroundColor: '#dbeafe',
+                      color: '#1d4ed8',
+                    }}>
+                      Layout • Nestable
+                    </span>
+                  </div>
+                  <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: '#475569' }}>
+                    Group multiple blocks or nested groups in responsive row/column layouts
+                  </p>
+                </div>
+              </div>
+              <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '6px 12px',
+                borderRadius: '7px',
+                backgroundColor: '#0f172a',
+                color: '#ffffff',
+                fontSize: '12px',
+                fontWeight: 600,
+                flexShrink: 0,
+              }}>
+                <Plus size={13} /> Add Group
+              </span>
+            </div>
+          )}
+
           {filteredBlocks.length > 0 ? (
             <div
               style={{
@@ -513,35 +502,12 @@ export const PdpComponentLibraryModal: React.FC = () => {
               {filteredBlocks.map((block) => {
                 const isSingleUse = isPdpBlockSingleUse(block.type);
                 const isAlreadyAdded = isSingleUse && isBlockTypeInPdpBlocks(block.type, activeTemplate.blocks);
-                const isForProductSection = isPdpBlockTypeForProductSection(block.type);
-                const isSection = isPdpSectionType(block.type);
                 const isGroup = block.type === 'group';
+                const isDisabled = isAlreadyAdded;
 
-                const isModeIncompatible =
-                  (libraryMode === 'block' && !isForProductSection) ||
-                  (libraryMode === 'section' && !isSection);
-
-                const isDisabled = isAlreadyAdded || isModeIncompatible;
-
-                const badgeText = isGroup
-                  ? 'Group'
-                  : isForProductSection && isSection
-                  ? 'Block / Section'
-                  : isForProductSection
-                  ? 'Block'
-                  : 'Section';
-
-                const badgeBg = isGroup
-                  ? '#fef3c7'
-                  : isForProductSection
-                  ? '#f0fdf4'
-                  : '#eff6ff';
-
-                const badgeColor = isGroup
-                  ? '#92400e'
-                  : isForProductSection
-                  ? '#15803d'
-                  : '#1d4ed8';
+                const badgeText = isGroup ? 'Container' : block.category;
+                const badgeBg = isGroup ? '#dbeafe' : '#f1f5f9';
+                const badgeColor = isGroup ? '#1d4ed8' : '#475569';
 
                 return (
                   <div
@@ -589,8 +555,6 @@ export const PdpComponentLibraryModal: React.FC = () => {
                     title={
                       isAlreadyAdded
                         ? `"${block.name}" is already added to this template (single-use component)`
-                        : isModeIncompatible
-                        ? `This item can only be added in ${isSection ? 'Section' : 'Block'} mode`
                         : `Add ${block.name} to template`
                     }
                   >
@@ -682,20 +646,6 @@ export const PdpComponentLibraryModal: React.FC = () => {
                         <Check size={12} strokeWidth={2.5} />
                         <span>Added</span>
                       </div>
-                    ) : isModeIncompatible ? (
-                      <div
-                        style={{
-                          fontSize: '11px',
-                          color: '#94a3b8',
-                          fontWeight: 500,
-                          padding: '4px 8px',
-                          borderRadius: '6px',
-                          background: '#f1f5f9',
-                          flexShrink: 0,
-                        }}
-                      >
-                        {isSection ? 'Section only' : 'Block only'}
-                      </div>
                     ) : (
                       <div
                         className="quick-add-btn"
@@ -744,7 +694,6 @@ export const PdpComponentLibraryModal: React.FC = () => {
                 onClick={() => {
                   setSearchQuery('');
                   setActiveCategory('All');
-                  setScopeFilter('all');
                 }}
                 style={{
                   marginTop: '14px',

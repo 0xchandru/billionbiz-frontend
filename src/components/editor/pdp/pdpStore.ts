@@ -5,7 +5,7 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { PdpBlock, PdpBlockType, PdpTemplate, PdpBlockZone } from './types/pdpBlockTypes';
+import type { PdpBlock, PdpBlockType, PdpTemplate, PdpBlockZone, PdpGroupLayout, PdpResponsiveOverride } from './types/pdpBlockTypes';
 import type { PdpProduct } from './types/pdpProductTypes';
 import { SAMPLE_PRODUCTS } from './types/pdpProductTypes';
 import { getInitialPdpTemplates, createDefaultPdpTemplate } from './pdpDefaultTemplates';
@@ -57,7 +57,7 @@ interface PdpStoreState {
   deleteTemplate: (templateId: string) => boolean;
   setDefaultTemplate: (templateId: string) => void;
   updateTemplateLayout: (templateId: string, layout: 'gallery-left' | 'gallery-right' | 'split' | 'stacked') => void;
-  updateTemplateSettings: (templateId: string, settings: Partial<Pick<PdpTemplate, 'layout' | 'columnRatio' | 'stickyBuyBox' | 'pageWidth' | 'desktopMediaLayout' | 'mobileMediaLayout' | 'imageZoom' | 'columnGap' | 'detailsCardStyle'>>) => void;
+  updateTemplateSettings: (templateId: string, settings: Partial<Pick<PdpTemplate, 'layout' | 'columnRatio' | 'stickyBuyBox' | 'pageWidth' | 'desktopMediaLayout' | 'mobileMediaLayout' | 'imageZoom' | 'columnGap' | 'detailsCardStyle' | 'customCss'>>) => void;
 
   // ── Product Actions ──
   selectProduct: (productId: string) => void;
@@ -86,6 +86,8 @@ interface PdpStoreState {
   updateBlockZone: (blockId: string, zone: PdpBlockZone) => void;
   updateBlockContent: (blockId: string, updates: Record<string, any>) => void;
   updateBlockDesign: (blockId: string, updates: Record<string, any>) => void;
+  updateBlockLayout: (blockId: string, updates: Partial<PdpGroupLayout>) => void;
+  updateBlockResponsive: (blockId: string, device: PreviewDevice, updates: Partial<PdpResponsiveOverride>) => void;
   updateBlockVisibility: (blockId: string, updates: Record<string, any>) => void;
   updateBlockAdvanced: (blockId: string, updates: Record<string, any>) => void;
   resetBlockStyles: (blockId: string) => void;
@@ -200,10 +202,34 @@ export function insertBlockAt(blocks: PdpBlock[], targetParentId: string | null,
   });
 }
 
+export const MAX_PDP_NESTING_DEPTH = 8;
+
 export function isAncestorOf(blocks: PdpBlock[], ancestorId: string, potentialChildId: string): boolean {
   const ancestor = findBlockRecursively(blocks, ancestorId);
   if (!ancestor || !ancestor.children) return false;
   return Boolean(findBlockRecursively(ancestor.children, potentialChildId));
+}
+
+export function getBlockDepth(blocks: PdpBlock[], targetId: string, depth = 0): number {
+  for (const b of blocks) {
+    if (b.id === targetId) return depth;
+    if (b.children && b.children.length > 0) {
+      const found = getBlockDepth(b.children, targetId, depth + 1);
+      if (found !== -1) return found;
+    }
+  }
+  return -1;
+}
+
+export function getBlockAncestorIds(blocks: PdpBlock[], targetId: string, trail: string[] = []): string[] {
+  for (const b of blocks) {
+    if (b.id === targetId) return trail;
+    if (b.children && b.children.length > 0) {
+      const found = getBlockAncestorIds(b.children, targetId, [...trail, b.id]);
+      if (found.length > 0 || b.children.some(c => c.id === targetId)) return found;
+    }
+  }
+  return [];
 }
 
 export const usePdpStore = create<PdpStoreState>()(
@@ -474,7 +500,16 @@ export const usePdpStore = create<PdpStoreState>()(
 
       // ── Block Selection & Inspector ──
       selectBlock: (blockId: string | null) => {
-        set({ selectedBlockId: blockId });
+        const state = get();
+        let nextExpanded = state.expandedBlockIds;
+        if (blockId) {
+          const activeTmpl = state.getActiveTemplate();
+          const ancestors = getBlockAncestorIds(activeTmpl.blocks, blockId);
+          if (ancestors.length > 0) {
+            nextExpanded = Array.from(new Set([...state.expandedBlockIds, ...ancestors]));
+          }
+        }
+        set({ selectedBlockId: blockId, expandedBlockIds: nextExpanded });
         useLandingEditorStore.getState().setRightSidebarOpen(Boolean(blockId));
       },
 
@@ -514,7 +549,7 @@ export const usePdpStore = create<PdpStoreState>()(
         const activeTmpl = state.getActiveTemplate();
         const newBlock = createPdpBlock(type);
 
-        // Zone assignment based on context
+        // Zone assignment based on context — all block types are allowed in both areas
         if (state.libraryMode === 'block' && newBlock.zone !== 'media') {
           newBlock.zone = 'buy_box';
         } else if (state.libraryMode === 'section') {
@@ -522,6 +557,7 @@ export const usePdpStore = create<PdpStoreState>()(
         }
 
         let currentBlocks = [...activeTmpl.blocks];
+        let expandGroupId: string | null = null;
 
         if (position === 'inside') {
           if (targetBlockId === 'section-product-info' || !targetBlockId) {
@@ -534,13 +570,23 @@ export const usePdpStore = create<PdpStoreState>()(
             }
             const insertIdx = lastInfoIdx !== -1 ? lastInfoIdx + 1 : currentBlocks.length;
             newBlock.parentId = null;
-            newBlock.zone = 'buy_box';
+            newBlock.zone = newBlock.type.startsWith('media_') ? 'media' : 'buy_box';
             currentBlocks.splice(insertIdx, 0, newBlock);
           } else {
             const targetNode = findBlockRecursively(currentBlocks, targetBlockId);
             if (targetNode) {
+              const targetDepth = getBlockDepth(currentBlocks, targetNode.id);
+              if (targetDepth >= MAX_PDP_NESTING_DEPTH - 1) {
+                return '';
+              }
               newBlock.parentId = targetNode.id;
               newBlock.zone = targetNode.zone || 'buy_box';
+              // Smart nested group direction (match Footer Group Block)
+              if (newBlock.type === 'group' && targetNode.content?.direction === 'horizontal') {
+                newBlock.content = { ...newBlock.content, direction: 'vertical' };
+                newBlock.layout = { ...(newBlock.layout || {}), direction: 'vertical' };
+              }
+              expandGroupId = targetNode.id;
               const targetLen = targetNode.children ? targetNode.children.length : 0;
               currentBlocks = insertBlockAt(currentBlocks, targetNode.id, newBlock, targetLen);
             } else {
@@ -553,6 +599,7 @@ export const usePdpStore = create<PdpStoreState>()(
           newBlock.parentId = parent ? parent.id : null;
           if (parent) {
             newBlock.zone = parent.zone || 'buy_box';
+            expandGroupId = parent.id;
           }
           currentBlocks = insertBlockAt(currentBlocks, parent ? parent.id : null, newBlock, insertIdx);
         } else {
@@ -572,6 +619,10 @@ export const usePdpStore = create<PdpStoreState>()(
           }
         }
 
+        const nextExpanded = expandGroupId
+          ? Array.from(new Set([...state.expandedBlockIds, expandGroupId]))
+          : state.expandedBlockIds;
+
         set({
           history: pushSnapshot(state),
           templates: state.templates.map(t => {
@@ -579,6 +630,7 @@ export const usePdpStore = create<PdpStoreState>()(
             return { ...t, blocks: currentBlocks, updatedAt: new Date().toISOString() };
           }),
           selectedBlockId: newBlock.id,
+          expandedBlockIds: nextExpanded,
           activeInspectorTab: 'content',
           isComponentLibraryOpen: false,
           hasUnsavedChanges: true,
@@ -699,6 +751,12 @@ export const usePdpStore = create<PdpStoreState>()(
         if (newParentId === blockId) return;
         if (newParentId && isAncestorOf(activeTmpl.blocks, blockId, newParentId)) return;
 
+        // Enforce MAX_PDP_NESTING_DEPTH
+        if (newParentId && newParentId !== 'section-product-info') {
+          const targetDepth = getBlockDepth(activeTmpl.blocks, newParentId);
+          if (targetDepth === -1 || targetDepth >= MAX_PDP_NESTING_DEPTH - 1) return;
+        }
+
         const isMedia = node.type.startsWith('media_') || node.category === 'Product Media';
 
         // Product media cannot be moved outside Product information (into nested groups or outer page sections)
@@ -810,6 +868,7 @@ export const usePdpStore = create<PdpStoreState>()(
           content: { ...b.content, ...updates },
         }));
         set({
+          history: pushSnapshot(state),
           templates: state.templates.map(t => (t.id === activeTmpl.id ? { ...t, blocks: newBlocks, updatedAt: new Date().toISOString() } : t)),
           hasUnsavedChanges: true,
         });
@@ -823,6 +882,44 @@ export const usePdpStore = create<PdpStoreState>()(
           design: { ...b.design, ...updates },
         }));
         set({
+          history: pushSnapshot(state),
+          templates: state.templates.map(t => (t.id === activeTmpl.id ? { ...t, blocks: newBlocks, updatedAt: new Date().toISOString() } : t)),
+          hasUnsavedChanges: true,
+        });
+      },
+
+      updateBlockLayout: (blockId: string, updates: Partial<PdpGroupLayout>) => {
+        const state = get();
+        const activeTmpl = state.getActiveTemplate();
+        const newBlocks = updateBlockRecursively(activeTmpl.blocks, blockId, b => ({
+          ...b,
+          layout: { ...(b.layout || {}), ...updates },
+        }));
+        set({
+          history: pushSnapshot(state),
+          templates: state.templates.map(t => (t.id === activeTmpl.id ? { ...t, blocks: newBlocks, updatedAt: new Date().toISOString() } : t)),
+          hasUnsavedChanges: true,
+        });
+      },
+
+      updateBlockResponsive: (blockId: string, device: PreviewDevice, updates: Partial<PdpResponsiveOverride>) => {
+        const state = get();
+        const activeTmpl = state.getActiveTemplate();
+        const newBlocks = updateBlockRecursively(activeTmpl.blocks, blockId, b => ({
+          ...b,
+          design: {
+            ...b.design,
+            responsive: {
+              ...(b.design?.responsive || {}),
+              [device]: {
+                ...(b.design?.responsive?.[device] || {}),
+                ...updates,
+              },
+            },
+          },
+        }));
+        set({
+          history: pushSnapshot(state),
           templates: state.templates.map(t => (t.id === activeTmpl.id ? { ...t, blocks: newBlocks, updatedAt: new Date().toISOString() } : t)),
           hasUnsavedChanges: true,
         });
@@ -836,6 +933,7 @@ export const usePdpStore = create<PdpStoreState>()(
           visibility: { ...b.visibility, ...updates },
         }));
         set({
+          history: pushSnapshot(state),
           templates: state.templates.map(t => (t.id === activeTmpl.id ? { ...t, blocks: newBlocks, updatedAt: new Date().toISOString() } : t)),
           hasUnsavedChanges: true,
         });
@@ -849,6 +947,7 @@ export const usePdpStore = create<PdpStoreState>()(
           advanced: { ...b.advanced, ...updates },
         }));
         set({
+          history: pushSnapshot(state),
           templates: state.templates.map(t => (t.id === activeTmpl.id ? { ...t, blocks: newBlocks, updatedAt: new Date().toISOString() } : t)),
           hasUnsavedChanges: true,
         });

@@ -158,7 +158,7 @@ interface UtilityBarSectionProps {
 export const UtilityBarSection: React.FC<UtilityBarSectionProps> = ({
   props: passedProps,
   device: passedDevice,
-  isEditorInteractive = true,
+  isEditorInteractive = false,
   useEditorModel = false,
 }) => {
   const navigate = useNavigate();

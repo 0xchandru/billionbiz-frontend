@@ -1,21 +1,26 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  Palette, Paintbrush, Hash, CreditCard,
-  Loader2, FileText, Smartphone, ChevronsUp, Globe,
-  PanelLeftClose, PanelLeftOpen, ChevronRight,
+  Paintbrush, Type, MousePointerClick, LayoutGrid,
+  Loader2, Sparkles, Code2, Smartphone, ChevronsUp, Globe,
+  PanelLeftClose, PanelLeftOpen, ChevronRight, FileJson,
 } from 'lucide-react';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
 import type { ThemeCategoryType } from '../../../store/landingEditorStore';
+import { useSiteStore } from '../../../store/siteStore';
+import { DesignJsonModal } from '../theme/ui/DesignJsonModal';
 import styles from '../../../pages/editor/EditorLayout.module.css';
 
-// ─── Theme sub-nav categories ───
-const THEME_CATEGORIES = [
-  { id: 'themes' as const, label: 'Theme Presets', icon: Palette, desc: 'Preset styles & palettes' },
-  { id: 'colors' as const, label: 'Color Palette', icon: Paintbrush, desc: 'Brand, surface & accents' },
-  { id: 'typography' as const, label: 'Typography', icon: Hash, desc: 'Fonts & typography scale' },
-  { id: 'buttons' as const, label: 'Buttons & Forms', icon: CreditCard, desc: 'Shapes, inputs & CTA styling' },
-  { id: 'effects' as const, label: 'Effects & Motion', icon: Loader2, desc: 'Radius, shadows & animations' },
-  { id: 'custom-css' as const, label: 'Custom CSS', icon: FileText, desc: 'Custom code styling' },
+const THEME_SYSTEM_ITEMS: Array<{
+  id: ThemeCategoryType;
+  label: string;
+  icon: React.FC<{ size?: number }>;
+}> = [
+  { id: 'colors', label: 'Colors & Schemes', icon: Paintbrush },
+  { id: 'typography', label: 'Typography', icon: Type },
+  { id: 'buttons', label: 'Buttons & Inputs', icon: MousePointerClick },
+  { id: 'layout', label: 'Layout & Spacing', icon: LayoutGrid },
+  { id: 'effects', label: 'Effects & Motion', icon: Sparkles },
+  { id: 'custom-css', label: 'Custom CSS', icon: Code2 },
 ];
 
 export const DesignPanel: React.FC = () => {
@@ -26,24 +31,39 @@ export const DesignPanel: React.FC = () => {
     isRightSidebarOpen, setRightSidebarOpen,
     setActivePanel,
   } = useLandingEditorStore();
+  const theme = useSiteStore((s) => s.theme);
+  const activeTemplateName = theme?.presetName || 'Custom';
+  const [showFullJsonModal, setShowFullJsonModal] = useState(false);
+
+  const activeCategory: ThemeCategoryType =
+    !selectedThemeCategory || selectedThemeCategory === 'themes' ? 'colors' : selectedThemeCategory;
+  const isThemeSection =
+    !designSection ||
+    designSection === 'themes' ||
+    designSection === 'theme' ||
+    designSection === 'colors' ||
+    designSection === 'typography' ||
+    designSection === 'buttons' ||
+    designSection === 'effects' ||
+    designSection === 'custom-css';
 
   const isThemeCategoryActive = (catId: ThemeCategoryType) =>
-    (designSection === 'themes' || designSection === 'theme' || !designSection) && selectedThemeCategory === catId && isRightSidebarOpen;
+    isThemeSection && activeCategory === catId && isRightSidebarOpen;
 
   const isLoaderActive = designSection === 'loader' && isRightSidebarOpen;
   const isScrollActive = designSection === 'scroll-behavior' && isRightSidebarOpen;
   const isMobileNavActive = (designSection === 'mobile-nav' || designSection === 'mobile') && isRightSidebarOpen;
   const isMobilePwaActive = (designSection === 'mobile-pwa' || designSection === 'mobile-web') && isRightSidebarOpen;
-  const isMobileAppActive = designSection === 'mobile-app' && isRightSidebarOpen;
 
   return (
     <div className={styles.contextPanelInner}>
       <div className={styles.contextPanelHeader}>
-        <div>
-          <h3 className={styles.contextPanelTitle}>Design &amp; Theme</h3>
-          <p className={styles.contextPanelDesc}>Theme tokens, interactions &amp; responsive UI</p>
+        <div style={{ minWidth: 0 }}>
+          <h3 className={styles.contextPanelTitle}>Design System</h3>
+          <p className={styles.contextPanelDesc}>Template: {activeTemplateName}</p>
         </div>
         <button
+          type="button"
           onClick={() => setLeftSidebarCollapsed(!isLeftSidebarCollapsed)}
           className={styles.collapseBtn}
           title={isLeftSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -52,12 +72,51 @@ export const DesignPanel: React.FC = () => {
         </button>
       </div>
 
-      <div className={styles.contextPanelScroll}>
-        {/* Group 1: Theme Styling */}
-        <div className={styles.navGroup}>
-          <div className={styles.navGroupTitle}>Theme Design System</div>
+      {/* Full Design System JSON Export / Import */}
+      <div style={{ padding: '10px 16px', borderBottom: '1px solid #f1f5f9', flexShrink: 0, position: 'relative', zIndex: 2 }}>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setShowFullJsonModal(true);
+          }}
+          style={{
+            width: '100%',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            padding: '8px 10px',
+            borderRadius: '7px',
+            border: '1px solid #bfdbfe',
+            backgroundColor: '#eff6ff',
+            color: '#1d4ed8',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            transition: 'all 0.15s ease',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = '#dbeafe';
+            e.currentTarget.style.borderColor = '#2563eb';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = '#eff6ff';
+            e.currentTarget.style.borderColor = '#bfdbfe';
+          }}
+        >
+          <FileJson size={14} />
+          <span>Export / Import Full JSON</span>
+        </button>
+      </div>
 
-          {THEME_CATEGORIES.map((cat) => {
+      <div className={styles.contextPanelScroll}>
+        {/* Group 1: Theme System (Compound Tokens) */}
+        <div className={styles.navGroup}>
+          <div className={styles.navGroupTitle}>Theme System</div>
+
+          {THEME_SYSTEM_ITEMS.map((cat) => {
             const isSelected = isThemeCategoryActive(cat.id);
             const CatIcon = cat.icon;
             return (
@@ -76,7 +135,6 @@ export const DesignPanel: React.FC = () => {
                 </div>
                 <div className={styles.navItemContent}>
                   <span className={`${styles.navItemLabel} ${isSelected ? styles.navItemLabelActive : ''}`}>{cat.label}</span>
-                  <span className={styles.navItemPath}>{cat.desc}</span>
                 </div>
                 <ChevronRight size={14} className={styles.navItemChevron} />
               </div>
@@ -84,11 +142,10 @@ export const DesignPanel: React.FC = () => {
           })}
         </div>
 
-        {/* Group 2: Global Interactive Elements */}
+        {/* Group 2: Store Experience & Mobile */}
         <div className={styles.navGroup}>
-          <div className={styles.navGroupTitle}>Global Elements</div>
+          <div className={styles.navGroupTitle}>Experience &amp; Mobile</div>
 
-          {/* Loader */}
           <div
             className={`${styles.navItem} ${isLoaderActive ? styles.navItemActive : ''}`}
             onClick={() => {
@@ -101,13 +158,11 @@ export const DesignPanel: React.FC = () => {
               <Loader2 size={16} />
             </div>
             <div className={styles.navItemContent}>
-              <span className={`${styles.navItemLabel} ${isLoaderActive ? styles.navItemLabelActive : ''}`}>Loader Animation</span>
-              <span className={styles.navItemPath}>Page load screen &amp; style</span>
+              <span className={`${styles.navItemLabel} ${isLoaderActive ? styles.navItemLabelActive : ''}`}>Page Loader</span>
             </div>
             <ChevronRight size={14} className={styles.navItemChevron} />
           </div>
 
-          {/* Scroll Behavior */}
           <div
             className={`${styles.navItem} ${isScrollActive ? styles.navItemActive : ''}`}
             onClick={() => {
@@ -120,18 +175,11 @@ export const DesignPanel: React.FC = () => {
               <ChevronsUp size={16} />
             </div>
             <div className={styles.navItemContent}>
-              <span className={`${styles.navItemLabel} ${isScrollActive ? styles.navItemLabelActive : ''}`}>Scroll Behavior</span>
-              <span className={styles.navItemPath}>Smooth scroll &amp; back-to-top</span>
+              <span className={`${styles.navItemLabel} ${isScrollActive ? styles.navItemLabelActive : ''}`}>Scroll &amp; Progress</span>
             </div>
             <ChevronRight size={14} className={styles.navItemChevron} />
           </div>
-        </div>
 
-        {/* Group 3: Mobile & Responsive */}
-        <div className={styles.navGroup}>
-          <div className={styles.navGroupTitle}>Mobile &amp; Responsive</div>
-
-          {/* Mobile Navigation */}
           <div
             className={`${styles.navItem} ${isMobileNavActive ? styles.navItemActive : ''}`}
             onClick={() => {
@@ -144,13 +192,11 @@ export const DesignPanel: React.FC = () => {
               <Smartphone size={16} />
             </div>
             <div className={styles.navItemContent}>
-              <span className={`${styles.navItemLabel} ${isMobileNavActive ? styles.navItemLabelActive : ''}`}>Mobile Navigation</span>
-              <span className={styles.navItemPath}>Bottom navbar items &amp; drawer</span>
+              <span className={`${styles.navItemLabel} ${isMobileNavActive ? styles.navItemLabelActive : ''}`}>Mobile Bottom Bar</span>
             </div>
             <ChevronRight size={14} className={styles.navItemChevron} />
           </div>
 
-          {/* Mobile Web & PWA */}
           <div
             className={`${styles.navItem} ${isMobilePwaActive ? styles.navItemActive : ''}`}
             onClick={() => {
@@ -163,32 +209,20 @@ export const DesignPanel: React.FC = () => {
               <Globe size={16} />
             </div>
             <div className={styles.navItemContent}>
-              <span className={`${styles.navItemLabel} ${isMobilePwaActive ? styles.navItemLabelActive : ''}`}>Mobile Web &amp; PWA</span>
-              <span className={styles.navItemPath}>Home screen banner &amp; splash</span>
-            </div>
-            <ChevronRight size={14} className={styles.navItemChevron} />
-          </div>
-
-          {/* Mobile App Shell */}
-          <div
-            className={`${styles.navItem} ${isMobileAppActive ? styles.navItemActive : ''}`}
-            onClick={() => {
-              setDesignSection('mobile-app');
-              setActivePanel('design');
-              setRightSidebarOpen(true);
-            }}
-          >
-            <div className={`${styles.navItemIcon} ${isMobileAppActive ? styles.navItemIconActive : ''}`}>
-              <Smartphone size={16} />
-            </div>
-            <div className={styles.navItemContent}>
-              <span className={`${styles.navItemLabel} ${isMobileAppActive ? styles.navItemLabelActive : ''}`}>Mobile App Shell</span>
-              <span className={styles.navItemPath}>Native safe area &amp; status bar</span>
+              <span className={`${styles.navItemLabel} ${isMobilePwaActive ? styles.navItemLabelActive : ''}`}>Web App (PWA)</span>
             </div>
             <ChevronRight size={14} className={styles.navItemChevron} />
           </div>
         </div>
       </div>
+
+      {showFullJsonModal && (
+        <DesignJsonModal
+          initialScope="full"
+          initialMode="export"
+          onClose={() => setShowFullJsonModal(false)}
+        />
+      )}
     </div>
   );
 };

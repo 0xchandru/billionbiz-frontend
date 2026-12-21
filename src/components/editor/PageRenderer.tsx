@@ -6,6 +6,7 @@ import { scrollPreviewToHeaderSection } from './utils/previewScroll';
 import { useLandingEditorStore } from '../../store/landingEditorStore';
 import { useSiteStore } from '../../store/siteStore';
 import { getDefaultTheme } from './theme/themePresets';
+import { ensureGoogleFontLoaded, syncUploadedFontsToHead } from './theme/fontCatalog';
 import { 
   Settings, 
   Plus, 
@@ -25,6 +26,7 @@ import { useEditorContextStore } from '../../store/editorContextStore';
 import HeaderNavbarSection from './sections/HeaderNavbarSection';
 import { FooterTreeRenderer } from './sections/FooterTreeRenderer';
 import { getEditorPath } from './utils/editorNavigation';
+import { SystemPageContentSection } from './sections/StorefrontSubPageSections';
 
 const WhatsAppSvg: React.FC<{ size?: number }> = ({ size = 26 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
@@ -72,6 +74,65 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
   const b = safeTheme.buttons || defaultTheme.buttons;
   const e = safeTheme.effects || defaultTheme.effects;
   const stylesObj = t.styles || defaultTheme.typography.styles;
+  const btnSizing = b.sizing || {
+    paddingX: 22,
+    paddingY: 12,
+    fontSize: 14,
+    letterSpacing: 0.2,
+    textTransform: 'none',
+    borderWidth: 1,
+    shadow: 'none',
+    iconGap: 8,
+  };
+
+  useEffect(() => {
+    ensureGoogleFontLoaded(t.headingFont);
+    ensureGoogleFontLoaded(t.bodyFont);
+    ensureGoogleFontLoaded(t.buttonFont);
+    ensureGoogleFontLoaded(t.accentFont);
+    syncUploadedFontsToHead(safeTheme.uploadedFonts);
+  }, [t.headingFont, t.bodyFont, t.buttonFont, t.accentFont, safeTheme.uploadedFonts]);
+
+  const resolveStyleFontVar = (familyKey?: string, fallbackVar: string = 'var(--theme-font-heading)') => {
+    if (familyKey === 'body') return 'var(--theme-font-body)';
+    if (familyKey === 'button') return 'var(--theme-font-button)';
+    if (familyKey === 'accent') return 'var(--theme-font-accent)';
+    if (familyKey === 'heading') return 'var(--theme-font-heading)';
+    return fallbackVar;
+  };
+
+  const customColorVars = (safeTheme.customColors || [])
+    .map((cc) => `--theme-custom-${cc.id}: ${cc.value};`)
+    .join('\n      ');
+
+  const btnShadowCss =
+    btnSizing.shadow === 'sm' ? '0 2px 6px rgba(0,0,0,0.08)'
+      : btnSizing.shadow === 'md' ? '0 6px 14px rgba(0,0,0,0.12)'
+      : btnSizing.shadow === 'lg' ? '0 12px 24px rgba(0,0,0,0.18)'
+      : 'none';
+
+  const primaryBaseBg =
+    !b.primary?.bg || b.primary.bg === 'inherit'
+      ? (p.brand?.primary || safeTheme.colors?.primary || defaultTheme.palette.brand.primary)
+      : b.primary.bg;
+  const primaryBaseText =
+    !b.primary?.text || b.primary.text === 'inherit'
+      ? (p.text?.inverse || defaultTheme.palette.text.inverse)
+      : b.primary.text;
+
+  const primaryComputedBg =
+    b.style === 'outline' || b.style === 'ghost' ? 'transparent'
+      : b.style === 'soft' ? `color-mix(in srgb, ${primaryBaseBg} 14%, transparent)`
+      : primaryBaseBg;
+
+  const primaryComputedText =
+    b.style === 'outline' || b.style === 'ghost' || b.style === 'soft'
+      ? primaryBaseBg
+      : primaryBaseText;
+
+  const primaryComputedBorder =
+    b.style === 'ghost' ? '1px solid transparent'
+      : (b.primary?.border || `1px solid ${primaryBaseBg}`);
 
   const themeStyles = useMemo(() => `
     .preview-theme-wrapper {
@@ -86,11 +147,13 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       --theme-bg-surface: ${p.background?.surface || defaultTheme.palette.background.surface};
       --theme-bg-section: ${p.background?.sectionBg || defaultTheme.palette.background.sectionBg};
       --theme-bg-container: ${p.background?.containerBg || defaultTheme.palette.background.containerBg};
+      --theme-bg-card: ${p.background?.surface || defaultTheme.palette.background.surface};
+      --theme-surface: ${p.background?.surface || defaultTheme.palette.background.surface};
 
       /* Palette: Footer */
-      --theme-footer-bg: ${p.background?.footerBg || (safeTheme.presetName === 'Luxury' ? '#08080c' : safeTheme.presetName === 'Ocean' ? '#082f49' : safeTheme.presetName === 'Warm' ? '#1c1917' : safeTheme.presetName === 'Minimal' ? '#18181b' : '#0f172a')};
-      --theme-footer-text: ${p.text?.footerText || (safeTheme.presetName === 'Luxury' ? '#f8f6f0' : safeTheme.presetName === 'Warm' ? '#fafaf9' : safeTheme.presetName === 'Ocean' ? '#f0f9ff' : '#ffffff')};
-      --theme-footer-muted: ${p.text?.footerMuted || '#94a3b8'};
+      --theme-footer-bg: ${p.background?.footerBg || '#09090b'};
+      --theme-footer-text: ${p.text?.footerText || '#ffffff'};
+      --theme-footer-muted: ${p.text?.footerMuted || '#a1a1aa'};
       --theme-footer-border: ${p.border?.footerBorder || 'rgba(255, 255, 255, 0.12)'};
 
       /* Palette: Text */
@@ -102,6 +165,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
 
       /* Palette: Border */
       --theme-border-border: ${p.border?.border || safeTheme.colors?.border || defaultTheme.palette.border.border};
+      --theme-border-default: ${p.border?.border || safeTheme.colors?.border || defaultTheme.palette.border.border};
       --theme-border-divider: ${p.border?.divider || defaultTheme.palette.border.divider};
 
       /* Palette: States */
@@ -109,6 +173,9 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       --theme-state-warning: ${p.states?.warning || defaultTheme.palette.states.warning};
       --theme-state-error: ${p.states?.error || defaultTheme.palette.states.error};
       --theme-state-info: ${p.states?.info || defaultTheme.palette.states.info};
+
+      /* Custom Colors */
+      ${customColorVars}
 
       /* Typography Tokens */
       --theme-font-heading: ${t.headingFont || defaultTheme.typography.headingFont};
@@ -118,19 +185,81 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       --theme-base-size: ${t.baseSize ?? defaultTheme.typography.baseSize}px;
 
       /* Button Tokens */
-      --theme-btn-primary-bg: ${b.primary?.bg || defaultTheme.buttons.primary.bg};
-      --theme-btn-primary-text: ${b.primary?.text || defaultTheme.buttons.primary.text};
-      --theme-btn-primary-border: ${b.primary?.border || defaultTheme.buttons.primary.border};
+      --theme-btn-primary-bg: ${primaryComputedBg};
+      --theme-btn-primary-text: ${primaryComputedText};
+      --theme-btn-primary-border: ${primaryComputedBorder};
       --theme-btn-primary-radius: ${b.primary?.borderRadius || defaultTheme.buttons.primary.borderRadius};
       --theme-btn-primary-weight: ${b.primary?.fontWeight ?? defaultTheme.buttons.primary.fontWeight};
+      --theme-btn-primary-hover-bg: ${b.primary?.hoverBg || primaryBaseBg};
+      --theme-btn-primary-hover-text: ${b.primary?.hoverText || primaryComputedText};
+      --theme-btn-hover-bg: var(--theme-btn-primary-hover-bg);
+      --theme-btn-hover-text: var(--theme-btn-primary-hover-text);
 
       --theme-btn-secondary-bg: ${b.secondary?.bg || defaultTheme.buttons.secondary.bg};
       --theme-btn-secondary-text: ${b.secondary?.text || defaultTheme.buttons.secondary.text};
       --theme-btn-secondary-border: ${b.secondary?.border || defaultTheme.buttons.secondary.border};
       --theme-btn-secondary-radius: ${b.secondary?.borderRadius || defaultTheme.buttons.secondary.borderRadius};
+      --theme-btn-secondary-hover-bg: ${b.secondary?.hoverBg || p.background?.surface || '#f4f4f5'};
+      --theme-btn-secondary-hover-text: ${b.secondary?.hoverText || b.secondary?.text || defaultTheme.buttons.secondary.text};
+      --theme-btn-secondary-hover-border: ${b.secondary?.hoverBorder ? `1px solid ${b.secondary.hoverBorder}` : (b.secondary?.border || defaultTheme.buttons.secondary.border)};
 
-      /* Effects */
+      --theme-btn-ghost-bg: ${b.ghost?.bg || 'transparent'};
+      --theme-btn-ghost-text: ${b.ghost?.text || p.brand?.primary || '#000000'};
+      --theme-btn-ghost-border: ${b.ghost?.border || '1px solid transparent'};
+      --theme-btn-ghost-radius: ${b.ghost?.borderRadius || b.primary?.borderRadius || '8px'};
+      --theme-btn-ghost-hover-bg: ${b.ghost?.hoverBg || p.background?.surface || '#f4f4f5'};
+      --theme-btn-ghost-hover-text: ${b.ghost?.hoverText || p.text?.heading || '#000000'};
+      --theme-btn-ghost-hover-border: ${b.ghost?.hoverBorder ? `1px solid ${b.ghost.hoverBorder}` : '1px solid transparent'};
+
+      /* Per-variant sizing helpers */
+      ${(() => {
+        const pW = b.primary?.widthMode ?? btnSizing.widthMode ?? 'default';
+        const pMax = b.primary?.maxWidth ?? btnSizing.maxWidth ?? 0;
+        const pCustom = b.primary?.customWidth ?? btnSizing.customWidth ?? 220;
+        const sW = b.secondary?.widthMode ?? btnSizing.widthMode ?? 'default';
+        const sMax = b.secondary?.maxWidth ?? btnSizing.maxWidth ?? 0;
+        const sCustom = b.secondary?.customWidth ?? btnSizing.customWidth ?? 220;
+        const gW = b.ghost?.widthMode ?? 'default';
+        const gMax = b.ghost?.maxWidth ?? 0;
+        const gCustom = b.ghost?.customWidth ?? 200;
+        return `
+      --theme-btn-width: ${pW === 'full' ? '100%' : pW === 'custom' ? `${pCustom}px` : 'auto'};
+      --theme-btn-max-width: ${pW === 'full' && pMax ? `${pMax}px` : 'none'};
+      --theme-btn-primary-px: ${b.primary?.paddingX ?? btnSizing.paddingX}px;
+      --theme-btn-primary-py: ${b.primary?.paddingY ?? btnSizing.paddingY}px;
+      --theme-btn-primary-font-size: ${b.primary?.fontSize ?? stylesObj.button?.fontSize ?? btnSizing.fontSize}px;
+      --theme-btn-secondary-width: ${sW === 'full' ? '100%' : sW === 'custom' ? `${sCustom}px` : 'auto'};
+      --theme-btn-secondary-max-width: ${sW === 'full' && sMax ? `${sMax}px` : 'none'};
+      --theme-btn-secondary-px: ${b.secondary?.paddingX ?? btnSizing.paddingX}px;
+      --theme-btn-secondary-py: ${b.secondary?.paddingY ?? btnSizing.paddingY}px;
+      --theme-btn-secondary-font-size: ${b.secondary?.fontSize ?? stylesObj.button?.fontSize ?? btnSizing.fontSize}px;
+      --theme-btn-ghost-width: ${gW === 'full' ? '100%' : gW === 'custom' ? `${gCustom}px` : 'auto'};
+      --theme-btn-ghost-max-width: ${gW === 'full' && gMax ? `${gMax}px` : 'none'};
+      --theme-btn-ghost-px: ${b.ghost?.paddingX ?? btnSizing.paddingX}px;
+      --theme-btn-ghost-py: ${b.ghost?.paddingY ?? btnSizing.paddingY}px;
+      --theme-btn-ghost-font-size: ${b.ghost?.fontSize ?? stylesObj.button?.fontSize ?? btnSizing.fontSize}px;`;
+      })()}
+      --theme-btn-primary-hover-border: ${b.primary?.hoverBorder ? `1px solid ${b.primary.hoverBorder}` : primaryComputedBorder};
+
+      --theme-btn-padding-x: ${btnSizing.paddingX}px;
+      --theme-btn-padding-y: ${btnSizing.paddingY}px;
+      --theme-btn-font-size: ${stylesObj.button?.fontSize ?? btnSizing.fontSize}px;
+      --theme-btn-letter-spacing: ${stylesObj.button?.letterSpacing ?? btnSizing.letterSpacing}px;
+      --theme-btn-text-transform: ${btnSizing.textTransform};
+      --theme-btn-shadow: ${btnShadowCss};
+      --theme-btn-icon-gap: ${btnSizing.iconGap}px;
+      --theme-btn-hover-opacity: ${b.states?.hoverOpacity ?? 0.92};
+      --theme-btn-pressed-scale: ${b.states?.pressedScale ?? 0.98};
+      --theme-btn-focus-ring: ${b.states?.focusRingColor || p.brand?.accent || '#000000'};
+
+      /* Effects & Compound Layout Tokens */
       --theme-radius: ${e.borderRadius || safeTheme.ui?.borderRadius || defaultTheme.effects.borderRadius};
+      --theme-radius-md: ${e.borderRadius || safeTheme.ui?.borderRadius || defaultTheme.effects.borderRadius};
+      --theme-radius-lg: calc(${parseInt(String(e.borderRadius || safeTheme.ui?.borderRadius || '8'), 10) || 8}px + 4px);
+      --theme-card-radius: ${safeTheme.layout?.cardRadius ?? (parseInt(String(e.borderRadius || '8'), 10) || 8)}px;
+      --theme-input-radius: ${safeTheme.layout?.inputRadius ?? 8}px;
+      --theme-section-spacing: ${safeTheme.layout?.sectionSpacing ?? 64}px;
+      --theme-grid-gap: ${safeTheme.layout?.gridGap ?? 24}px;
       --theme-shadow: ${e.shadow || safeTheme.ui?.shadow || defaultTheme.effects.shadow};
       --theme-transition: ${e.transition || defaultTheme.effects.transition};
 
@@ -150,7 +279,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
     }
     
     .preview-theme-wrapper h1 {
-      font-family: var(--theme-font-heading);
+      font-family: ${resolveStyleFontVar(stylesObj.h1?.fontFamily, 'var(--theme-font-heading)')};
       font-size: ${stylesObj.h1?.fontSize ?? 44}px;
       font-weight: ${stylesObj.h1?.fontWeight ?? 700};
       line-height: ${stylesObj.h1?.lineHeight ?? 1.15};
@@ -158,7 +287,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       color: var(--theme-text-heading);
     }
     .preview-theme-wrapper h2 {
-      font-family: var(--theme-font-heading);
+      font-family: ${resolveStyleFontVar(stylesObj.h2?.fontFamily, 'var(--theme-font-heading)')};
       font-size: ${stylesObj.h2?.fontSize ?? 34}px;
       font-weight: ${stylesObj.h2?.fontWeight ?? 700};
       line-height: ${stylesObj.h2?.lineHeight ?? 1.2};
@@ -166,7 +295,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       color: var(--theme-text-heading);
     }
     .preview-theme-wrapper h3 {
-      font-family: var(--theme-font-heading);
+      font-family: ${resolveStyleFontVar(stylesObj.h3?.fontFamily, 'var(--theme-font-heading)')};
       font-size: ${stylesObj.h3?.fontSize ?? 26}px;
       font-weight: ${stylesObj.h3?.fontWeight ?? 600};
       line-height: ${stylesObj.h3?.lineHeight ?? 1.25};
@@ -174,7 +303,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       color: var(--theme-text-heading);
     }
     .preview-theme-wrapper h4 {
-      font-family: var(--theme-font-heading);
+      font-family: ${resolveStyleFontVar(stylesObj.h4?.fontFamily, 'var(--theme-font-heading)')};
       font-size: ${stylesObj.h4?.fontSize ?? 20}px;
       font-weight: ${stylesObj.h4?.fontWeight ?? 600};
       line-height: ${stylesObj.h4?.lineHeight ?? 1.3};
@@ -182,10 +311,114 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       color: var(--theme-text-heading);
     }
     .preview-theme-wrapper p {
-      color: var(--theme-text-body);
+      font-family: ${resolveStyleFontVar(stylesObj.body?.fontFamily, 'var(--theme-font-body)')};
+      font-size: ${stylesObj.body?.fontSize ?? t.baseSize ?? 16}px;
+      font-weight: ${stylesObj.body?.fontWeight ?? 400};
       line-height: ${stylesObj.body?.lineHeight ?? 1.6};
+      letter-spacing: ${stylesObj.body?.letterSpacing ?? 0}px;
+      color: var(--theme-text-body);
     }
-  `, [p, t, b, e, stylesObj, safeTheme, defaultTheme]);
+    .preview-theme-wrapper .theme-btn-primary {
+      font-family: var(--theme-font-button);
+      background: var(--theme-btn-primary-bg);
+      color: var(--theme-btn-primary-text);
+      border: var(--theme-btn-primary-border);
+      border-radius: var(--theme-btn-primary-radius);
+      font-weight: var(--theme-btn-primary-weight);
+      font-size: var(--theme-btn-primary-font-size, var(--theme-btn-font-size));
+      letter-spacing: ${b.primary?.letterSpacing ?? stylesObj.button?.letterSpacing ?? btnSizing.letterSpacing}px;
+      text-transform: ${b.primary?.textTransform ?? btnSizing.textTransform};
+      padding: var(--theme-btn-primary-py, var(--theme-btn-padding-y)) var(--theme-btn-primary-px, var(--theme-btn-padding-x));
+      width: var(--theme-btn-width);
+      max-width: var(--theme-btn-max-width);
+      box-shadow: var(--theme-btn-shadow);
+      gap: var(--theme-btn-icon-gap);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .preview-theme-wrapper .theme-btn-primary:hover {
+      background: var(--theme-btn-primary-hover-bg) !important;
+      color: var(--theme-btn-primary-hover-text) !important;
+      border: var(--theme-btn-primary-hover-border) !important;
+      opacity: ${b.primary?.hoverOpacity ?? b.states?.hoverOpacity ?? 0.94};
+      transform: ${(b.primary?.hoverEffect || (b.states?.hoverLift ? 'lift' : 'none')) === 'lift' ? 'translateY(-2px)' : b.primary?.hoverEffect === 'scale' ? 'scale(1.03)' : b.primary?.hoverEffect === 'shadow-pop' ? 'translate(-1px, -2px)' : 'none'} !important;
+      box-shadow: ${b.primary?.hoverEffect === 'glow' ? `0 0 0 4px color-mix(in srgb, ${primaryBaseBg} 28%, transparent)` : b.primary?.hoverEffect === 'shadow-pop' ? '4px 4px 0px var(--theme-text-heading, #0f172a)' : (b.primary?.hoverEffect || (b.states?.hoverLift ? 'lift' : 'none')) === 'lift' ? '0 8px 18px rgba(0, 0, 0, 0.16)' : 'var(--theme-btn-shadow)'} !important;
+    }
+    .preview-theme-wrapper .theme-btn-primary:active {
+      transform: scale(var(--theme-btn-pressed-scale)) !important;
+    }
+    .preview-theme-wrapper .theme-btn-secondary {
+      font-family: var(--theme-font-button);
+      background: var(--theme-btn-secondary-bg);
+      color: var(--theme-btn-secondary-text);
+      border: var(--theme-btn-secondary-border);
+      border-radius: var(--theme-btn-secondary-radius);
+      font-weight: ${b.secondary?.fontWeight ?? 600};
+      font-size: var(--theme-btn-secondary-font-size, var(--theme-btn-font-size));
+      letter-spacing: ${b.secondary?.letterSpacing ?? stylesObj.button?.letterSpacing ?? btnSizing.letterSpacing}px;
+      text-transform: ${b.secondary?.textTransform ?? btnSizing.textTransform};
+      padding: var(--theme-btn-secondary-py, var(--theme-btn-padding-y)) var(--theme-btn-secondary-px, var(--theme-btn-padding-x));
+      width: var(--theme-btn-secondary-width, var(--theme-btn-width));
+      max-width: var(--theme-btn-secondary-max-width, var(--theme-btn-max-width));
+      gap: var(--theme-btn-icon-gap);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .preview-theme-wrapper .theme-btn-secondary:hover {
+      background: var(--theme-btn-secondary-hover-bg) !important;
+      color: var(--theme-btn-secondary-hover-text) !important;
+      border: var(--theme-btn-secondary-hover-border) !important;
+      opacity: ${b.secondary?.hoverOpacity ?? b.states?.hoverOpacity ?? 0.94};
+      transform: ${(b.secondary?.hoverEffect || (b.states?.hoverLift ? 'lift' : 'none')) === 'lift' ? 'translateY(-2px)' : b.secondary?.hoverEffect === 'scale' ? 'scale(1.03)' : b.secondary?.hoverEffect === 'shadow-pop' ? 'translate(-1px, -2px)' : 'none'} !important;
+      box-shadow: ${b.secondary?.hoverEffect === 'glow' ? `0 0 0 4px color-mix(in srgb, ${b.secondary?.text || primaryBaseBg} 24%, transparent)` : b.secondary?.hoverEffect === 'shadow-pop' ? '4px 4px 0px var(--theme-text-heading, #0f172a)' : (b.secondary?.hoverEffect || (b.states?.hoverLift ? 'lift' : 'none')) === 'lift' ? '0 8px 18px rgba(0, 0, 0, 0.12)' : 'none'} !important;
+    }
+    .preview-theme-wrapper .theme-btn-ghost {
+      font-family: var(--theme-font-button);
+      background: var(--theme-btn-ghost-bg);
+      color: var(--theme-btn-ghost-text);
+      border: var(--theme-btn-ghost-border);
+      border-radius: var(--theme-btn-ghost-radius);
+      font-weight: ${b.ghost?.fontWeight ?? 600};
+      font-size: var(--theme-btn-ghost-font-size, var(--theme-btn-font-size));
+      letter-spacing: ${b.ghost?.letterSpacing ?? stylesObj.button?.letterSpacing ?? btnSizing.letterSpacing}px;
+      text-transform: ${b.ghost?.textTransform ?? btnSizing.textTransform};
+      padding: var(--theme-btn-ghost-py, var(--theme-btn-padding-y)) var(--theme-btn-ghost-px, var(--theme-btn-padding-x));
+      width: var(--theme-btn-ghost-width, auto);
+      max-width: var(--theme-btn-ghost-max-width, none);
+      gap: var(--theme-btn-icon-gap);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease, opacity 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .preview-theme-wrapper .theme-btn-ghost:hover {
+      background: var(--theme-btn-ghost-hover-bg) !important;
+      color: var(--theme-btn-ghost-hover-text) !important;
+      border: var(--theme-btn-ghost-hover-border) !important;
+      opacity: ${b.ghost?.hoverOpacity ?? b.states?.hoverOpacity ?? 0.94};
+      transform: ${(b.ghost?.hoverEffect || 'scale') === 'lift' ? 'translateY(-2px)' : (b.ghost?.hoverEffect || 'scale') === 'scale' ? 'scale(1.03)' : 'none'} !important;
+    }
+    /* Universal interactive button & link hover polish across storefront preview */
+    .preview-theme-wrapper button {
+      transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, filter 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+    }
+    .preview-theme-wrapper button:not(:disabled):not(.theme-btn-primary):not(.theme-btn-secondary):not(.theme-btn-ghost):hover {
+      filter: brightness(0.95);
+    }
+    .preview-theme-wrapper a {
+      transition: opacity 0.16s ease, color 0.16s ease;
+    }
+    .preview-theme-wrapper a:hover {
+      opacity: 0.85;
+    }
+  `, [p, t, b, e, stylesObj, safeTheme, defaultTheme, customColorVars, btnSizing, btnShadowCss, primaryComputedBg, primaryComputedText, primaryComputedBorder]);
 
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -233,13 +466,20 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
     ? (presetPreview.previewRows as any[])
     : (headerRows && headerRows.length > 0) ? headerRows : [];
   const editorHeaderRows = currentHeaderRows;
-  const isSideRailActive = editorHeaderRows.some(
-    (r) => r.isVisible !== false && r.type === 'primary-nav' && r.layout?.variantId === 'side-rail'
-  );
+  const isSideRailActive =
+    device !== 'mobile' &&
+    editorHeaderRows.some((r) => {
+      if (r.isVisible === false || r.type !== 'primary-nav') return false;
+      const v =
+        device === 'tablet'
+          ? (r.layout?.tabletVariantId || r.layout?.variantId)
+          : (r.layout?.desktopVariantId || r.layout?.variantId);
+      return v === 'side-rail';
+    });
 
 
 
-  const headerTypes = ['AnnouncementBar', 'UtilityBar', 'Header', 'CategoryBar'];
+  const headerTypes = ['AnnouncementBar', 'UtilityBar', 'Header', 'CategoryBar', 'CustomHeaderRow'];
   const footerTypes = [
     'FooterTrust',
     'FooterNewsletter',
@@ -264,6 +504,9 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
     utility: 'UtilityBar',
     'primary-nav': 'Header',
     'secondary-nav': 'CategoryBar',
+    'custom-section': 'CustomHeaderRow',
+    'custom-row': 'CustomHeaderRow',
+    'header-row': 'CustomHeaderRow',
   };
 
   // Derive header sections from currentHeaderRows across all editors and previews
@@ -271,12 +514,14 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
     .filter((row) => Boolean(headerSectionTypeByRow[row.type]) && row.isVisible !== false)
     .map((row) => {
       const sectionType = headerSectionTypeByRow[row.type];
-      const sourceSection = rawHeaderSections.find((section) => section.type === sectionType);
+      const sourceSection = sectionType === 'CustomHeaderRow'
+        ? undefined
+        : rawHeaderSections.find((section) => section.type === sectionType);
       return {
         id: sourceSection?.id || row.id,
         type: sectionType,
         name: sourceSection?.name || row.name,
-        props: sourceSection?.props || row.props || {},
+        props: { ...(sourceSection?.props || row.props || {}), rowId: row.id },
         isHidden: row.isVisible === false,
       } as SectionData;
     });
@@ -308,6 +553,27 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       (!s.id?.startsWith('footer-') || s.type === 'Newsletter')
   );
 
+  const primaryHeaderRow = editorHeaderRows.find((r) => r.type === 'primary-nav');
+  const activeHeaderVariant =
+    device === 'mobile'
+      ? (primaryHeaderRow?.layout?.mobileVariantId || primaryHeaderRow?.layout?.variantId)
+      : device === 'tablet'
+      ? (primaryHeaderRow?.layout?.tabletVariantId || primaryHeaderRow?.layout?.variantId)
+      : (primaryHeaderRow?.layout?.desktopVariantId || primaryHeaderRow?.layout?.variantId);
+  const firstHeroExtend = Boolean(
+    validSections.find((s) => !headerTypes.includes(s.type) && !footerTypes.includes(s.type))?.props?.extendBehindHeader
+  );
+  const isTransparentOverlayHeader =
+    !isSideRailActive &&
+    (activeHeaderVariant === 'transparent' || Boolean(primaryHeaderRow?.layout?.overlayHero) || firstHeroExtend);
+  const transparentHeaderHeight =
+    (device === 'mobile'
+      ? (primaryHeaderRow?.layout?.mobileHeight ?? 56)
+      : device === 'tablet'
+      ? (primaryHeaderRow?.layout?.tabletHeight ?? 62)
+      : (primaryHeaderRow?.layout?.desktopHeight ?? primaryHeaderRow?.layout?.height ?? 68)) +
+    (activeHeaderVariant === 'floating' ? 28 : 0);
+
   const orderedSections = [...headerSections, ...bodySections, ...footerSections];
 
   // For default/sub-pages, render header & footer components from global header and global footer
@@ -325,12 +591,14 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       (section.type === 'AnnouncementBar' && (r.type === 'announcement' || r.id.includes('announcement'))) ||
       (section.type === 'UtilityBar' && (r.type === 'utility' || r.id.includes('utility'))) ||
       (section.type === 'CategoryBar' && (r.type === 'secondary-nav' || r.id.includes('secondary') || r.id.includes('category'))) ||
+      (section.type === 'CustomHeaderRow' && (r.id === section.id || r.id === section.props?.rowId)) ||
       (section.type === 'Header' && (r.type === 'primary-nav' || r.id.includes('primary') || r.id === 'row-primary-nav'))
     );
     const rowId = targetRow ? targetRow.id : (
-      section.type === 'AnnouncementBar' ? 'row-announcement' :
+      section.props?.rowId ||
+      (section.type === 'AnnouncementBar' ? 'row-announcement' :
       section.type === 'UtilityBar' ? 'row-utility' :
-      section.type === 'CategoryBar' ? 'row-secondary-nav' : 'row-primary-nav'
+      section.type === 'CategoryBar' ? 'row-secondary-nav' : 'row-primary-nav')
     );
 
     setSelectedSectionId(section.id);
@@ -378,8 +646,13 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
         useEditorContextStore.getState().setEditorType('footer');
       }
       setSelectedSectionId(section?.id || 'footer-main');
-      useEditorContextStore.getState().selectTarget({ type: 'none' });
-      setRightSidebarOpen(false);
+      useEditorContextStore.getState().selectFooterNode(null);
+      useEditorContextStore.getState().selectTarget({
+        type: 'row',
+        editorType: 'footer',
+        rowId: section?.id || 'footer-main',
+      });
+      setRightSidebarOpen(true);
     };
 
     if (selectedPageId !== 'footer-global' && pagesNavLevel === 'page-detail') {
@@ -433,7 +706,8 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       style={{ 
         display: isSideRailActive ? 'flex' : 'block',
         minHeight: '100vh',
-        paddingBottom: (device === 'mobile' && hasHeader && showBottomNav && bottomNavLinks.length > 0) ? '80px' : '0' 
+        paddingBottom: (device === 'mobile' && hasHeader && showBottomNav && bottomNavLinks.length > 0) ? '80px' : '0',
+        fontSize: device === 'mobile' && settings.mobileFontScale ? `${(settings.mobileFontScale / 100) * (t.baseSize ?? 16)}px` : undefined,
       }}
     >
       <style>{themeStyles}</style>
@@ -452,14 +726,14 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
             width: '240px',
             minWidth: '240px',
             maxWidth: '240px',
+            flexShrink: 0,
             minHeight: '100vh',
             height: '100vh',
             position: 'sticky',
             top: 0,
             alignSelf: 'flex-start',
             zIndex: 40,
-            backgroundColor: '#ffffff',
-            borderRight: '1px solid #e2e8f0',
+            backgroundColor: 'transparent',
             cursor: isPages ? 'pointer' : 'default',
             display: 'flex',
             flexDirection: 'column',
@@ -472,7 +746,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
         >
           <HeaderNavbarSection
             device={device as 'desktop' | 'tablet' | 'mobile'}
-            isEditorInteractive={isPages && selectedPageId === 'header-global'}
+            isEditorInteractive={isPages}
             useEditorModel={true}
             isSideRail={true}
           />
@@ -503,6 +777,8 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
                     } else if (section.type === 'UtilityBar' && (targetRowId === 'row-utility' || targetRowId === 'utility-bar' || targetRowId.includes('utility'))) {
                       isCurrentlyActive = true;
                     } else if (section.type === 'CategoryBar' && (targetRowId === 'row-secondary-nav' || targetRowId === 'category-bar' || targetRowId.includes('secondary') || targetRowId.includes('category'))) {
+                      isCurrentlyActive = true;
+                    } else if (section.type === 'CustomHeaderRow' && (targetRowId === section.id || targetRowId === section.props?.rowId)) {
                       isCurrentlyActive = true;
                     } else if (section.type === 'Header' && (targetRowId === 'row-primary-nav' || targetRowId === 'header-main' || targetRowId.includes('primary'))) {
                       isCurrentlyActive = true;
@@ -548,6 +824,14 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
                 onClick={handleClick}
                 style={{
                   cursor: isSectionInteractive ? 'pointer' : 'default',
+                  ...(section.type === 'Header' && isTransparentOverlayHeader
+                    ? {
+                        position: 'sticky',
+                        top: 0,
+                        zIndex: 1400,
+                        marginBottom: `-${transparentHeaderHeight}px`,
+                      }
+                    : {}),
                 }}
               >
               {isEditable && storeIndex !== -1 && isBody && (
@@ -567,7 +851,18 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
               )}
               
               <SectionRenderer
-                section={section}
+                section={
+                  isTransparentOverlayHeader && isBody && storeIndex === validSections.findIndex((s) => !headerTypes.includes(s.type) && !footerTypes.includes(s.type))
+                    ? {
+                        ...section,
+                        props: {
+                          ...section.props,
+                          _transparentHeaderOverlap: true,
+                          _transparentHeaderHeight: transparentHeaderHeight,
+                        },
+                      }
+                    : section
+                }
                 overrideDevice={overrideDevice}
                 isEditorInteractive={isPages}
                 useEditorModel={isHeader || isHeaderEditor}
@@ -605,7 +900,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
                 id={section.id ? `editor-section-${section.id}` : undefined}
                 data-section-id={section.id}
                 data-section-type={section.type}
-                className={isHeaderInteractive ? styles.previewSectionClickable : styles.previewSectionStatic}
+                className={`${isHeaderInteractive ? styles.previewSectionClickable : styles.previewSectionStatic} ${section.type === 'Header' && section.props?.sticky !== false ? styles.previewSectionStickyHeader : ''}`}
                 onClick={isHeaderInteractive ? () => handleHeaderSectionClick(section) : undefined}
                 style={{ cursor: isHeaderInteractive ? 'pointer' : 'default' }}
               >
@@ -640,33 +935,75 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
               })()}
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
-              {bodySections.map((section, index) => {
-                if (isSectionHidden(section)) return null;
-                const isSelected = selectedSectionId === section.id && selectedPageId === page.id;
-                return (
-                  <div
-                    key={section.id || `body-${section.type}-${index}`}
-                    ref={(el) => {
-                      if (section.id) sectionRefs.current[section.id] = el;
-                    }}
-                    data-section-id={section.id}
-                    data-section-type={section.type}
-                    className={isPages ? (isSelected ? styles.previewSectionActive : styles.previewSectionClickable) : styles.previewSectionStatic}
-                    onClick={isPages ? () => handleBodySectionClick(section) : undefined}
-                    style={{ cursor: isPages ? 'pointer' : 'default', position: 'relative' }}
-                  >
-                    <SectionRenderer section={section} overrideDevice={overrideDevice} />
-                  </div>
-                );
-              })}
+            <div style={{
+              display: 'flex',
+              flexDirection: 'column',
+              width: '100%',
+              backgroundColor: page.pageProps?.backgroundColor && page.pageProps.backgroundColor !== 'inherit' ? page.pageProps.backgroundColor : undefined,
+              paddingTop: page.pageProps?._padding?.[device]?.top ? `${page.pageProps._padding[device].top}px` : undefined,
+              paddingBottom: page.pageProps?._padding?.[device]?.bottom ? `${page.pageProps._padding[device].bottom}px` : undefined,
+            }}>
+              {bodySections.length === 0 ? (
+                <SystemPageContentSection props={{ device, pageType: page.type, pageProps: page.pageProps, name: page.name }} />
+              ) : (
+                bodySections.map((section, index) => {
+                  if (isSectionHidden(section)) return null;
+                  const isSelected = selectedSectionId === section.id && selectedPageId === page.id;
+                  const storeIndex = page.sections.findIndex(s => s && s.id === section.id);
+                  return (
+                    <div
+                      key={section.id || `body-${section.type}-${index}`}
+                      ref={(el) => {
+                        if (section.id) sectionRefs.current[section.id] = el;
+                      }}
+                      data-section-id={section.id}
+                      data-section-type={section.type}
+                      className={isPages ? (isSelected ? `${styles.previewSectionWrapper} ${styles.activeSectionBorder}` : styles.previewSectionWrapper) : styles.previewSectionStatic}
+                      onClick={isPages ? () => handleBodySectionClick(section) : undefined}
+                      style={{ cursor: isPages ? 'pointer' : 'default', position: 'relative' }}
+                    >
+                      {isPages && storeIndex !== -1 && (
+                        <button
+                          type="button"
+                          className={`${styles.hoverAddBtn} ${styles.hoverAddBtnTop}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setInsertIndex(storeIndex);
+                            setAddSectionWidgetOpen(true);
+                          }}
+                          title="Add section above"
+                          aria-label="Add section above"
+                        >
+                          <Plus size={14} />
+                        </button>
+                      )}
+                      <SectionRenderer section={section} overrideDevice={overrideDevice} pageProps={page.pageProps} />
+                      {isPages && storeIndex !== -1 && (
+                        <button
+                          type="button"
+                          className={`${styles.hoverAddBtn} ${styles.hoverAddBtnBottom}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setInsertIndex(storeIndex + 1);
+                            setAddSectionWidgetOpen(true);
+                          }}
+                          title="Add section below"
+                          aria-label="Add section below"
+                        >
+                          <Plus size={14} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           )}
 
           {/* Footer Sections */}
-          {selectedPageId === 'footer-global' ? (
+          {isPages && selectedPageId === 'footer-global' ? (
             <FooterTreeRenderer
-              isEditorInteractive={true}
+              isEditorInteractive={isPages}
               device={(overrideDevice || device) as any}
             />
           ) : (
@@ -711,7 +1048,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
           alignItems: 'center',
           padding: bottomNavPosition === 'floating' ? '10px 16px' : '12px 16px',
           paddingBottom: bottomNavPosition === 'docked' ? 'calc(12px + env(safe-area-inset-bottom))' : '10px',
-          zIndex: 10000,
+          zIndex: 500,
           boxShadow: bottomNavPosition === 'floating' ? '0 10px 30px rgba(0,0,0,0.12)' : '0 -4px 20px rgba(0,0,0,0.05)',
         }}>
           {bottomNavLinks.map((item: any, idx: number) => {
@@ -777,8 +1114,8 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
             height: '42px',
             padding: backToTopShape === 'pill' ? '0 14px' : '0',
             borderRadius: backToTopShape === 'circle' ? '50%' : (backToTopShape === 'pill' ? '999px' : '8px'),
-            backgroundColor: 'var(--theme-primary, #1e293b)',
-            color: '#ffffff',
+            backgroundColor: 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #000000))',
+            color: 'var(--theme-btn-primary-text, #ffffff)',
             border: 'none',
             boxShadow: '0 4px 14px rgba(0,0,0,0.18)',
             display: 'flex',
@@ -786,7 +1123,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
             justifyContent: 'center',
             gap: '6px',
             cursor: 'pointer',
-            zIndex: 9998,
+            zIndex: 490,
             transition: 'transform 0.2s ease, opacity 0.2s ease',
           }}
           title="Scroll to top"
@@ -818,7 +1155,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
                   ? `${whatsappOffset + 64}px`
                   : `${whatsappOffset}px`,
               transform: whatsappVertical === 'middle' ? 'translateY(-50%)' : 'none',
-              zIndex: 9999,
+              zIndex: 495,
               cursor: 'pointer',
               transition: 'all 0.2s ease',
             }}
@@ -939,7 +1276,113 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
           from { opacity: 0; transform: scale(0.95) translateY(4px); }
           to { opacity: 1; transform: scale(1) translateY(0); }
         }
+        ${settings.scrollbarPreset && settings.scrollbarPreset !== 'default' ? `
+        [data-preview-scroll-container="true"]::-webkit-scrollbar {
+          width: ${settings.scrollbarPreset === 'hidden' ? 0 : (settings.scrollbarWidth ?? 6)}px;
+          height: ${settings.scrollbarPreset === 'hidden' ? 0 : (settings.scrollbarWidth ?? 6)}px;
+        }
+        [data-preview-scroll-container="true"]::-webkit-scrollbar-track {
+          background: ${settings.scrollbarTrackColor || 'rgba(0,0,0,0.04)'};
+        }
+        [data-preview-scroll-container="true"]::-webkit-scrollbar-thumb {
+          background: ${settings.scrollbarThumbColor || p.brand?.primary || '#2563eb'};
+          border-radius: ${settings.scrollbarRadius ?? 999}px;
+        }
+        ` : ''}
       `}</style>
+
+      {/* Live Reading Progress Bar */}
+      {settings.showReadingProgressBar && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'sticky',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: '3px',
+            backgroundColor: 'rgba(15, 23, 42, 0.08)',
+            zIndex: 9990,
+            pointerEvents: 'none',
+          }}
+        >
+          <div
+            style={{
+              width: '38%',
+              height: '100%',
+              backgroundColor: p.brand?.primary || '#2563eb',
+              borderRadius: '0 2px 2px 0',
+              transition: 'width 0.2s ease',
+            }}
+          />
+        </div>
+      )}
+
+      {/* Live PWA Install Banner Preview */}
+      {settings.appInstallBanner && device === 'mobile' && (
+        <div
+          style={{
+            position: 'sticky',
+            bottom: showBottomNav ? '72px' : '12px',
+            margin: '0 12px 12px',
+            padding: '10px 12px',
+            borderRadius: settings.pwaBannerStyle === 'minimal' ? '8px' : '14px',
+            backgroundColor: settings.pwaBgColor || '#0f172a',
+            color: '#ffffff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            boxShadow: '0 10px 24px rgba(15, 23, 42, 0.25)',
+            zIndex: 9900,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '9px',
+                backgroundColor: settings.pwaThemeColor || p.brand?.primary || '#2563eb',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 800,
+                fontSize: '14px',
+                flexShrink: 0,
+                overflow: 'hidden',
+              }}
+            >
+              {settings.pwaIconUrl ? (
+                <img src={settings.pwaIconUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                String(settings.pwaShortName || settings.pwaAppName || settings.storeName || 'S').charAt(0).toUpperCase()
+              )}
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '12.5px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {settings.pwaAppName || settings.storeName || 'Install App'}
+              </div>
+              <div style={{ fontSize: '10.5px', opacity: 0.78 }}>
+                Add to home screen
+              </div>
+            </div>
+          </div>
+          <span
+            style={{
+              padding: '6px 12px',
+              borderRadius: '7px',
+              backgroundColor: settings.pwaThemeColor || p.brand?.primary || '#2563eb',
+              color: '#ffffff',
+              fontSize: '11.5px',
+              fontWeight: 700,
+              flexShrink: 0,
+            }}
+          >
+            {settings.pwaBannerCta || 'Install'}
+          </span>
+        </div>
+      )}
     </div>
   );
 };

@@ -253,12 +253,12 @@ const Pages = () => {
               Craft high-converting landing pages, product listings, and custom store templates with real-time responsive preview.
             </p>
             <div className={styles.heroActions}>
-              <button className={styles.btnPrimary} onClick={() => navigate(getEditorPath('landing-page'))}>
+              <button className={styles.btnPrimary} onClick={() => navigate('/editor/pages')}>
                 <Edit2 size={16} />
-                <span>Start Editing Landing Page</span>
+                <span>Edit Your Store</span>
               </button>
-              <button className={styles.btnWhite} onClick={() => navigate('/editor/pages')}>
-                <span>View All in Editor</span>
+              <button className={styles.btnWhite} onClick={() => navigate('/templates')}>
+                <span>Browse Templates</span>
                 <ExternalLink size={16} />
               </button>
             </div>

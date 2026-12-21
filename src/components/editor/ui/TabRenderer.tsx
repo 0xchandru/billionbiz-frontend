@@ -65,16 +65,8 @@ export const TabRenderer: React.FC<TabRendererProps> = ({
     [onPropChange, sectionId, sectionType, contentState]
   );
 
-  // Build the full list of available tabs
+  // Build the full list of available tabs (Content/dynamic settings first, then Layout & Spacing)
   const allTabs: { id: string; label: string }[] = [];
-
-  // Templates tab for Header and Footer
-  if (sectionType === 'Header' || sectionType === 'Footer') {
-    allTabs.push({ id: '__templates__', label: 'Templates' });
-  }
-
-  // Always have a Look tab since we're merging Spacing into it
-  allTabs.push({ id: '__look__', label: 'Look' });
 
   // Dynamic tabs from config (filtered by conditions)
   tabs.forEach((tab) => {
@@ -82,11 +74,14 @@ export const TabRenderer: React.FC<TabRendererProps> = ({
     allTabs.push({ id: tab.id, label: tab.label });
   });
 
+  // Layout, width & spacing controls (replaces legacy Look tab)
+  allTabs.push({ id: '__layout__', label: 'Layout' });
+
   // Universal tabs
   allTabs.push({ id: '__visibility__', label: 'Visibility' });
   allTabs.push({ id: '__advanced__', label: 'Advanced' });
 
-  const [activeTabId, setActiveTabId] = useState(allTabs[0]?.id || '__look__');
+  const [activeTabId, setActiveTabId] = useState(allTabs[0]?.id || '__layout__');
   const tabsRef = useRef<HTMLDivElement>(null);
 
   // Ensure active tab is valid
@@ -288,8 +283,8 @@ export const TabRenderer: React.FC<TabRendererProps> = ({
       }
     }
 
-    // Look tab (now includes Spacing and Global Theme elements)
-    if (validTabId === '__look__') {
+    // Layout & Spacing tab (formerly Look)
+    if (validTabId === '__layout__') {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {layouts && layouts.length > 0 && (
@@ -300,13 +295,13 @@ export const TabRenderer: React.FC<TabRendererProps> = ({
             />
           )}
 
-          {layouts && layouts.length > 0 && <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px' }} />}
+          {layouts && layouts.length > 0 && <div style={{ height: '6px' }} />}
           
           <SectionWidthEditor
             value={props.sectionWidth || 'wide'}
             onChange={(v) => onPropChange('sectionWidth', v)}
           />
-          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
+          <div style={{ paddingTop: '6px' }}>
             <SpacingEditor
               label="Padding"
               value={props._padding || getDefaultPadding(sectionType || '')}
@@ -383,68 +378,101 @@ export const TabRenderer: React.FC<TabRendererProps> = ({
     );
   };
 
+  const showTabArrows = allTabs.length > 4;
+
   return (
     <>
-      {/* Tab bar */}
+      {/* PDP-Matched Clean Tab Bar */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
-        borderBottom: '1px solid var(--border-color)',
-        background: '#f8fafc',
+        borderBottom: '1px solid #e2e8f0',
+        backgroundColor: '#f8fafc',
+        padding: showTabArrows ? '0 2px' : '0 8px',
+        flexShrink: 0,
       }}>
-        <button
-          onClick={() => scrollTabs('left')}
-          style={{
-            padding: '8px',
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            color: 'var(--text-muted)',
-            flexShrink: 0,
-          }}
-        >
-          <ChevronLeft size={16} />
-        </button>
+        {showTabArrows && (
+          <button
+            type="button"
+            onClick={() => scrollTabs('left')}
+            aria-label="Scroll tabs left"
+            style={{
+              padding: '8px 4px',
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              color: '#64748b',
+              flexShrink: 0,
+            }}
+          >
+            <ChevronLeft size={15} />
+          </button>
+        )}
         <div
           ref={tabsRef}
-          className={styles.propTabs}
-          style={{ overflowX: 'auto', flexWrap: 'nowrap', borderBottom: 'none', flex: 1 }}
-        >
-          {allTabs.map((tab) => (
-            <div
-              key={tab.id}
-              className={`${styles.propTab} ${validTabId === tab.id ? styles.activePropTab : ''}`}
-              onClick={() => setActiveTabId(tab.id)}
-              style={{ flex: '0 0 auto', padding: '12px 14px', whiteSpace: 'nowrap' }}
-            >
-              {tab.label}
-            </div>
-          ))}
-        </div>
-        <button
-          onClick={() => scrollTabs('right')}
           style={{
-            padding: '8px',
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
             display: 'flex',
-            alignItems: 'center',
-            color: 'var(--text-muted)',
-            flexShrink: 0,
+            flex: 1,
+            overflowX: 'auto',
+            flexWrap: 'nowrap',
+            scrollbarWidth: 'none',
           }}
         >
-          <ChevronRight size={16} />
-        </button>
+          {allTabs.map((tab) => {
+            const active = validTabId === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTabId(tab.id)}
+                style={{
+                  flex: showTabArrows ? '0 0 auto' : 1,
+                  padding: showTabArrows ? '10px 10px' : '10px 6px',
+                  fontSize: '12px',
+                  fontWeight: active ? 700 : 500,
+                  color: active ? '#2563eb' : '#64748b',
+                  border: 'none',
+                  borderBottom: active ? '2px solid #2563eb' : '2px solid transparent',
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  transition: 'color 0.12s ease, border-color 0.12s ease',
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+        {showTabArrows && (
+          <button
+            type="button"
+            onClick={() => scrollTabs('right')}
+            aria-label="Scroll tabs right"
+            style={{
+              padding: '8px 4px',
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              color: '#64748b',
+              flexShrink: 0,
+            }}
+          >
+            <ChevronRight size={15} />
+          </button>
+        )}
       </div>
 
-      {/* Tab content */}
+      {/* Continuous Vertical Tab Content */}
       <div className={styles.propContent} style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: '16px',
+        gap: '18px',
+        padding: '20px 18px',
       }}>
         {renderTabContent()}
       </div>
@@ -454,28 +482,29 @@ export const TabRenderer: React.FC<TabRendererProps> = ({
         <div style={{
           position: 'sticky',
           bottom: 0,
-          padding: '12px 16px',
-          borderTop: '1px solid var(--border-color)',
-          backgroundColor: '#fafbfc',
+          padding: '12px 18px',
+          borderTop: '1px solid #f1f5f9',
+          backgroundColor: '#ffffff',
           zIndex: 5,
         }}>
           <button
+            type="button"
             onClick={contentState.clearContent}
             style={{
               width: '100%',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '8px',
-              padding: '10px 16px',
-              border: '1px solid #fecaca',
-              borderRadius: '8px',
-              backgroundColor: '#fff',
+              gap: '6px',
+              padding: '10px 14px',
+              border: 'none',
+              borderRadius: '6px',
+              backgroundColor: '#fee2e2',
               color: '#dc2626',
               cursor: 'pointer',
               fontSize: '13px',
               fontWeight: 600,
-              transition: 'all 0.2s ease',
+              transition: 'all 0.12s ease',
             }}
           >
             <Trash2 size={14} />

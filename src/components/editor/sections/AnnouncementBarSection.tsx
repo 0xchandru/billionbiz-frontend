@@ -125,7 +125,7 @@ const renderIcon = (name?: string, size = 14, color?: string) => {
 export const AnnouncementBarSection: React.FC<AnnouncementBarSectionProps> = ({
   props: passedProps,
   device: passedDevice,
-  isEditorInteractive = true,
+  isEditorInteractive = false,
   useEditorModel = false,
 }) => {
   const navigate = useNavigate();
@@ -377,8 +377,8 @@ export const AnnouncementBarSection: React.FC<AnnouncementBarSectionProps> = ({
     const styleType = design.ctaStyle || 'solid';
     const ctaRadius = `${design.ctaRadius ?? 6}px`;
 
-    let ctaBg = design.ctaBgColor || '#2563eb';
-    let ctaFg = design.ctaTextColor || '#ffffff';
+    let ctaBg = design.ctaBgColor || 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #000000))';
+    let ctaFg = design.ctaTextColor || 'var(--theme-btn-primary-text, #ffffff)';
     let ctaBorder = 'none';
 
     if (styleType === 'outline') {

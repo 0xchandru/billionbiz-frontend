@@ -109,7 +109,7 @@ export const ChildItemOverlayInspector: React.FC<ChildItemOverlayInspectorProps>
         { id: 'design', label: 'Design' },
       ]
     : [
-        ...(isSearch ? [{ id: 'look', label: 'Look' }] : []),
+        ...(isSearch ? [{ id: 'look', label: 'Style' }] : []),
         { id: 'content', label: 'Content' },
         { id: 'design', label: 'Design' },
         { id: 'behavior', label: 'Behavior' },

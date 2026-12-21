@@ -6,6 +6,14 @@
 
 import type { PdpBlock, PdpBlockType, PdpBlockCategory, PdpBlockZone } from './types/pdpBlockTypes';
 
+export interface PdpListFieldSchema {
+  key: string;
+  label: string;
+  type: 'text' | 'textarea' | 'icon' | 'color';
+  placeholder?: string;
+  defaultValue?: any;
+}
+
 export interface PdpFieldDefinition {
   key: string;
   label: string;
@@ -19,7 +27,8 @@ export interface PdpFieldDefinition {
     | 'color'
     | 'icon'
     | 'slider'
-    | 'range';
+    | 'range'
+    | 'list';
   options?: Array<{ label: string; value: any }>;
   defaultValue?: any;
   min?: number;
@@ -27,6 +36,8 @@ export interface PdpFieldDefinition {
   step?: number;
   unit?: string;
   helpText?: string;
+  addLabel?: string;
+  listFields?: PdpListFieldSchema[];
   showWhen?: { field: string; value: any } | { field: string; notValue?: any; valueIn?: any[] };
 }
 
@@ -94,6 +105,8 @@ export const SINGLE_USE_PDP_BLOCKS: Set<PdpBlockType> = new Set([
  * Unwanted micro-variations and duplicate blocks are pruned.
  */
 export const CURATED_PDP_BLOCK_TYPES: Set<PdpBlockType> = new Set([
+  // 0. Layout Container (Top of Add Block widget)
+  'group',
   // 1. Media
   'media_gallery',
   // 2. Info
@@ -120,16 +133,21 @@ export const CURATED_PDP_BLOCK_TYPES: Set<PdpBlockType> = new Set([
   'detail_ingredients',
   'detail_size_chart',
   'detail_faq',
-  // 6. Trust
+  // 6. Trust & Promo
   'trust_delivery_checker',
+  'trust_shipping_info',
   'trust_return_policy',
   'trust_badges',
   'trust_payment_icons',
+  'trust_shipping_benefits',
+  'trust_estimated_delivery',
+  'trust_warranty_card',
+  'promo_free_shipping',
+  'promo_countdown',
   // 7. Recommendations
   'rec_related',
   'rec_recently_viewed',
-  // 8. Custom Content & Containers
-  'group',
+  // 8. Custom Content
   'custom_heading',
   'custom_text',
   'custom_image',
@@ -154,37 +172,14 @@ export function isBlockTypeInPdpBlocks(type: PdpBlockType, blocks: PdpBlock[]): 
   return false;
 }
 
-export const PDP_TEMPLATE_SECTIONS_SET: Set<PdpBlockType> = new Set([
-  'detail_full_description',
-  'detail_key_features',
-  'detail_specifications',
-  'detail_ingredients',
-  'detail_size_chart',
-  'detail_faq',
-  'rec_related',
-  'rec_recently_viewed',
-  'group',
-  'custom_html',
-  'custom_image',
-  'custom_video',
-]);
+export const PDP_TEMPLATE_SECTIONS_SET: Set<PdpBlockType> = CURATED_PDP_BLOCK_TYPES;
 
 export function isPdpSectionType(type: PdpBlockType): boolean {
-  return PDP_TEMPLATE_SECTIONS_SET.has(type);
+  return CURATED_PDP_BLOCK_TYPES.has(type);
 }
 
 export function isPdpBlockTypeForProductSection(type: PdpBlockType): boolean {
-  const strictlySections: Set<PdpBlockType> = new Set([
-    'detail_full_description',
-    'detail_key_features',
-    'detail_specifications',
-    'detail_ingredients',
-    'detail_size_chart',
-    'detail_faq',
-    'rec_related',
-    'rec_recently_viewed',
-  ]);
-  return !strictlySections.has(type) && CURATED_PDP_BLOCK_TYPES.has(type);
+  return CURATED_PDP_BLOCK_TYPES.has(type);
 }
 
 export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
@@ -200,17 +195,25 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     defaultContent: {
       mainImagePosition: 'left', // left | right
       thumbnailPosition: 'bottom', // top | bottom | left | right
-      thumbnailAlignment: 'center', // left | center | right (for top/bottom)
-      thumbnailPlacement: 'inner', // inner | outer (for left/right)
-      aspectRatio: '1:1', // 1:1 | 3:4 | 4:3 | auto
+      thumbnailAlignment: 'center', // left | center | right (or top | center | bottom)
+      thumbnailPlacement: 'outer', // outer | inner
+      aspectRatio: '1:1', // 1:1 | 3:4 | 4:3 | 2:3 | 16:9 | auto
       thumbnailSize: 'medium', // small | medium | large
+      thumbnailShape: 'rounded', // sharp | rounded | soft
+      activeThumbStyle: 'border', // border | fade | scale
       visibleThumbnails: 5,
       imageFit: 'cover', // cover | contain
+      imageBgColor: '#f8fafc',
+      zoomMode: 'cursor', // none | hover | cursor | lens
+      zoomLevel: '2', // 1.5 | 2 | 2.5 | 3
       enableZoom: true,
-      zoomType: 'hover-lens', // hover-lens | click-modal
       enableLightbox: true,
+      arrowStyle: 'light', // light | dark | minimal | off
       showNavArrows: true,
+      showCounter: true,
       showPagination: true,
+      stickyOnScroll: true,
+      stickyTopOffset: 24,
       mobileSwipe: true,
       gap: 12,
     },
@@ -232,7 +235,6 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
         ],
         defaultValue: 'bottom',
       },
-      // Conditional thumbnail alignment (Top / Bottom)
       {
         key: 'thumbnailAlignment',
         label: 'Thumbnail Alignment',
@@ -243,21 +245,69 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
           { label: 'Right', value: 'right' },
         ],
         defaultValue: 'center',
-        showWhen: { field: 'thumbnailPosition', valueIn: ['top', 'bottom'] },
-        helpText: 'Horizontal alignment of thumbnails when positioned Top or Bottom',
+        helpText: 'Switches dynamically: Left/Center/Right for Top or Bottom; Top/Center/Bottom for Left or Right',
       },
-      // Conditional thumbnail placement (Left / Right)
       {
         key: 'thumbnailPlacement',
         label: 'Thumbnail Placement',
         type: 'segmented',
         options: [
-          { label: 'Inner Placement', value: 'inner' },
-          { label: 'Outer Placement', value: 'outer' },
+          { label: 'Outside', value: 'outer' },
+          { label: 'Inside', value: 'inner' },
         ],
-        defaultValue: 'inner',
-        showWhen: { field: 'thumbnailPosition', valueIn: ['left', 'right'] },
-        helpText: 'Side docking behavior relative to main image container',
+        defaultValue: 'outer',
+        helpText: 'Dock thumbnails outside the image stage or float them inside',
+      },
+      {
+        key: 'thumbnailSize',
+        label: 'Thumbnail Size',
+        type: 'segmented',
+        options: [
+          { label: 'Small', value: 'small' },
+          { label: 'Medium', value: 'medium' },
+          { label: 'Large', value: 'large' },
+        ],
+        defaultValue: 'medium',
+      },
+      {
+        key: 'thumbnailShape',
+        label: 'Thumbnail Shape',
+        type: 'segmented',
+        options: [
+          { label: 'Sharp', value: 'sharp' },
+          { label: 'Rounded', value: 'rounded' },
+          { label: 'Soft', value: 'soft' },
+        ],
+        defaultValue: 'rounded',
+      },
+      {
+        key: 'activeThumbStyle',
+        label: 'Active Thumbnail Style',
+        type: 'segmented',
+        options: [
+          { label: 'Border', value: 'border' },
+          { label: 'Fade', value: 'fade' },
+          { label: 'Scale', value: 'scale' },
+        ],
+        defaultValue: 'border',
+      },
+      {
+        key: 'visibleThumbnails',
+        label: 'Visible Thumbnails',
+        type: 'slider',
+        min: 2,
+        max: 8,
+        step: 1,
+        defaultValue: 5,
+      },
+      {
+        key: 'gap',
+        label: 'Gallery Spacing (px)',
+        type: 'slider',
+        min: 4,
+        max: 32,
+        step: 2,
+        defaultValue: 12,
       },
       {
         key: 'aspectRatio',
@@ -266,21 +316,12 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
         options: [
           { label: 'Square (1:1)', value: '1:1' },
           { label: 'Portrait (3:4)', value: '3:4' },
+          { label: 'Tall (2:3)', value: '2:3' },
           { label: 'Landscape (4:3)', value: '4:3' },
+          { label: 'Widescreen (16:9)', value: '16:9' },
           { label: 'Natural / Auto', value: 'auto' },
         ],
         defaultValue: '1:1',
-      },
-      {
-        key: 'thumbnailSize',
-        label: 'Thumbnail Size',
-        type: 'segmented',
-        options: [
-          { label: 'Small (50px)', value: 'small' },
-          { label: 'Medium (70px)', value: 'medium' },
-          { label: 'Large (90px)', value: 'large' },
-        ],
-        defaultValue: 'medium',
       },
       {
         key: 'imageFit',
@@ -291,10 +332,72 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
           { label: 'Contain', value: 'contain' },
         ],
         defaultValue: 'cover',
+        helpText: 'Cover fills the frame edge-to-edge; Contain shows the full uncropped product inside padding',
       },
-      { key: 'enableZoom', label: 'Enable Image Zoom', type: 'toggle', defaultValue: true },
-      { key: 'enableLightbox', label: 'Full-screen Lightbox Modal', type: 'toggle', defaultValue: true },
-      { key: 'showNavArrows', label: 'Show Navigation Arrows', type: 'toggle', defaultValue: true },
+      {
+        key: 'imageBgColor',
+        label: 'Contain Backdrop Color',
+        type: 'color',
+        defaultValue: '#f8fafc',
+        showWhen: { field: 'imageFit', value: 'contain' },
+      },
+      {
+        key: 'zoomMode',
+        label: 'Image Zoom Mode',
+        type: 'segmented',
+        options: [
+          { label: 'Off', value: 'none' },
+          { label: 'Hover', value: 'hover' },
+          { label: 'Cursor', value: 'cursor' },
+          { label: 'Lens', value: 'lens' },
+        ],
+        defaultValue: 'cursor',
+        helpText: 'Cursor tracks your mouse pointer live; Lens renders a floating magnifier glass',
+      },
+      {
+        key: 'zoomLevel',
+        label: 'Zoom Magnification',
+        type: 'segmented',
+        options: [
+          { label: '1.5×', value: '1.5' },
+          { label: '2×', value: '2' },
+          { label: '2.5×', value: '2.5' },
+          { label: '3×', value: '3' },
+        ],
+        defaultValue: '2',
+        showWhen: { field: 'zoomMode', valueIn: ['hover', 'cursor', 'lens'] },
+      },
+      {
+        key: 'arrowStyle',
+        label: 'Navigation Arrows',
+        type: 'segmented',
+        options: [
+          { label: 'Light', value: 'light' },
+          { label: 'Dark', value: 'dark' },
+          { label: 'Minimal', value: 'minimal' },
+          { label: 'Off', value: 'off' },
+        ],
+        defaultValue: 'light',
+      },
+      {
+        key: 'stickyOnScroll',
+        label: 'Sticky Gallery on Scroll',
+        type: 'toggle',
+        defaultValue: true,
+        helpText: 'Pins the media gallery smoothly while shoppers scroll long product details',
+      },
+      {
+        key: 'stickyTopOffset',
+        label: 'Sticky Top Offset (px)',
+        type: 'slider',
+        min: 0,
+        max: 120,
+        step: 4,
+        defaultValue: 24,
+        showWhen: { field: 'stickyOnScroll', value: true },
+      },
+      { key: 'showCounter', label: 'Show Image Counter (1 / N)', type: 'toggle', defaultValue: true },
+      { key: 'enableLightbox', label: 'Lightbox in Live Preview', type: 'toggle', defaultValue: true },
       { key: 'mobileSwipe', label: 'Enable Mobile Touch Swipe', type: 'toggle', defaultValue: true },
     ],
   },
@@ -662,9 +765,8 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Variant Picker',
     category: 'Pricing & Offers',
     iconName: 'CheckSquare',
-    description: 'Shopify-style variant picker with pills, dropdowns, visual color swatches, and size guide',
+    description: 'Dynamic variant picker that inherits selection styles (buttons, dropdown, swatches) from each product',
     defaultContent: {
-      displayStyle: 'pills', // pills | dropdown | color-swatches
       swatchShape: 'circle', // circle | square | rounded
       swatchSize: 'medium', // small | medium | large
       showSelectedLabel: true,
@@ -672,24 +774,13 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
       outOfStockStyle: 'diagonal-slash', // diagonal-slash | dimmed | hide
       showSizeGuide: true,
       sizeGuideLabel: 'Size guide',
-      activeBorderColor: '#2563eb',
+      activeBorderColor: '',
+      variantGap: 14,
     },
     contentFields: [
       {
-        key: 'displayStyle',
-        label: 'Selector Style',
-        type: 'segmented',
-        options: [
-          { label: 'Pills', value: 'pills' },
-          { label: 'Dropdown', value: 'dropdown' },
-          { label: 'Color Swatches', value: 'color-swatches' },
-        ],
-        defaultValue: 'pills',
-        helpText: 'Display variant options as clickable pills, clean select dropdown, or color swatches',
-      },
-      {
         key: 'swatchShape',
-        label: 'Swatch Shape',
+        label: 'Color Swatch Shape',
         type: 'segmented',
         options: [
           { label: 'Circle', value: 'circle' },
@@ -697,23 +788,10 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
           { label: 'Rounded', value: 'rounded' },
         ],
         defaultValue: 'circle',
-        showWhen: { field: 'displayStyle', value: 'color-swatches' },
-      },
-      {
-        key: 'swatchSize',
-        label: 'Swatch Size',
-        type: 'segmented',
-        options: [
-          { label: 'Small', value: 'small' },
-          { label: 'Medium', value: 'medium' },
-          { label: 'Large', value: 'large' },
-        ],
-        defaultValue: 'medium',
-        showWhen: { field: 'displayStyle', value: 'color-swatches' },
       },
       {
         key: 'pillRadius',
-        label: 'Pill Corner Style',
+        label: 'Option Button Shape',
         type: 'segmented',
         options: [
           { label: 'Rounded', value: 'rounded' },
@@ -721,47 +799,35 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
           { label: 'Sharp', value: 'square' },
         ],
         defaultValue: 'rounded',
-        showWhen: { field: 'displayStyle', value: 'pills' },
       },
       {
         key: 'showSelectedLabel',
-        label: 'Show Selected Value Header',
+        label: 'Show Selected Value Label',
         type: 'toggle',
         defaultValue: true,
-        helpText: 'Display selected option value next to label (e.g. "Color: Space Gray")',
       },
       {
         key: 'outOfStockStyle',
-        label: 'Out-of-Stock Styling',
+        label: 'Unavailable Option Style',
         type: 'segmented',
         options: [
-          { label: 'Diagonal Slash', value: 'diagonal-slash' },
+          { label: 'Slash', value: 'diagonal-slash' },
           { label: 'Dimmed', value: 'dimmed' },
           { label: 'Hide', value: 'hide' },
         ],
         defaultValue: 'diagonal-slash',
-        helpText: 'Visual treatment when a specific variant combination is unavailable',
       },
       {
         key: 'showSizeGuide',
-        label: 'Enable Size Guide Link',
+        label: 'Show Size Guide Link',
         type: 'toggle',
         defaultValue: true,
-        helpText: 'Shows a clickable "Size guide" button next to size options',
-      },
-      {
-        key: 'sizeGuideLabel',
-        label: 'Size Guide Text',
-        type: 'text',
-        defaultValue: 'Size guide',
-        showWhen: { field: 'showSizeGuide', value: true },
       },
       {
         key: 'activeBorderColor',
-        label: 'Active Accent Color',
+        label: 'Active Highlight Color',
         type: 'color',
-        defaultValue: '#2563eb',
-        helpText: 'Border and outline highlight for currently selected variant',
+        defaultValue: '',
       },
     ],
   },
@@ -868,31 +934,89 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Add to Cart',
     category: 'Purchase Actions',
     iconName: 'ShoppingCart',
-    description: 'High-converting primary Add to Cart call to action button',
+    description: 'Primary Add to Cart call-to-action synced with Theme Kit button styles',
     defaultContent: {
       buttonText: 'Add to Cart',
       soldOutText: 'Sold Out',
-      showIcon: true,
-      iconType: 'shopping-cart',
-      variant: 'primary', // primary | outline | secondary
-      size: 'large', // medium | large
-      fullWidth: true,
+      showIcon: false,
+      iconType: 'shopping-bag',
+      customIconUrl: '',
+      iconPosition: 'left',
+      iconSize: 16,
+      iconGap: 8,
+      iconAlign: 'center',
+      variant: 'primary',
+      sizePreset: 'full', // theme | compact | large | full | custom
+      maxWidth: 0,
+      customWidth: 240,
+      buttonShape: 'theme',
+      buttonStyle: 'theme',
+      hoverEffect: 'theme', // theme | lift | scale | glow | shadow-pop | none
+      buttonBgColor: '',
+      buttonTextColor: '',
+      hoverBgColor: '',
     },
     defaultDesign: {
-      bgColor: '#198754',
-      textColor: '#ffffff',
-      borderRadius: 10,
       fontWeight: 600,
     },
     contentFields: [
       { key: 'buttonText', label: 'Button Text', type: 'text', defaultValue: 'Add to Cart' },
-      { key: 'soldOutText', label: 'Sold Out Button Text', type: 'text', defaultValue: 'Sold Out' },
-      { key: 'showIcon', label: 'Show Cart Icon', type: 'toggle', defaultValue: true },
-      { key: 'fullWidth', label: 'Full Width Button', type: 'toggle', defaultValue: true },
-      { key: 'buttonShape', label: 'Button Shape', type: 'segmented', options: [{ label: 'Rounded', value: 'rounded' }, { label: 'Pill', value: 'pill' }, { label: 'Square', value: 'square' }], defaultValue: 'rounded' },
-      { key: 'buttonStyle', label: 'Button Visual Style', type: 'segmented', options: [{ label: 'Solid', value: 'solid' }, { label: 'Outline', value: 'outline' }, { label: 'Gradient', value: 'gradient' }], defaultValue: 'solid' },
-      { key: 'buttonBgColor', label: 'Button Color', type: 'color', defaultValue: '#198754' },
-      { key: 'buttonTextColor', label: 'Button Text Color', type: 'color', defaultValue: '#ffffff' },
+      { key: 'soldOutText', label: 'Sold Out Text', type: 'text', defaultValue: 'Sold Out' },
+      { key: 'iconConfig', label: 'Button Icon', type: 'icon' },
+      {
+        key: 'sizePreset',
+        label: 'Size & Width',
+        type: 'select',
+        options: [
+          { label: 'Theme Default', value: 'theme' },
+          { label: 'Compact', value: 'compact' },
+          { label: 'Large', value: 'large' },
+          { label: 'Full Width', value: 'full' },
+          { label: 'Custom Width', value: 'custom' },
+        ],
+        defaultValue: 'full',
+      },
+      {
+        key: 'maxWidth',
+        label: 'Max Width (px, 0 = none)',
+        type: 'slider',
+        min: 0,
+        max: 640,
+        step: 10,
+        unit: 'px',
+        defaultValue: 0,
+        showWhen: { field: 'sizePreset', value: 'full' },
+      },
+      {
+        key: 'customWidth',
+        label: 'Custom Width (px)',
+        type: 'slider',
+        min: 120,
+        max: 480,
+        step: 10,
+        unit: 'px',
+        defaultValue: 240,
+        showWhen: { field: 'sizePreset', value: 'custom' },
+      },
+      { key: 'buttonShape', label: 'Button Shape', type: 'segmented', options: [{ label: 'Theme', value: 'theme' }, { label: 'Rounded', value: 'rounded' }, { label: 'Pill', value: 'pill' }, { label: 'Square', value: 'square' }], defaultValue: 'theme' },
+      { key: 'buttonStyle', label: 'Visual Style', type: 'segmented', options: [{ label: 'Theme', value: 'theme' }, { label: 'Solid', value: 'solid' }, { label: 'Outline', value: 'outline' }, { label: 'Gradient', value: 'gradient' }], defaultValue: 'theme' },
+      {
+        key: 'hoverEffect',
+        label: 'Hover Effect',
+        type: 'select',
+        options: [
+          { label: 'Inherit Theme', value: 'theme' },
+          { label: 'Subtle Lift', value: 'lift' },
+          { label: 'Gentle Scale', value: 'scale' },
+          { label: 'Theme Glow', value: 'glow' },
+          { label: 'Shadow Pop', value: 'shadow-pop' },
+          { label: 'None', value: 'none' },
+        ],
+        defaultValue: 'theme',
+      },
+      { key: 'buttonBgColor', label: 'Button Background', type: 'color', defaultValue: '' },
+      { key: 'buttonTextColor', label: 'Button Text Color', type: 'color', defaultValue: '' },
+      { key: 'hoverBgColor', label: 'Hover Background', type: 'color', defaultValue: '' },
     ],
   },
 
@@ -901,26 +1025,87 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Buy Now',
     category: 'Purchase Actions',
     iconName: 'Zap',
-    description: 'Direct 1-click accelerated checkout button (Shop Pay / Apple Pay / PayPal)',
+    description: 'Direct 1-click checkout button synced with Theme Kit secondary button styles',
     defaultContent: {
-      buttonText: 'Buy Now - Instant Checkout',
-      showIcon: true,
+      buttonText: 'Buy Now',
+      showIcon: false,
+      iconType: 'zap',
+      customIconUrl: '',
+      iconPosition: 'left',
+      iconSize: 16,
+      iconGap: 8,
+      iconAlign: 'center',
       variant: 'secondary',
-      fullWidth: true,
+      sizePreset: 'full',
+      maxWidth: 0,
+      customWidth: 240,
+      buttonShape: 'theme',
+      buttonStyle: 'theme',
+      hoverEffect: 'theme',
+      buttonBgColor: '',
+      buttonTextColor: '',
+      hoverBgColor: '',
     },
     defaultDesign: {
-      bgColor: '#0f172a',
-      textColor: '#ffffff',
-      borderRadius: 10,
       fontWeight: 600,
     },
     contentFields: [
-      { key: 'buttonText', label: 'Button Text', type: 'text', defaultValue: 'Buy Now - Instant Checkout' },
-      { key: 'showIcon', label: 'Show Lightning Icon', type: 'toggle', defaultValue: true },
-      { key: 'fullWidth', label: 'Full Width Button', type: 'toggle', defaultValue: true },
-      { key: 'buttonBgColor', label: 'Button Background Color', type: 'color', defaultValue: '#0f172a' },
-      { key: 'buttonTextColor', label: 'Button Text Color', type: 'color', defaultValue: '#ffffff' },
-      { key: 'showPaymentBadges', label: 'Show Payment Method Badges', type: 'toggle', defaultValue: true },
+      { key: 'buttonText', label: 'Button Text', type: 'text', defaultValue: 'Buy Now' },
+      { key: 'iconConfig', label: 'Button Icon', type: 'icon' },
+      {
+        key: 'sizePreset',
+        label: 'Size & Width',
+        type: 'select',
+        options: [
+          { label: 'Theme Default', value: 'theme' },
+          { label: 'Compact', value: 'compact' },
+          { label: 'Large', value: 'large' },
+          { label: 'Full Width', value: 'full' },
+          { label: 'Custom Width', value: 'custom' },
+        ],
+        defaultValue: 'full',
+      },
+      {
+        key: 'maxWidth',
+        label: 'Max Width (px, 0 = none)',
+        type: 'slider',
+        min: 0,
+        max: 640,
+        step: 10,
+        unit: 'px',
+        defaultValue: 0,
+        showWhen: { field: 'sizePreset', value: 'full' },
+      },
+      {
+        key: 'customWidth',
+        label: 'Custom Width (px)',
+        type: 'slider',
+        min: 120,
+        max: 480,
+        step: 10,
+        unit: 'px',
+        defaultValue: 240,
+        showWhen: { field: 'sizePreset', value: 'custom' },
+      },
+      { key: 'buttonShape', label: 'Button Shape', type: 'segmented', options: [{ label: 'Theme', value: 'theme' }, { label: 'Rounded', value: 'rounded' }, { label: 'Pill', value: 'pill' }, { label: 'Square', value: 'square' }], defaultValue: 'theme' },
+      { key: 'buttonStyle', label: 'Visual Style', type: 'segmented', options: [{ label: 'Theme', value: 'theme' }, { label: 'Solid', value: 'solid' }, { label: 'Outline', value: 'outline' }, { label: 'Gradient', value: 'gradient' }], defaultValue: 'theme' },
+      {
+        key: 'hoverEffect',
+        label: 'Hover Effect',
+        type: 'select',
+        options: [
+          { label: 'Inherit Theme', value: 'theme' },
+          { label: 'Subtle Lift', value: 'lift' },
+          { label: 'Gentle Scale', value: 'scale' },
+          { label: 'Theme Glow', value: 'glow' },
+          { label: 'Shadow Pop', value: 'shadow-pop' },
+          { label: 'None', value: 'none' },
+        ],
+        defaultValue: 'theme',
+      },
+      { key: 'buttonBgColor', label: 'Button Background', type: 'color', defaultValue: '' },
+      { key: 'buttonTextColor', label: 'Button Text Color', type: 'color', defaultValue: '' },
+      { key: 'hoverBgColor', label: 'Hover Background', type: 'color', defaultValue: '' },
     ],
   },
 
@@ -929,15 +1114,22 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Wishlist Button',
     category: 'Purchase Actions',
     iconName: 'Heart',
-    description: 'Save to customer wishlist heart button',
+    description: 'Save to customer wishlist button with customizable icon',
     defaultContent: {
       showLabel: true,
       labelText: 'Save to Wishlist',
-      iconOnly: false,
+      showIcon: true,
+      iconType: 'heart',
+      customIconUrl: '',
+      iconPosition: 'left',
+      iconSize: 15,
+      iconGap: 8,
+      iconAlign: 'center',
     },
     contentFields: [
       { key: 'showLabel', label: 'Show Button Text', type: 'toggle', defaultValue: true },
       { key: 'labelText', label: 'Button Label', type: 'text', defaultValue: 'Save to Wishlist' },
+      { key: 'iconConfig', label: 'Wishlist Icon', type: 'icon' },
     ],
   },
 
@@ -998,24 +1190,42 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Full Description',
     category: 'Product Details',
     iconName: 'FileText',
-    description: 'Comprehensive editorial product description with Read More toggle',
+    description: 'Dynamic product description supporting Expanded Full, Collapsible Read More, and Card modes',
     defaultContent: {
       title: 'Product Overview',
       showTitle: true,
-      enableReadMore: true,
-      collapsedHeight: 180,
+      layoutStyle: 'collapsible', // expanded | collapsible | card
+      collapsedHeight: 160,
     },
     defaultDesign: {
       fontSize: 15,
-      textColor: '#334155',
-      lineHeight: 1.6,
+      lineHeight: 1.65,
     },
     contentFields: [
       { key: 'showTitle', label: 'Show Section Heading', type: 'toggle', defaultValue: true },
-      { key: 'title', label: 'Heading Text', type: 'text', defaultValue: 'Product Overview' },
-      { key: 'layoutStyle', label: 'Presentation Style', type: 'segmented', options: [{ label: 'Expanded Full', value: 'expanded' }, { label: 'Collapsible Read More', value: 'collapsible' }, { label: 'Card Box', value: 'card' }], defaultValue: 'collapsible' },
-      { key: 'enableReadMore', label: 'Enable "Read More / Read Less" Expansion', type: 'toggle', defaultValue: true },
-      { key: 'collapsedHeight', label: 'Initial Max Height (px)', type: 'number', min: 100, max: 500, defaultValue: 180, showWhen: { field: 'enableReadMore', value: true } },
+      { key: 'title', label: 'Heading Text', type: 'text', defaultValue: 'Product Overview', showWhen: { field: 'showTitle', value: true } },
+      {
+        key: 'layoutStyle',
+        label: 'Presentation Style',
+        type: 'segmented',
+        options: [
+          { label: 'Expanded Full', value: 'expanded' },
+          { label: 'Collapsible Read More', value: 'collapsible' },
+          { label: 'Card Box', value: 'card' },
+        ],
+        defaultValue: 'collapsible',
+      },
+      {
+        key: 'collapsedHeight',
+        label: 'Collapsed Preview Height (px)',
+        type: 'slider',
+        min: 80,
+        max: 420,
+        step: 10,
+        unit: 'px',
+        defaultValue: 160,
+        showWhen: { field: 'layoutStyle', value: 'collapsible' },
+      },
     ],
   },
 
@@ -1243,7 +1453,7 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
   },
 
   // ────────────────────────────────────────────────────────────
-  // 6. SHIPPING & TRUST
+  // 6. SHIPPING, PROMO & TRUST
   // ────────────────────────────────────────────────────────────
   trust_delivery_checker: {
     type: 'trust_delivery_checker',
@@ -1256,11 +1466,14 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
       placeholder: 'Enter ZIP / Postal Code',
       buttonText: 'Check',
       successMessage: 'Express delivery available to this location!',
+      accentColor: '',
     },
     contentFields: [
-      { key: 'title', label: 'Heading Text', type: 'text', defaultValue: 'Check Delivery Options' },
-      { key: 'placeholder', label: 'Input Placeholder', type: 'text', defaultValue: 'Enter Zip / Postal Code' },
+      { key: 'title', label: 'Heading Text', type: 'text', defaultValue: 'Check Delivery & Availability' },
+      { key: 'placeholder', label: 'Input Placeholder', type: 'text', defaultValue: 'Enter ZIP / Postal Code' },
       { key: 'buttonText', label: 'Button Text', type: 'text', defaultValue: 'Check' },
+      { key: 'successMessage', label: 'Success Message', type: 'text', defaultValue: 'Express delivery available to this location!' },
+      { key: 'accentColor', label: 'Accent Color', type: 'color', defaultValue: '' },
     ],
   },
 
@@ -1269,13 +1482,20 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Shipping Information',
     category: 'Shipping & Trust',
     iconName: 'Truck',
-    description: 'Delivery timelines, shipping carrier, and free delivery thresholds',
+    description: 'Editable delivery timelines, carrier note, and free delivery message',
     defaultContent: {
       showIcon: true,
-      freeShippingThresholdText: 'Free shipping on orders over ${threshold}',
+      iconType: 'truck',
+      customIconUrl: '',
+      title: 'Fast Express Shipping',
+      subtitle: 'Free shipping on orders over $75 · Dispatches within 24h',
+      accentColor: '',
     },
     contentFields: [
-      { key: 'showIcon', label: 'Show Shipping Truck Icon', type: 'toggle', defaultValue: true },
+      { key: 'title', label: 'Shipping Title', type: 'text', defaultValue: 'Fast Express Shipping' },
+      { key: 'subtitle', label: 'Delivery Details', type: 'text', defaultValue: 'Free shipping on orders over $75 · Dispatches within 24h' },
+      { key: 'iconConfig', label: 'Shipping Icon', type: 'icon' },
+      { key: 'accentColor', label: 'Accent Color', type: 'color', defaultValue: '' },
     ],
   },
 
@@ -1284,14 +1504,18 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Return Policy',
     category: 'Shipping & Trust',
     iconName: 'RotateCcw',
-    description: 'Hassle-free return policy statement e.g. 30-Day Easy Returns',
+    description: 'Editable return guarantee banner e.g. 30-Day Easy Returns',
     defaultContent: {
       showBadge: true,
-      badgeText: '30-Day Returns',
+      badgeText: '30-Day Easy Returns',
+      descriptionText: 'No-questions-asked returns & instant exchanges',
+      accentColor: '',
     },
     contentFields: [
       { key: 'showBadge', label: 'Show Highlight Badge', type: 'toggle', defaultValue: true },
-      { key: 'badgeText', label: 'Badge Text', type: 'text', defaultValue: '30-Day Returns' },
+      { key: 'badgeText', label: 'Badge Title', type: 'text', defaultValue: '30-Day Easy Returns' },
+      { key: 'descriptionText', label: 'Policy Description', type: 'text', defaultValue: 'No-questions-asked returns & instant exchanges' },
+      { key: 'accentColor', label: 'Accent Color', type: 'color', defaultValue: '' },
     ],
   },
 
@@ -1300,18 +1524,41 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Trust Badges',
     category: 'Shipping & Trust',
     iconName: 'ShieldCheck',
-    description: 'Reassurance icons: 100% Authentic, Secure Checkout, Money-Back Guarantee',
+    description: 'Fully customizable reassurance badges with icons and text',
     defaultContent: {
-      layout: 'row', // row | grid
-      showGuaranteed: true,
-      showAuthentic: true,
-      showSecure: true,
+      layout: 'row', // row | grid | list
+      badges: [
+        { id: 'badge-1', text: 'Authentic Guaranteed', iconType: 'shield-check', customIconUrl: '' },
+        { id: 'badge-2', text: 'Fast Tracked Courier', iconType: 'truck', customIconUrl: '' },
+        { id: 'badge-3', text: '30-Day Easy Returns', iconType: 'rotate-ccw', customIconUrl: '' },
+      ],
+      iconColor: '',
+      cardBgColor: '',
     },
     contentFields: [
-      { key: 'layout', label: 'Badge Layout', type: 'segmented', options: [{ label: 'Horizontal Row', value: 'row' }, { label: '2x2 Grid', value: 'grid' }], defaultValue: 'row' },
-      { key: 'showSecure', label: 'Show "256-Bit SSL Encrypted"', type: 'toggle', defaultValue: true },
-      { key: 'showAuthentic', label: 'Show "100% Authentic Guaranteed"', type: 'toggle', defaultValue: true },
-      { key: 'showGuaranteed', label: 'Show "Money-Back Guarantee"', type: 'toggle', defaultValue: true },
+      {
+        key: 'layout',
+        label: 'Layout',
+        type: 'segmented',
+        options: [
+          { label: 'Row', value: 'row' },
+          { label: 'Grid', value: 'grid' },
+          { label: 'List', value: 'list' },
+        ],
+        defaultValue: 'row',
+      },
+      {
+        key: 'badges',
+        label: 'Trust Badges',
+        type: 'list',
+        addLabel: 'Add Trust Badge',
+        listFields: [
+          { key: 'text', label: 'Badge Text', type: 'text', placeholder: 'e.g. Free Express Shipping', defaultValue: 'Trusted Guarantee' },
+          { key: 'iconType', label: 'Badge Icon', type: 'icon', defaultValue: 'shield-check' },
+        ],
+      },
+      { key: 'iconColor', label: 'Icon Color', type: 'color', defaultValue: '' },
+      { key: 'cardBgColor', label: 'Badge Surface Background', type: 'color', defaultValue: '' },
     ],
   },
 
@@ -1320,14 +1567,32 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Payment Information',
     category: 'Shipping & Trust',
     iconName: 'CreditCard',
-    description: 'Payment brand icons: Visa, Mastercard, Amex, Apple Pay, PayPal, Klarna',
+    description: 'Customizable payment methods strip',
     defaultContent: {
-      title: 'Guaranteed Safe Checkout',
+      title: 'Guaranteed Safe & Secure Checkout',
       iconSize: 'medium', // small | medium | large
+      methods: [
+        { id: 'pm-1', label: 'VISA' },
+        { id: 'pm-2', label: 'Mastercard' },
+        { id: 'pm-3', label: 'Amex' },
+        { id: 'pm-4', label: 'Apple Pay' },
+        { id: 'pm-5', label: 'PayPal' },
+      ],
+      badgeBgColor: '',
     },
     contentFields: [
-      { key: 'title', label: 'Title Text', type: 'text', defaultValue: 'Guaranteed Safe & Secure Checkout' },
-      { key: 'iconSize', label: 'Icon Size', type: 'segmented', options: [{ label: 'Small', value: 'small' }, { label: 'Medium', value: 'medium' }, { label: 'Large', value: 'large' }], defaultValue: 'medium' },
+      { key: 'title', label: 'Heading Text', type: 'text', defaultValue: 'Guaranteed Safe & Secure Checkout' },
+      { key: 'iconSize', label: 'Badge Size', type: 'segmented', options: [{ label: 'Small', value: 'small' }, { label: 'Medium', value: 'medium' }, { label: 'Large', value: 'large' }], defaultValue: 'medium' },
+      {
+        key: 'methods',
+        label: 'Payment Methods',
+        type: 'list',
+        addLabel: 'Add Payment Method',
+        listFields: [
+          { key: 'label', label: 'Method Name', type: 'text', placeholder: 'e.g. Klarna', defaultValue: 'Card' },
+        ],
+      },
+      { key: 'badgeBgColor', label: 'Badge Background', type: 'color', defaultValue: '' },
     ],
   },
 
@@ -1336,12 +1601,29 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Shipping Benefits',
     category: 'Shipping & Trust',
     iconName: 'PackageCheck',
-    description: 'Highlights: Free Returns, Contactless Delivery, Eco-friendly Packaging',
+    description: 'Editable benefit highlights list (Free Returns, Tracked Courier, Eco Packaging)',
     defaultContent: {
       title: 'Why Buy From Us',
+      benefits: [
+        { id: 'ben-1', text: 'Free express shipping on qualifying orders', iconType: 'truck' },
+        { id: 'ben-2', text: '100% authentic quality inspection', iconType: 'check' },
+        { id: 'ben-3', text: 'Eco-friendly recyclable packaging', iconType: 'sparkles' },
+      ],
+      iconColor: '',
     },
     contentFields: [
-      { key: 'title', label: 'Heading', type: 'text', defaultValue: 'Store Benefits' },
+      { key: 'title', label: 'Section Heading', type: 'text', defaultValue: 'Why Buy From Us' },
+      {
+        key: 'benefits',
+        label: 'Benefits List',
+        type: 'list',
+        addLabel: 'Add Benefit',
+        listFields: [
+          { key: 'text', label: 'Benefit Text', type: 'text', defaultValue: 'Fast dispatch' },
+          { key: 'iconType', label: 'Icon', type: 'icon', defaultValue: 'check' },
+        ],
+      },
+      { key: 'iconColor', label: 'Icon Color', type: 'color', defaultValue: '' },
     ],
   },
 
@@ -1350,15 +1632,103 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     name: 'Estimated Delivery Information',
     category: 'Shipping & Trust',
     iconName: 'Clock',
-    description: 'Countdown urgency timer e.g. "Order in next 3h 12m to get it by Thursday"',
+    description: 'Editable dispatch urgency countdown and delivery date estimate',
     defaultContent: {
+      prefixText: 'Order within',
+      deliveryLabel: 'Get it by',
       showCountdown: true,
-      countdownHours: 4,
+      countdownText: '3h 18m',
       daysToAdd: 3,
+      accentColor: '',
     },
     contentFields: [
-      { key: 'showCountdown', label: 'Show Live Urgency Countdown Timer', type: 'toggle', defaultValue: true },
+      { key: 'showCountdown', label: 'Show Dispatch Urgency Timer', type: 'toggle', defaultValue: true },
+      { key: 'prefixText', label: 'Timer Prefix', type: 'text', defaultValue: 'Order within', showWhen: { field: 'showCountdown', value: true } },
+      { key: 'countdownText', label: 'Remaining Window Text', type: 'text', defaultValue: '3h 18m', showWhen: { field: 'showCountdown', value: true } },
+      { key: 'deliveryLabel', label: 'Delivery Label', type: 'text', defaultValue: 'Get it by' },
       { key: 'daysToAdd', label: 'Delivery Transit Days', type: 'number', min: 1, max: 14, defaultValue: 3 },
+      { key: 'accentColor', label: 'Highlight Color', type: 'color', defaultValue: '' },
+    ],
+  },
+
+  trust_warranty_card: {
+    type: 'trust_warranty_card',
+    name: 'Warranty & Protection',
+    category: 'Shipping & Trust',
+    iconName: 'Award',
+    description: 'Editable product warranty and protection coverage card',
+    defaultContent: {
+      title: '2-Year Manufacturer Warranty Included',
+      subtitle: 'Covers hardware defects, accidental replacement & priority support.',
+      badgeText: 'Protected',
+      showIcon: true,
+      iconType: 'shield-check',
+      customIconUrl: '',
+      accentColor: '',
+      cardBgColor: '',
+    },
+    contentFields: [
+      { key: 'title', label: 'Warranty Title', type: 'text', defaultValue: '2-Year Manufacturer Warranty Included' },
+      { key: 'subtitle', label: 'Coverage Details', type: 'textarea', defaultValue: 'Covers hardware defects, accidental replacement & priority support.' },
+      { key: 'badgeText', label: 'Status Badge', type: 'text', defaultValue: 'Protected' },
+      { key: 'iconConfig', label: 'Card Icon', type: 'icon' },
+      { key: 'accentColor', label: 'Accent Color', type: 'color', defaultValue: '' },
+      { key: 'cardBgColor', label: 'Card Surface Background', type: 'color', defaultValue: '' },
+    ],
+  },
+
+  promo_free_shipping: {
+    type: 'promo_free_shipping',
+    name: 'Free Shipping Progress',
+    category: 'Shipping & Trust',
+    iconName: 'Truck',
+    description: 'Editable free shipping threshold callout with progress indicator bar',
+    defaultContent: {
+      title: 'Free Express Shipping Unlocked!',
+      subtitle: 'Orders over $75 qualify for complimentary tracked delivery.',
+      thresholdText: '$75',
+      showProgressBar: true,
+      progressPercent: 100,
+      showIcon: true,
+      iconType: 'truck',
+      customIconUrl: '',
+      accentColor: '',
+      cardBgColor: '',
+    },
+    contentFields: [
+      { key: 'title', label: 'Banner Title', type: 'text', defaultValue: 'Free Express Shipping Unlocked!' },
+      { key: 'subtitle', label: 'Subtext', type: 'text', defaultValue: 'Orders over $75 qualify for complimentary tracked delivery.' },
+      { key: 'showProgressBar', label: 'Show Progress Bar', type: 'toggle', defaultValue: true },
+      { key: 'progressPercent', label: 'Progress Fill (%)', type: 'slider', min: 10, max: 100, step: 5, unit: '%', defaultValue: 100, showWhen: { field: 'showProgressBar', value: true } },
+      { key: 'iconConfig', label: 'Shipping Icon', type: 'icon' },
+      { key: 'accentColor', label: 'Bar & Accent Color', type: 'color', defaultValue: '' },
+      { key: 'cardBgColor', label: 'Card Background', type: 'color', defaultValue: '' },
+    ],
+  },
+
+  promo_countdown: {
+    type: 'promo_countdown',
+    name: 'Offer Countdown Timer',
+    category: 'Shipping & Trust',
+    iconName: 'Flame',
+    description: 'Limited-time offer countdown strip for flash deals and launches',
+    defaultContent: {
+      title: 'Limited-Time Launch Offer Ends In',
+      hours: '04',
+      minutes: '38',
+      seconds: '19',
+      badgeText: 'FLASH OFFER',
+      accentColor: '',
+      cardBgColor: '',
+    },
+    contentFields: [
+      { key: 'badgeText', label: 'Offer Tag', type: 'text', defaultValue: 'FLASH OFFER' },
+      { key: 'title', label: 'Offer Headline', type: 'text', defaultValue: 'Limited-Time Launch Offer Ends In' },
+      { key: 'hours', label: 'Hours', type: 'text', defaultValue: '04' },
+      { key: 'minutes', label: 'Minutes', type: 'text', defaultValue: '38' },
+      { key: 'seconds', label: 'Seconds', type: 'text', defaultValue: '19' },
+      { key: 'accentColor', label: 'Accent Color', type: 'color', defaultValue: '' },
+      { key: 'cardBgColor', label: 'Card Background', type: 'color', defaultValue: '' },
     ],
   },
 
@@ -1576,11 +1946,18 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     defaultContent: {
       headline: 'Authenticity Guaranteed',
       text: 'Directly sourced from verified brands and workshops.',
-      icon: 'ShieldCheck',
+      showIcon: true,
+      iconType: 'shield-check',
+      customIconUrl: '',
+      iconPosition: 'left',
+      iconSize: 20,
+      iconGap: 10,
+      iconAlign: 'left',
     },
     contentFields: [
       { key: 'headline', label: 'Headline', type: 'text', defaultValue: 'Authenticity Guaranteed' },
       { key: 'text', label: 'Description', type: 'textarea', defaultValue: 'Directly sourced from verified brands and workshops.' },
+      { key: 'iconConfig', label: 'Callout Icon', type: 'icon' },
     ],
   },
 
@@ -1603,22 +1980,31 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
 
   group: {
     type: 'group',
-    name: 'Group Container',
+    name: 'Group',
     category: 'Custom Content',
     iconName: 'Folder',
-    description: 'Flexible layout container for organizing blocks horizontally or vertically',
+    description: 'Flexible container supporting nested groups and responsive row/column layouts',
     defaultContent: {
       direction: 'vertical',
+      widthMode: 'fill',
+      customWidth: 100,
+      widthUnit: '%',
+      heightMode: 'fit',
+      customHeight: 200,
       stackOnMobile: true,
       wrap: true,
       alignItems: 'stretch',
       justifyContent: 'flex-start',
       gap: 12,
+      rowGap: 12,
+      columnGap: 12,
       paddingTop: 0,
       paddingBottom: 0,
       paddingLeft: 0,
       paddingRight: 0,
+      bgType: 'inherit',
       backgroundColor: 'transparent',
+      bgGradient: 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
       borderStyle: 'none',
       borderWidth: 1,
       borderColor: '#e2e8f0',
@@ -1628,6 +2014,7 @@ export const PDP_BLOCK_DEFINITIONS: Record<PdpBlockType, PdpBlockDefinition> = {
     defaultDesign: {
       padding: { top: 0, right: 0, bottom: 0, left: 0 },
       margin: { top: 0, right: 0, bottom: 0, left: 0 },
+      widthMode: 'fill',
     },
     contentFields: [
       {
@@ -1806,7 +2193,8 @@ export function getDefaultZoneForType(type: PdpBlockType): PdpBlockZone {
     type.startsWith('price_') ||
     type.startsWith('action_') ||
     type === 'detail_short_description' ||
-    type.startsWith('trust_')
+    type.startsWith('trust_') ||
+    type.startsWith('promo_')
   ) {
     return 'buy_box'; // Near the Image
   }
@@ -1893,6 +2281,9 @@ export function getPdpBlockDisplayName(block: { type: string; name?: string }): 
     trust_payment_icons: 'Payment icons',
     trust_shipping_benefits: 'Shipping benefits',
     trust_estimated_delivery: 'Estimated delivery',
+    trust_warranty_card: 'Warranty & protection',
+    promo_free_shipping: 'Free shipping bar',
+    promo_countdown: 'Offer countdown',
     rec_related: 'Related products',
     rec_frequently_bought: 'Frequently bought together',
     rec_recently_viewed: 'Recently viewed',
@@ -1932,6 +2323,17 @@ export function createPdpBlock(type: PdpBlockType, nameOverride?: string): PdpBl
     isLocked: false,
     isHidden: false,
     children: type === 'group' ? [] : undefined,
+    layout: type === 'group' ? {
+      direction: 'vertical',
+      widthMode: 'fill',
+      heightMode: 'fit',
+      mainAxisDistribution: 'start',
+      crossAxisAlignment: 'stretch',
+      wrap: true,
+      gap: 12,
+      rowGap: 12,
+      columnGap: 12,
+    } : undefined,
     content: { ...def.defaultContent },
     design: {
       padding: { top: 8, right: 0, bottom: 8, left: 0 },

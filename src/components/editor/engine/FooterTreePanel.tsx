@@ -47,6 +47,7 @@ import { useEditorContextStore } from '../../../store/editorContextStore';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
 import type { FooterTreeNode } from './footerTreeTypes';
 import { findNodeById } from './footerTreeEngine';
+import { scrollPreviewToFooterNode } from '../utils/previewScroll';
 
 const NODE_ICON_MAP: Record<string, React.FC<{ size?: number; className?: string; style?: React.CSSProperties }>> = {
   group: Folder,
@@ -511,6 +512,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId }) => {
         onDrop={handleDrop}
         onClick={() => {
           selectFooterNode(node.id);
+          scrollPreviewToFooterNode(node.id);
           // If clicking any group, open its tree to show all inside items
           if (isGroup && !isExpanded) {
             toggleFooterNodeExpanded(node.id);

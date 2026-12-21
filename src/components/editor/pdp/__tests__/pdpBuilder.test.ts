@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { usePdpStore } from '../pdpStore';
 import { evaluateBlockVisibility, isContentEmpty } from '../pdpVisibilityEngine';
 import { SAMPLE_PRODUCTS } from '../types/pdpProductTypes';
-import { createPdpBlock, isProductInfoBlock, isTemplateSection } from '../pdpBlockRegistry';
+import { createPdpBlock, isProductInfoBlock, isTemplateSection, isPdpSectionType, isPdpBlockTypeForProductSection, CURATED_PDP_BLOCK_TYPES } from '../pdpBlockRegistry';
 
 describe('Universal PDP Builder — Automated Verification', () => {
   beforeEach(() => {
@@ -389,6 +389,74 @@ describe('Universal PDP Builder — Automated Verification', () => {
       expect(duplicatedGroup.children![0].id).not.toBe(
         tmpl.blocks.find(b => b.id === groupId)!.children![0].id
       );
+    });
+
+    it('allows all curated blocks in both Product Hero and Page Content areas with Group first', () => {
+      const firstCurated = Array.from(CURATED_PDP_BLOCK_TYPES)[0];
+      expect(firstCurated).toBe('group');
+      expect(isPdpBlockTypeForProductSection('detail_full_description')).toBe(true);
+      expect(isPdpBlockTypeForProductSection('rec_related')).toBe(true);
+      expect(isPdpSectionType('action_add_to_cart')).toBe(true);
+      expect(isPdpSectionType('price_display')).toBe(true);
+    });
+
+    it('supports deep nested groups and enforces MAX_PDP_NESTING_DEPTH (8 levels)', () => {
+      const store = usePdpStore.getState();
+      let parentId = store.addBlock('group', 'bottom');
+      expect(parentId).toBeTruthy();
+
+      for (let i = 1; i < 8; i++) {
+        const childGroupId = usePdpStore.getState().addBlock('group', 'inside', parentId);
+        expect(childGroupId).toBeTruthy();
+        parentId = childGroupId;
+      }
+
+      // Depth 8 attempt (9th level) should be rejected
+      const blockedId = usePdpStore.getState().addBlock('group', 'inside', parentId);
+      expect(blockedId).toBe('');
+    });
+
+    it('stores per-device responsive overrides and button icon configurations', () => {
+      const store = usePdpStore.getState();
+      const atcId = store.addBlock('action_add_to_cart', 'bottom');
+      store.updateBlockResponsive(atcId, 'mobile', { fontSize: 13, textAlign: 'center' });
+      store.updateBlockContent(atcId, { iconType: 'zap', iconPosition: 'right', iconSize: 18, iconGap: 10 });
+
+      const tmpl = usePdpStore.getState().getActiveTemplate();
+      const block = tmpl.blocks.find(b => b.id === atcId)!;
+      expect(block.design.responsive?.mobile?.fontSize).toBe(13);
+      expect(block.content.iconType).toBe('zap');
+      expect(block.content.iconPosition).toBe('right');
+      expect(block.content.iconSize).toBe(18);
+      expect(block.content.iconGap).toBe(10);
+    });
+
+    it('manages variant selection styles on products rather than fixed template options', () => {
+      const prodA = usePdpStore.getState().products.find(p => p.id === 'prod-a')!;
+      expect(prodA.variants?.[0]?.presentation).toBe('buttons');
+      expect(prodA.variants?.[1]?.presentation).toBe('dropdown');
+
+      const prodC = usePdpStore.getState().products.find(p => p.id === 'prod-c')!;
+      expect(prodC.variants?.[0]?.presentation).toBe('swatches');
+    });
+
+    it('defaults CTA buttons without icons, includes editable trust/promo blocks, and supports description styles', () => {
+      const atc = createPdpBlock('action_add_to_cart');
+      const buyNow = createPdpBlock('action_buy_now');
+      expect(atc.content.showIcon).toBe(false);
+      expect(buyNow.content.showIcon).toBe(false);
+      expect(buyNow.content.showPaymentBadges).toBeUndefined();
+
+      const desc = createPdpBlock('detail_full_description');
+      expect(desc.content.layoutStyle).toBe('collapsible');
+
+      const trust = createPdpBlock('trust_badges');
+      expect(Array.isArray(trust.content.badges)).toBe(true);
+      expect(trust.content.badges.length).toBeGreaterThanOrEqual(3);
+
+      expect(isPdpSectionType('promo_free_shipping')).toBe(true);
+      expect(isPdpSectionType('promo_countdown')).toBe(true);
+      expect(isPdpSectionType('trust_warranty_card')).toBe(true);
     });
   });
 });

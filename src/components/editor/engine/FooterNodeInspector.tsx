@@ -19,6 +19,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { useEditorContextStore } from '../../../store/editorContextStore';
+import { ColorPickerPopover } from '../ui/ColorPickerPopover';
 import { findNodeById } from './footerTreeEngine';
 import { FOOTER_TREE_TEMPLATES } from './footerTreeTemplates';
 import type { FooterRowLayout, FooterRowStyling } from './types';
@@ -501,18 +502,10 @@ const FooterRootInspector: React.FC = () => {
           Background Color
         </label>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <input
-            type="color"
+          <ColorPickerPopover
             value={styling.bgColor || '#ffffff'}
-            onChange={(e) => handleUpdateStyling({ bgColor: e.target.value, bgType: 'custom' })}
-            style={{
-              width: '36px',
-              height: '36px',
-              padding: 0,
-              border: '1px solid #cbd5e1',
-              borderRadius: '6px',
-              cursor: 'pointer',
-            }}
+            onChange={(val) => handleUpdateStyling({ bgColor: val, bgType: 'custom' })}
+            size="md"
           />
           <input
             type="text"
@@ -535,18 +528,10 @@ const FooterRootInspector: React.FC = () => {
           Text Color
         </label>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <input
-            type="color"
+          <ColorPickerPopover
             value={styling.textColor || '#0f172a'}
-            onChange={(e) => handleUpdateStyling({ textColor: e.target.value })}
-            style={{
-              width: '36px',
-              height: '36px',
-              padding: 0,
-              border: '1px solid #cbd5e1',
-              borderRadius: '6px',
-              cursor: 'pointer',
-            }}
+            onChange={(val) => handleUpdateStyling({ textColor: val })}
+            size="md"
           />
           <input
             type="text"
@@ -975,11 +960,10 @@ const GroupInspector: React.FC<GroupInspectorProps> = ({ node }) => {
                   Background Color
                 </label>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <input
-                    type="color"
+                  <ColorPickerPopover
                     value={styling.bgColor || '#f8fafc'}
-                    onChange={(e) => updateFooterTreeNodeStyling(node.id, { bgColor: e.target.value })}
-                    style={{ width: '32px', height: '32px', borderRadius: '4px', border: '1px solid #cbd5e1' }}
+                    onChange={(val) => updateFooterTreeNodeStyling(node.id, { bgColor: val })}
+                    size="md"
                   />
                   <input
                     type="text"
@@ -1037,11 +1021,10 @@ const GroupInspector: React.FC<GroupInspectorProps> = ({ node }) => {
                   Border Color
                 </label>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                  <input
-                    type="color"
+                  <ColorPickerPopover
                     value={styling.borderColor || '#e2e8f0'}
-                    onChange={(e) => updateFooterTreeNodeStyling(node.id, { borderColor: e.target.value })}
-                    style={{ width: '32px', height: '32px', borderRadius: '4px', border: '1px solid #cbd5e1' }}
+                    onChange={(val) => updateFooterTreeNodeStyling(node.id, { borderColor: val })}
+                    size="md"
                   />
                   <input
                     type="text"
@@ -1387,11 +1370,10 @@ const ComponentInspector: React.FC<ComponentInspectorProps> = ({ node }) => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b' }}>Color</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="color"
+                  <ColorPickerPopover
                     value={props.color && props.color !== 'inherit' ? props.color : '#0f172a'}
-                    onChange={(e) => handlePropChange('color', e.target.value)}
-                    style={{ width: '28px', height: '28px', padding: 0, border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                    onChange={(val) => handlePropChange('color', val)}
+                    size="sm"
                   />
                   <input
                     type="text"
@@ -1455,11 +1437,10 @@ const ComponentInspector: React.FC<ComponentInspectorProps> = ({ node }) => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b' }}>Color</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="color"
+                  <ColorPickerPopover
                     value={props.color && props.color !== 'inherit' ? props.color : '#475569'}
-                    onChange={(e) => handlePropChange('color', e.target.value)}
-                    style={{ width: '28px', height: '28px', padding: 0, border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                    onChange={(val) => handlePropChange('color', val)}
+                    size="sm"
                   />
                   <input
                     type="text"
@@ -1932,11 +1913,10 @@ const ComponentInspector: React.FC<ComponentInspectorProps> = ({ node }) => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b' }}>Heading Color</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="color"
+                  <ColorPickerPopover
                     value={props.headingColor && props.headingColor !== 'inherit' ? props.headingColor : '#0f172a'}
-                    onChange={(e) => handlePropChange('headingColor', e.target.value)}
-                    style={{ width: '28px', height: '28px', padding: 0, border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                    onChange={(val) => handlePropChange('headingColor', val)}
+                    size="sm"
                   />
                   <input
                     type="text"
@@ -2158,11 +2138,10 @@ const ComponentInspector: React.FC<ComponentInspectorProps> = ({ node }) => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b' }}>Link Color</label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <input
-                      type="color"
+                    <ColorPickerPopover
                       value={props.color && props.color !== 'inherit' ? props.color : '#475569'}
-                      onChange={(e) => handlePropChange('color', e.target.value)}
-                      style={{ width: '28px', height: '28px', padding: 0, border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                      onChange={(val) => handlePropChange('color', val)}
+                      size="sm"
                     />
                     <input
                       type="text"
@@ -2176,11 +2155,10 @@ const ComponentInspector: React.FC<ComponentInspectorProps> = ({ node }) => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b' }}>Hover Color</label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <input
-                      type="color"
+                    <ColorPickerPopover
                       value={props.hoverColor || '#2563eb'}
-                      onChange={(e) => handlePropChange('hoverColor', e.target.value)}
-                      style={{ width: '28px', height: '28px', padding: 0, border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                      onChange={(val) => handlePropChange('hoverColor', val)}
+                      size="sm"
                     />
                     <input
                       type="text"
@@ -2353,11 +2331,10 @@ const ComponentInspector: React.FC<ComponentInspectorProps> = ({ node }) => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b' }}>Icon Color</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
-                    type="color"
+                  <ColorPickerPopover
                     value={props.color && props.color !== 'currentColor' ? props.color : '#2563eb'}
-                    onChange={(e) => handlePropChange('color', e.target.value)}
-                    style={{ width: '28px', height: '28px', padding: 0, border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                    onChange={(val) => handlePropChange('color', val)}
+                    size="sm"
                   />
                   <input
                     type="text"
@@ -2970,24 +2947,32 @@ const ComponentInspector: React.FC<ComponentInspectorProps> = ({ node }) => {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b' }}>Button Background</label>
-                  <input
-                    type="color"
-                    value={props.buttonBackground || props.buttonColor || '#2563eb'}
-                    onChange={(e) => {
-                      handlePropChange('buttonBackground', e.target.value);
-                      handlePropChange('buttonColor', e.target.value);
-                    }}
-                    style={{ width: '100%', height: '32px', padding: 0, border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-                  />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <ColorPickerPopover
+                      value={props.buttonBackground || props.buttonColor || '#2563eb'}
+                      onChange={(val) => {
+                        handlePropChange('buttonBackground', val);
+                        handlePropChange('buttonColor', val);
+                      }}
+                      size="md"
+                    />
+                    <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#475569' }}>
+                      {props.buttonBackground || props.buttonColor || '#2563eb'}
+                    </span>
+                  </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b' }}>Button Text</label>
-                  <input
-                    type="color"
-                    value={props.buttonTextColor || '#ffffff'}
-                    onChange={(e) => handlePropChange('buttonTextColor', e.target.value)}
-                    style={{ width: '100%', height: '32px', padding: 0, border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-                  />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <ColorPickerPopover
+                      value={props.buttonTextColor || '#ffffff'}
+                      onChange={(val) => handlePropChange('buttonTextColor', val)}
+                      size="md"
+                    />
+                    <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#475569' }}>
+                      {props.buttonTextColor || '#ffffff'}
+                    </span>
+                  </div>
                 </div>
               </div>
             )}
@@ -3182,12 +3167,16 @@ const ComponentInspector: React.FC<ComponentInspectorProps> = ({ node }) => {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <label style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>Line Color</label>
-              <input
-                type="color"
-                value={props.color || '#e2e8f0'}
-                onChange={(e) => handlePropChange('color', e.target.value)}
-                style={{ width: '100%', height: '32px', padding: 0, border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-              />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <ColorPickerPopover
+                  value={props.color || '#e2e8f0'}
+                  onChange={(val) => handlePropChange('color', val)}
+                  size="md"
+                />
+                <span style={{ fontSize: '11.5px', fontFamily: 'monospace', color: '#475569' }}>
+                  {props.color || '#e2e8f0'}
+                </span>
+              </div>
             </div>
           </>
         )}

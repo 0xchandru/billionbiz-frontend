@@ -8,140 +8,197 @@ import {
 } from 'lucide-react';
 
 export const SeoGrowthRenderer: React.FC = () => {
-  const { seoSection, selectedSeoPageId } = useLandingEditorStore();
+  const { seoSection, brandSection, selectedSeoPageId } = useLandingEditorStore();
+  const isPageSeo = seoSection === 'page' || brandSection === 'page-seo';
 
-  if (seoSection === 'page' && selectedSeoPageId) {
+  if (isPageSeo && selectedSeoPageId) {
     return <PageSeoView />;
   }
 
-  if (seoSection === 'page') {
+  if (isPageSeo) {
     return <PageSeoSelector />;
   }
 
-  return <GlobalSeoView />;
+  const focusTab: 'all' | 'meta' | 'social' | 'indexing' | 'schema' =
+    brandSection === 'social-sharing' ? 'social' :
+    brandSection === 'indexing' ? 'indexing' :
+    brandSection === 'structured-data' ? 'schema' :
+    'all';
+
+  return <GlobalSeoView focusTab={focusTab} />;
 };
 
 // ─── GLOBAL SEO VIEW ───
-const GlobalSeoView: React.FC = () => {
+const GlobalSeoView: React.FC<{ focusTab?: 'all' | 'meta' | 'social' | 'indexing' | 'schema' }> = ({ focusTab = 'all' }) => {
   const { settings, updateSettings } = useSiteStore();
+  const { setBrandSection } = useLandingEditorStore();
+
+  const gaValue = settings.gaId || settings.googleAnalyticsId || '';
+  const showMeta = focusTab === 'all' || focusTab === 'meta';
+  const showSocial = focusTab === 'all' || focusTab === 'social';
+  const showIndexing = focusTab === 'all' || focusTab === 'indexing';
+  const showSchema = focusTab === 'all' || focusTab === 'schema';
 
   return (
     <div className={styles.settingsContentArea}>
       <div className={styles.settingsInner}>
         <div className={styles.scHeader}>
-          <h2>SEO & Growth — Global SEO</h2>
-          <p>These settings apply to all pages unless overridden at the page level.</p>
+          <h2>
+            SEO &amp; Growth — {focusTab === 'social' ? 'Social Sharing (OG)' : focusTab === 'indexing' ? 'Indexing & Sitemap' : focusTab === 'schema' ? 'Structured Data & Tracking' : 'Global SEO'}
+          </h2>
+          <p>These settings apply to all pages unless overridden per page.</p>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '12px' }}>
+            {[
+              { id: 'global-seo', label: 'All Global SEO' },
+              { id: 'social-sharing', label: 'Social Sharing (OG)' },
+              { id: 'indexing', label: 'Indexing & Sitemap' },
+              { id: 'structured-data', label: 'Structured Data' },
+            ].map((tab) => {
+              const active =
+                (tab.id === 'global-seo' && focusTab === 'all') ||
+                (tab.id === 'social-sharing' && focusTab === 'social') ||
+                (tab.id === 'indexing' && focusTab === 'indexing') ||
+                (tab.id === 'structured-data' && focusTab === 'schema');
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setBrandSection(tab.id as any)}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '7px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    border: `1px solid ${active ? '#0f172a' : '#e2e8f0'}`,
+                    background: active ? '#0f172a' : '#ffffff',
+                    color: active ? '#ffffff' : '#475569',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className={styles.scGrid}>
           {/* Column 1: Meta Tags & Social Sharing */}
-          <div className={styles.scCol}>
-            {/* Global Meta */}
-            <div className={styles.scCard}>
-              <h3><Globe size={16} style={{ display: 'inline', marginRight: '8px', verticalAlign: 'text-bottom' }} />Global Meta</h3>
-              <p>Default meta tags for search engines</p>
+          {(showMeta || showSocial) && (
+            <div className={styles.scCol}>
+              {showMeta && (
+                <div className={styles.scCard}>
+                  <h3><Globe size={16} style={{ display: 'inline', marginRight: '8px', verticalAlign: 'text-bottom' }} />Global Meta</h3>
+                  <p>Default meta tags for search engines</p>
 
-              <div className={styles.scFormGroup}>
-                <label>Site Title</label>
-                <input type="text" value={settings.siteTitle || ''} onChange={(e) => updateSettings({ siteTitle: e.target.value })} placeholder="BillionBiz" />
-                <span className={styles.scHint}>Appears in browser tabs and search results</span>
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Default Meta Description</label>
-                <textarea rows={3} value={settings.siteDescription || ''} onChange={(e) => updateSettings({ siteDescription: e.target.value })} placeholder="A compelling description of your site" />
-                <span className={styles.scCharCount}>{(settings.siteDescription || '').length} of 160 characters</span>
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Default Keywords</label>
-                <input type="text" value={settings.metaKeywords || ''} onChange={(e) => updateSettings({ metaKeywords: e.target.value })} placeholder="keyword1, keyword2, keyword3" />
-                <span className={styles.scHint}>Comma-separated keywords</span>
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Canonical URL</label>
-                <input type="url" value={settings.canonicalUrl || ''} onChange={(e) => updateSettings({ canonicalUrl: e.target.value })} placeholder="https://www.yoursite.com" />
-              </div>
-            </div>
-
-            {/* Social Sharing Defaults */}
-            <div className={styles.scCard}>
-              <h3><Image size={16} style={{ display: 'inline', marginRight: '8px', verticalAlign: 'text-bottom' }} />Social Sharing Defaults</h3>
-              <p>Default Open Graph and Twitter Card settings</p>
-
-              <div className={styles.scFormGroup}>
-                <label>Default OG Image</label>
-                <input type="url" value={settings.ogImageUrl || ''} onChange={(e) => updateSettings({ ogImageUrl: e.target.value })} placeholder="https://..." />
-                <span className={styles.scHint}>Recommended: 1200×630px</span>
-                {settings.ogImageUrl && (
-                  <div style={{ marginTop: '8px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
-                    <img src={settings.ogImageUrl} alt="OG Preview" style={{ width: '100%', height: 'auto', display: 'block' }} />
+                  <div className={styles.scFormGroup}>
+                    <label>Site Title</label>
+                    <input type="text" value={settings.siteTitle || ''} onChange={(e) => updateSettings({ siteTitle: e.target.value })} placeholder="BillionBiz" />
+                    <span className={styles.scCharCount}>{(settings.siteTitle || '').length} of 60 characters — appears in browser tabs and search results</span>
                   </div>
-                )}
-              </div>
+                  <div className={styles.scFormGroup}>
+                    <label>Default Meta Description</label>
+                    <textarea rows={3} value={settings.siteDescription || ''} onChange={(e) => updateSettings({ siteDescription: e.target.value })} placeholder="A compelling description of your site" />
+                    <span className={styles.scCharCount}>{(settings.siteDescription || '').length} of 160 characters</span>
+                  </div>
+                  <div className={styles.scFormGroup}>
+                    <label>Default Keywords</label>
+                    <input type="text" value={settings.metaKeywords || ''} onChange={(e) => updateSettings({ metaKeywords: e.target.value })} placeholder="keyword1, keyword2, keyword3" />
+                    <span className={styles.scHint}>Comma-separated keywords</span>
+                  </div>
+                  <div className={styles.scFormGroup}>
+                    <label>Canonical URL</label>
+                    <input type="url" value={settings.canonicalUrl || ''} onChange={(e) => updateSettings({ canonicalUrl: e.target.value })} placeholder="https://www.yoursite.com" />
+                  </div>
+                </div>
+              )}
 
-              <div className={styles.scFormGroup}>
-                <label>Twitter Card Type</label>
-                <select value={settings.twitterCardType || 'summary_large_image'} onChange={(e) => updateSettings({ twitterCardType: e.target.value })} style={{ width: '100%', padding: '10px', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
-                  <option value="summary_large_image">Summary with Large Image</option>
-                  <option value="summary">Summary</option>
-                </select>
-              </div>
+              {showSocial && (
+                <div className={styles.scCard}>
+                  <h3><Image size={16} style={{ display: 'inline', marginRight: '8px', verticalAlign: 'text-bottom' }} />Social Sharing Defaults</h3>
+                  <p>Default Open Graph and Twitter Card settings</p>
+
+                  <div className={styles.scFormGroup}>
+                    <label>Default OG Image</label>
+                    <input type="url" value={settings.ogImageUrl || ''} onChange={(e) => updateSettings({ ogImageUrl: e.target.value })} placeholder="https://..." />
+                    <span className={styles.scHint}>Recommended: 1200×630px</span>
+                    {settings.ogImageUrl && (
+                      <div style={{ marginTop: '8px', borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
+                        <img src={settings.ogImageUrl} alt="OG Preview" style={{ width: '100%', height: 'auto', display: 'block' }} />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className={styles.scFormGroup}>
+                    <label>Twitter Card Type</label>
+                    <select value={settings.twitterCardType || 'summary_large_image'} onChange={(e) => updateSettings({ twitterCardType: e.target.value })} style={{ width: '100%', padding: '10px', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
+                      <option value="summary_large_image">Summary with Large Image</option>
+                      <option value="summary">Summary</option>
+                    </select>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
           {/* Column 2: Indexing, Structured Data & Analytics */}
-          <div className={styles.scCol}>
-            {/* Indexing & Sitemap */}
-            <div className={styles.scCard}>
-              <h3><Search size={16} style={{ display: 'inline', marginRight: '8px', verticalAlign: 'text-bottom' }} />Search Engine Indexing</h3>
-              <p>Control how search engines crawl your site</p>
+          {(showIndexing || showSchema) && (
+            <div className={styles.scCol}>
+              {showIndexing && (
+                <div className={styles.scCard}>
+                  <h3><Search size={16} style={{ display: 'inline', marginRight: '8px', verticalAlign: 'text-bottom' }} />Search Engine Indexing</h3>
+                  <p>Control how search engines crawl your site</p>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px', border: '1px solid var(--border-color)', borderRadius: '8px', marginBottom: '12px' }}>
-                <div>
-                  <span style={{ fontSize: '14px', fontWeight: 500, display: 'block' }}>Allow Indexing</span>
-                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>If disabled, adds noindex/nofollow</span>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px', border: '1px solid var(--border-color)', borderRadius: '8px', marginBottom: '12px' }}>
+                    <div>
+                      <span style={{ fontSize: '14px', fontWeight: 500, display: 'block' }}>Allow Indexing</span>
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>If disabled, adds noindex/nofollow</span>
+                    </div>
+                    <input type="checkbox" style={{ width: '18px', height: '18px' }} checked={settings.allowIndexing !== false} onChange={(e) => updateSettings({ allowIndexing: e.target.checked })} />
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px', border: '1px solid var(--border-color)', borderRadius: '8px', marginBottom: '16px' }}>
+                    <div>
+                      <span style={{ fontSize: '14px', fontWeight: 500, display: 'block' }}>Enable Sitemap</span>
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Auto-generate sitemap.xml</span>
+                    </div>
+                    <input type="checkbox" style={{ width: '18px', height: '18px' }} checked={settings.enableSitemap !== false} onChange={(e) => updateSettings({ enableSitemap: e.target.checked })} />
+                  </div>
+
+                  <div className={styles.scFormGroup}>
+                    <label><Shield size={14} style={{ display: 'inline', marginRight: '6px', verticalAlign: 'text-bottom' }} />Custom Robots.txt</label>
+                    <textarea rows={3} value={settings.customRobots || ''} onChange={(e) => updateSettings({ customRobots: e.target.value })} placeholder="User-agent: *&#10;Allow: /" style={{ fontFamily: 'monospace', fontSize: '12px' }} />
+                  </div>
                 </div>
-                <input type="checkbox" style={{ width: '18px', height: '18px' }} checked={settings.allowIndexing !== false} onChange={(e) => updateSettings({ allowIndexing: e.target.checked })} />
-              </div>
+              )}
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px', border: '1px solid var(--border-color)', borderRadius: '8px', marginBottom: '16px' }}>
-                <div>
-                  <span style={{ fontSize: '14px', fontWeight: 500, display: 'block' }}>Enable Sitemap</span>
-                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Auto-generate sitemap.xml</span>
+              {showSchema && (
+                <div className={styles.scCard}>
+                  <h3><FileText size={16} style={{ display: 'inline', marginRight: '8px', verticalAlign: 'text-bottom' }} />Structured Data &amp; Analytics</h3>
+                  <p>Rich snippets configuration and tracking codes</p>
+
+                  <div className={styles.scFormGroup}>
+                    <label>Organization Name</label>
+                    <input type="text" value={settings.orgName || settings.legalName || settings.storeName || ''} onChange={(e) => updateSettings({ orgName: e.target.value })} placeholder="Your Brand Inc." />
+                  </div>
+                  <div className={styles.scFormGroup}>
+                    <label>Organization Logo URL</label>
+                    <input type="url" value={settings.orgLogoUrl || settings.mainLogo || ''} onChange={(e) => updateSettings({ orgLogoUrl: e.target.value })} placeholder="https://..." />
+                    <span className={styles.scHint}>Logo shown in Google knowledge panels</span>
+                  </div>
+
+                  <div className={styles.scFormGroup}>
+                    <label>Google Analytics ID (GA4)</label>
+                    <input type="text" value={gaValue} onChange={(e) => updateSettings({ gaId: e.target.value, googleAnalyticsId: e.target.value })} placeholder="G-XXXXXXXXXX" />
+                  </div>
+                  <div className={styles.scFormGroup}>
+                    <label>Search Console Verification</label>
+                    <input type="text" value={settings.gscVerification || ''} onChange={(e) => updateSettings({ gscVerification: e.target.value })} placeholder="Verification code" />
+                  </div>
                 </div>
-                <input type="checkbox" style={{ width: '18px', height: '18px' }} checked={settings.enableSitemap !== false} onChange={(e) => updateSettings({ enableSitemap: e.target.checked })} />
-              </div>
-
-              <div className={styles.scFormGroup}>
-                <label><Shield size={14} style={{ display: 'inline', marginRight: '6px', verticalAlign: 'text-bottom' }} />Custom Robots.txt</label>
-                <textarea rows={3} value={settings.customRobots || ''} onChange={(e) => updateSettings({ customRobots: e.target.value })} placeholder="User-agent: *&#10;Allow: /" style={{ fontFamily: 'monospace', fontSize: '12px' }} />
-              </div>
+              )}
             </div>
-
-            {/* Structured Data & Analytics */}
-            <div className={styles.scCard}>
-              <h3><FileText size={16} style={{ display: 'inline', marginRight: '8px', verticalAlign: 'text-bottom' }} />Structured Data &amp; Analytics</h3>
-              <p>Rich snippets configuration and tracking codes</p>
-
-              <div className={styles.scFormGroup}>
-                <label>Organization Name</label>
-                <input type="text" value={settings.orgName || ''} onChange={(e) => updateSettings({ orgName: e.target.value })} placeholder="BillionBiz Inc." />
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Organization Logo URL</label>
-                <input type="url" value={settings.orgLogoUrl || ''} onChange={(e) => updateSettings({ orgLogoUrl: e.target.value })} placeholder="https://..." />
-                <span className={styles.scHint}>Logo shown in Google knowledge panels</span>
-              </div>
-
-              <div className={styles.scFormGroup}>
-                <label>Google Analytics ID</label>
-                <input type="text" value={settings.gaId || ''} onChange={(e) => updateSettings({ gaId: e.target.value })} placeholder="G-XXXXXXXXXX" />
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Search Console Verification</label>
-                <input type="text" value={settings.gscVerification || ''} onChange={(e) => updateSettings({ gscVerification: e.target.value })} placeholder="Verification code" />
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>

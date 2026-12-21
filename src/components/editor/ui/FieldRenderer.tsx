@@ -6,6 +6,7 @@ import { CSS } from '@dnd-kit/utilities';
 import type { SectionFieldConfig, ListItemField, FieldOption } from '../sectionConfigs/types';
 import { ThemeOverrideControl } from './ThemeOverrideControl';
 import { ColorPickerPopover } from './ColorPickerPopover';
+import { IconPickerControl } from './IconPickerControl';
 import styles from '../../../pages/editor/EditorLayout.module.css';
 
 // ------------------------------------------------------------------
@@ -270,13 +271,16 @@ function renderListItemField(field: ListItemField, value: any, onChange: (v: any
       return (
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <ColorPickerPopover
-            value={value || '#000000'}
+            value={value || 'inherit'}
             onChange={onChange}
             size="md"
+            allowInherit={true}
+            inheritValue="inherit"
           />
           <input
             type="text"
             value={value || ''}
+            placeholder="inherit"
             onChange={(e) => onChange(e.target.value)}
             style={{ flex: 1, fontSize: '12px', padding: '6px 8px', border: '1px solid var(--border-color)', borderRadius: '6px', fontFamily: 'monospace' }}
           />
@@ -324,18 +328,21 @@ function renderListItemField(field: ListItemField, value: any, onChange: (v: any
       );
     case 'icon':
       return (
-        <select
-          className={styles.inputField}
-          value={value || 'Home'}
-          onChange={(e) => onChange(e.target.value)}
-          style={{ cursor: 'pointer' }}
-        >
-          {['Home', 'Search', 'ShoppingCart', 'User', 'Settings', 'Heart', 'Menu', 'Grid', 'List', 'Check',
-            'Truck', 'Headphones', 'RefreshCw', 'Shield', 'Star', 'MapPin', 'Phone', 'Mail', 'Clock', 'Package'
-          ].map((icon) => (
-            <option key={icon} value={icon}>{icon}</option>
-          ))}
-        </select>
+        <IconPickerControl
+          label="Icon"
+          showToggle={false}
+          showAlignmentControls={false}
+          value={typeof value === 'object' && value !== null ? value : { showIcon: true, iconType: value || 'sparkles' }}
+          onChange={(updates) => {
+            if (typeof value === 'object' && value !== null) {
+              onChange({ ...value, ...updates });
+            } else if (updates.customIconUrl) {
+              onChange(updates.customIconUrl);
+            } else if (updates.iconType) {
+              onChange(updates.iconType);
+            }
+          }}
+        />
       );
     case 'list':
       return (
@@ -599,18 +606,21 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
 
       case 'icon':
         return (
-          <select
-            className={styles.inputField}
-            value={value || 'Home'}
-            onChange={(e) => handleChange(e.target.value)}
-            style={{ cursor: 'pointer' }}
-          >
-            {['Home', 'Search', 'ShoppingCart', 'User', 'Settings', 'Heart', 'Menu', 'Grid',
-              'Truck', 'Headphones', 'RefreshCw', 'Shield', 'Star', 'MapPin', 'Phone', 'Mail', 'Clock', 'Package'
-            ].map((icon) => (
-              <option key={icon} value={icon}>{icon}</option>
-            ))}
-          </select>
+          <IconPickerControl
+            label={field.label}
+            showToggle={typeof value === 'object' && value !== null}
+            showAlignmentControls={typeof value === 'object' && value !== null}
+            value={typeof value === 'object' && value !== null ? value : { showIcon: true, iconType: value || 'sparkles' }}
+            onChange={(updates) => {
+              if (typeof value === 'object' && value !== null || field.fullWidth) {
+                handleChange({ ...(typeof value === 'object' && value !== null ? value : {}), ...updates });
+              } else if (updates.customIconUrl) {
+                handleChange(updates.customIconUrl);
+              } else if (updates.iconType) {
+                handleChange(updates.iconType);
+              }
+            }}
+          />
         );
 
       case 'list':

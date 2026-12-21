@@ -4,10 +4,10 @@ import { useSiteStore } from '../../store/siteStore';
 import { SeoGrowthRenderer } from './SeoGrowthRenderer';
 import styles from '../../pages/editor/EditorLayout.module.css';
 import {
-  Building2, Phone, MapPin, Clock, Globe, FileText,
+  Building2, Phone, MapPin, Clock, Globe,
   Image, Upload, Palette, Type,
   Link2, Plus, Trash2, GripVertical, Eye,
-  Shield, Copy, Check
+  Shield, Copy, Check, ArrowRight, MessageCircle,
 } from 'lucide-react';
 
 const InstagramIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
@@ -87,20 +87,19 @@ export const BrandRenderer = StoreBrandRenderer;
 
 // ─── GENERAL VIEW ───
 const GeneralView: React.FC<{ settings: Record<string, any>; updateSettings: (s: Record<string, any>) => void }> = ({ settings, updateSettings }) => {
-  const [useCustomHours, setUseCustomHours] = useState(settings.useCustomHours || false);
-
-  const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const { setBrandSection, setSettingsSection, setActivePanel } = useLandingEditorStore();
+  const normalizedCurrency = String(settings.currency || 'USD').split(' ')[0];
 
   return (
     <div className={styles.settingsContentArea}>
       <div className={styles.settingsInner}>
         <div className={styles.scHeader}>
-          <h2>Store & Brand — General Identity & Info</h2>
-          <p>Configure your business identity, customer support channels, business address, operating hours, and tax information.</p>
+          <h2>Store &amp; Brand — Store Profile &amp; Contact</h2>
+          <p>Centralize your storefront display identity, customer support channels, and regional defaults.</p>
         </div>
 
         <div className={styles.scGrid}>
-          {/* Column 1: Core Store Info & Regional */}
+          {/* Column 1: Core Store Info */}
           <div className={styles.scCol}>
             {/* Store Identity */}
             <div className={styles.scCard}>
@@ -113,23 +112,34 @@ const GeneralView: React.FC<{ settings: Record<string, any>; updateSettings: (s:
                 badgeType="active"
               />
               <div className={styles.cardBody}>
-              <div className={styles.scFormGroup}>
-                <label>Store Name</label>
-                <input type="text" value={settings.storeName || settings.siteName || ''} onChange={(e) => updateSettings({ storeName: e.target.value })} placeholder="Shoum" />
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Legal Business Name</label>
-                <input type="text" value={settings.legalName || ''} onChange={(e) => updateSettings({ legalName: e.target.value })} placeholder="BillionBiz Technologies Inc." />
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Tagline</label>
-                <input type="text" value={settings.tagline || ''} onChange={(e) => updateSettings({ tagline: e.target.value })} placeholder="Build, Launch &amp; Scale Your Brand" />
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Brand Description</label>
-                <textarea rows={3} value={settings.brandDescription || settings.siteDescription || ''} onChange={(e) => updateSettings({ brandDescription: e.target.value })} placeholder="A compelling short bio for your storefront..." />
-                <span className={styles.scCharCount}>{(settings.brandDescription || settings.siteDescription || '').length} characters</span>
-              </div>
+                <div className={styles.scFormGroup}>
+                  <label>Store Name</label>
+                  <input
+                    type="text"
+                    value={settings.storeName || settings.siteName || ''}
+                    onChange={(e) => updateSettings({ storeName: e.target.value, siteName: e.target.value })}
+                    placeholder="Shoum"
+                  />
+                </div>
+                <div className={styles.scFormGroup}>
+                  <label>Tagline</label>
+                  <input
+                    type="text"
+                    value={settings.tagline || ''}
+                    onChange={(e) => updateSettings({ tagline: e.target.value })}
+                    placeholder="Build, Launch &amp; Scale Your Brand"
+                  />
+                </div>
+                <div className={styles.scFormGroup}>
+                  <label>Brand Description</label>
+                  <textarea
+                    rows={3}
+                    value={settings.brandDescription || settings.siteDescription || ''}
+                    onChange={(e) => updateSettings({ brandDescription: e.target.value })}
+                    placeholder="A compelling short bio for your storefront..."
+                  />
+                  <span className={styles.scCharCount}>{(settings.brandDescription || settings.siteDescription || '').length} characters</span>
+                </div>
               </div>
             </div>
 
@@ -144,178 +154,114 @@ const GeneralView: React.FC<{ settings: Record<string, any>; updateSettings: (s:
                 badgeType="active"
               />
               <div className={styles.cardBody}>
-              <div className={styles.scFormGroup}>
-                <label>Support Email</label>
-                <input type="email" value={settings.supportEmail || settings.contactEmail || ''} onChange={(e) => updateSettings({ supportEmail: e.target.value })} placeholder="support@yourbrand.com" />
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Support Phone</label>
-                <input type="tel" value={settings.supportPhone || ''} onChange={(e) => updateSettings({ supportPhone: e.target.value })} placeholder="+1 (555) 123-4567" />
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>WhatsApp Number</label>
-                <input type="tel" value={settings.whatsappNumber || ''} onChange={(e) => updateSettings({ whatsappNumber: e.target.value })} placeholder="+15551234567" />
-                <span className={styles.scHint}>Format with country code (e.g. +14155552671)</span>
-              </div>
+                <div className={styles.scFormGroup}>
+                  <label>Support Email</label>
+                  <input
+                    type="email"
+                    value={settings.supportEmail || settings.contactEmail || ''}
+                    onChange={(e) => updateSettings({ supportEmail: e.target.value, contactEmail: e.target.value })}
+                    placeholder="support@yourbrand.com"
+                  />
+                </div>
+                <div className={styles.scFormGroup}>
+                  <label>Support Phone</label>
+                  <input
+                    type="tel"
+                    value={settings.supportPhone || ''}
+                    onChange={(e) => updateSettings({ supportPhone: e.target.value })}
+                    placeholder="+1 (555) 123-4567"
+                  />
+                </div>
+                <div className={styles.scFormGroup}>
+                  <label>WhatsApp Business Number</label>
+                  <input
+                    type="tel"
+                    value={settings.whatsappWidgetPhone || settings.whatsappNumber || ''}
+                    onChange={(e) => updateSettings({ whatsappNumber: e.target.value, whatsappWidgetPhone: e.target.value })}
+                    placeholder="+15551234567"
+                  />
+                  <span className={styles.scHint}>Format with country code (e.g. +14155552671)</span>
+                </div>
               </div>
             </div>
+          </div>
 
+          {/* Column 2: Regional & Quick Links */}
+          <div className={styles.scCol}>
             {/* Regional Settings */}
             <div className={styles.scCard}>
               <CardHeader
                 icon={<Globe size={18} />}
                 iconBg="linear-gradient(135deg, #10b981 0%, #059669 100%)"
-                title="Regional & Locale"
-                description="Storefront timezone, primary currency, and language"
+                title="Regional &amp; Locale"
+                description="Storefront timezone and primary currency"
                 badgeText="Active"
                 badgeType="active"
               />
               <div className={styles.cardBody}>
-              <div className={styles.scFormGroup}>
-                <label>Timezone</label>
-                <select value={settings.timezone || 'UTC'} onChange={(e) => updateSettings({ timezone: e.target.value })} style={{ width: '100%', padding: '9px 12px', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '13px' }}>
-                  <option value="UTC">UTC (Coordinated Universal Time)</option>
-                  <option value="America/New_York">Eastern Time (US &amp; Canada)</option>
-                  <option value="America/Chicago">Central Time (US &amp; Canada)</option>
-                  <option value="America/Los_Angeles">Pacific Time (US &amp; Canada)</option>
-                  <option value="Europe/London">London (GMT / BST)</option>
-                  <option value="Europe/Paris">Paris, Berlin (CET)</option>
-                  <option value="Asia/Kolkata">India Standard Time (IST)</option>
-                  <option value="Asia/Tokyo">Tokyo (JST)</option>
-                  <option value="Australia/Sydney">Sydney (AEST)</option>
-                </select>
-              </div>
+                <div className={styles.scFormGroup}>
+                  <label>Timezone</label>
+                  <select value={settings.timezone || 'UTC'} onChange={(e) => updateSettings({ timezone: e.target.value })} style={{ width: '100%', padding: '9px 12px', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '13px' }}>
+                    <option value="UTC">UTC (Coordinated Universal Time)</option>
+                    <option value="America/New_York">Eastern Time (US &amp; Canada)</option>
+                    <option value="America/Chicago">Central Time (US &amp; Canada)</option>
+                    <option value="America/Los_Angeles">Pacific Time (US &amp; Canada)</option>
+                    <option value="Europe/London">London (GMT / BST)</option>
+                    <option value="Europe/Paris">Paris, Berlin (CET)</option>
+                    <option value="Asia/Kolkata">India Standard Time (IST)</option>
+                    <option value="Asia/Tokyo">Tokyo (JST)</option>
+                    <option value="Australia/Sydney">Sydney (AEST)</option>
+                  </select>
+                </div>
 
-              <div className={styles.scFormGroup}>
-                <label>Storefront Currency</label>
-                <select value={settings.currency || 'USD'} onChange={(e) => updateSettings({ currency: e.target.value })} style={{ width: '100%', padding: '9px 12px', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '13px' }}>
-                  <option value="USD">USD ($ - United States Dollar)</option>
-                  <option value="EUR">EUR (€ - Euro)</option>
-                  <option value="GBP">GBP (£ - British Pound)</option>
-                  <option value="INR">INR (₹ - Indian Rupee)</option>
-                  <option value="CAD">CAD ($ - Canadian Dollar)</option>
-                  <option value="AUD">AUD ($ - Australian Dollar)</option>
-                  <option value="JPY">JPY (¥ - Japanese Yen)</option>
-                </select>
-              </div>
+                <div className={styles.scFormGroup}>
+                  <label>Storefront Currency</label>
+                  <select value={normalizedCurrency} onChange={(e) => updateSettings({ currency: e.target.value })} style={{ width: '100%', padding: '9px 12px', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '13px' }}>
+                    <option value="USD">USD ($ - United States Dollar)</option>
+                    <option value="EUR">EUR (€ - Euro)</option>
+                    <option value="GBP">GBP (£ - British Pound)</option>
+                    <option value="INR">INR (₹ - Indian Rupee)</option>
+                    <option value="CAD">CAD ($ - Canadian Dollar)</option>
+                    <option value="AUD">AUD ($ - Australian Dollar)</option>
+                    <option value="AED">AED (د.إ - UAE Dirham)</option>
+                    <option value="SGD">SGD ($ - Singapore Dollar)</option>
+                    <option value="JPY">JPY (¥ - Japanese Yen)</option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => { setSettingsSection('language-region'); setActivePanel('settings'); }}
+                  style={{ width: '100%', padding: '8px 12px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '12px', fontWeight: 600, color: '#334155', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+                >
+                  <span>Display language &amp; currency formatting</span>
+                  <ArrowRight size={13} />
+                </button>
               </div>
             </div>
-          </div>
 
-          {/* Column 2: Operations, Address & Compliance */}
-          <div className={styles.scCol}>
-            {/* Business Address */}
+            {/* Legal Entity & Address Shortcut */}
             <div className={styles.scCard}>
               <CardHeader
                 icon={<MapPin size={18} />}
                 iconBg="linear-gradient(135deg, #f59e0b 0%, #d97706 100%)"
-                title="Business Address"
-                description="Physical store or registered corporate headquarters"
-                badgeText="Optional"
-                badgeType="optional"
+                title="Registered Address &amp; Hours"
+                description="Legal business entity, tax ID, physical address & schedule"
               />
               <div className={styles.cardBody}>
-              <div className={styles.scFormGroup}>
-                <label>Address Line 1</label>
-                <input type="text" value={settings.addressLine1 || ''} onChange={(e) => updateSettings({ addressLine1: e.target.value })} placeholder="123 Commerce Way" />
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Address Line 2</label>
-                <input type="text" value={settings.addressLine2 || ''} onChange={(e) => updateSettings({ addressLine2: e.target.value })} placeholder="Suite 400" />
-              </div>
-              <div className={styles.formRowHalf}>
-                <div className={styles.scFormGroup}>
-                  <label>City</label>
-                  <input type="text" value={settings.city || ''} onChange={(e) => updateSettings({ city: e.target.value })} placeholder="San Francisco" />
-                </div>
-                <div className={styles.scFormGroup}>
-                  <label>State / Province</label>
-                  <input type="text" value={settings.state || ''} onChange={(e) => updateSettings({ state: e.target.value })} placeholder="CA" />
-                </div>
-              </div>
-              <div className={styles.formRowHalf}>
-                <div className={styles.scFormGroup}>
-                  <label>Postal Code</label>
-                  <input type="text" value={settings.postalCode || ''} onChange={(e) => updateSettings({ postalCode: e.target.value })} placeholder="94105" />
-                </div>
-                <div className={styles.scFormGroup}>
-                  <label>Country</label>
-                  <input type="text" value={settings.country || ''} onChange={(e) => updateSettings({ country: e.target.value })} placeholder="United States" />
-                </div>
-              </div>
-              </div>
-            </div>
-
-            {/* Business Hours */}
-            <div className={styles.scCard}>
-              <CardHeader
-                icon={<Clock size={18} />}
-                iconBg="linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%)"
-                title="Business Hours"
-                description="Customer-facing operating schedule"
-                badgeText="Optional"
-                badgeType="optional"
-              />
-              <div className={styles.cardBody}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-                  <input
-                    type="checkbox"
-                    checked={useCustomHours}
-                    onChange={(e) => {
-                      setUseCustomHours(e.target.checked);
-                      updateSettings({ useCustomHours: e.target.checked });
-                    }}
-                  />
-                  <span style={{ fontSize: '12px', color: '#64748b' }}>Use custom text instead</span>
-                </div>
-              {useCustomHours ? (
-                <div className={styles.scFormGroup}>
-                  <label>Custom Hours Summary Text</label>
-                  <textarea
-                    rows={4}
-                    value={settings.businessHoursText || ''}
-                    onChange={(e) => updateSettings({ businessHoursText: e.target.value })}
-                    placeholder="e.g. Monday - Friday: 9am - 7pm EST&#10;Saturday: 10am - 4pm&#10;Sunday: Closed"
-                  />
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {daysOfWeek.map((day) => (
-                    <div key={day} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                      <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155', width: '80px' }}>{day}</span>
-                      <input
-                        type="text"
-                        value={settings[`hours_${day}`] || (['Saturday', 'Sunday'].includes(day) ? 'Closed' : '9:00 AM - 6:00 PM')}
-                        onChange={(e) => updateSettings({ [`hours_${day}`]: e.target.value })}
-                        placeholder="e.g. 9:00 AM - 6:00 PM or Closed"
-                        style={{ flex: 1, padding: '6px 10px', fontSize: '12px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-              </div>
-            </div>
-
-            {/* Legal & Tax ID */}
-            <div className={styles.scCard}>
-              <CardHeader
-                icon={<FileText size={18} />}
-                iconBg="linear-gradient(135deg, #ef4444 0%, #dc2626 100%)"
-                title="Legal & Tax Compliance"
-                description="Government identifiers for invoicing & customer receipts"
-                badgeText="Optional"
-                badgeType="optional"
-              />
-              <div className={styles.cardBody}>
-              <div className={styles.scFormGroup}>
-                <label>Tax ID / GST / VAT / VRN</label>
-                <input type="text" value={settings.taxId || ''} onChange={(e) => updateSettings({ taxId: e.target.value })} placeholder="e.g. US-EIN-123456789 or GSTIN29ABCDE1234F1Z5" />
-              </div>
-              <div className={styles.scFormGroup}>
-                <label>Business Registration Number (BRN / CIN)</label>
-                <input type="text" value={settings.businessRegNumber || ''} onChange={(e) => updateSettings({ businessRegNumber: e.target.value })} placeholder="e.g. REG-2026-987654" />
-              </div>
+                <p style={{ fontSize: '12.5px', color: '#64748b', lineHeight: 1.5, margin: '0 0 12px' }}>
+                  {settings.legalName || settings.addressLine1 || settings.address
+                    ? `${settings.legalName || 'Registered entity'} — ${[settings.addressLine1 || settings.address, settings.city, settings.country].filter(Boolean).join(', ')}`
+                    : 'No registered address or tax ID configured yet.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setBrandSection('business-details')}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: '7px', border: '1px solid #bfdbfe', background: '#eff6ff', fontSize: '12.5px', fontWeight: 600, color: '#1d4ed8', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                >
+                  <span>Manage Business Details &amp; Hours</span>
+                  <ArrowRight size={14} />
+                </button>
               </div>
             </div>
           </div>
@@ -327,12 +273,26 @@ const GeneralView: React.FC<{ settings: Record<string, any>; updateSettings: (s:
 
 // ─── BRANDING VIEW ───
 const BrandingView: React.FC<{ settings: Record<string, any>; updateSettings: (s: Record<string, any>) => void }> = ({ settings, updateSettings }) => {
+  const { setActivePanel } = useLandingEditorStore();
+  const { theme } = useSiteStore();
+
+  const handleBrandAssetUpload = (key: 'mainLogo' | 'darkLogo' | 'favicon' | 'appleTouchIcon', file?: File) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateSettings({ [key]: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   return (
     <div className={styles.settingsContentArea}>
       <div className={styles.settingsInner}>
         <div className={styles.scHeader}>
-          <h2>Store &amp; Brand — Branding &amp; Visual Identity</h2>
-          <p>Maintain consistent brand assets across desktop and mobile: logos, favicons, brand palette, and typography.</p>
+          <h2>Store &amp; Brand — Logo &amp; Brand Marks</h2>
+          <p>Upload storefront logos, dark-surface marks, favicons, and review inherited Global Design System tokens.</p>
         </div>
 
         <div className={styles.scGrid}>
@@ -349,188 +309,168 @@ const BrandingView: React.FC<{ settings: Record<string, any>; updateSettings: (s
                 badgeType="active"
               />
               <div className={styles.cardBody}>
-              <div className={styles.scFormGroup}>
-                <label>Main Storefront Logo</label>
-                <div style={{ border: '2px dashed #cbd5e1', borderRadius: '10px', padding: '20px', textAlign: 'center', background: '#fafbfc' }}>
-                  {settings.mainLogo ? (
-                    <img src={settings.mainLogo} alt="Main Logo" style={{ maxHeight: '52px', maxWidth: '220px', objectFit: 'contain' }} />
-                  ) : (
-                    <div style={{ color: '#94a3b8' }}>
-                      <Upload size={22} style={{ marginBottom: '6px' }} />
-                      <p style={{ margin: 0, fontSize: '12px' }}>Upload main logo (PNG, SVG, WebP)</p>
-                    </div>
-                  )}
-                </div>
-                <input 
-                  type="url" 
-                  value={settings.mainLogo || ''} 
-                  onChange={(e) => updateSettings({ mainLogo: e.target.value })} 
-                  placeholder="Paste image URL (e.g. https://...)" 
-                  style={{ marginTop: '8px' }} 
-                />
-              </div>
-
-              <div className={styles.scFormGroup}>
-                <label>Dark-mode Logo (Optional)</label>
-                <div style={{ border: '2px dashed #475569', borderRadius: '10px', padding: '20px', textAlign: 'center', background: '#0f172a' }}>
-                  {settings.darkLogo ? (
-                    <img src={settings.darkLogo} alt="Dark Logo" style={{ maxHeight: '52px', maxWidth: '220px', objectFit: 'contain' }} />
-                  ) : (
-                    <div style={{ color: '#94a3b8' }}>
-                      <Upload size={22} style={{ marginBottom: '6px' }} />
-                      <p style={{ margin: 0, fontSize: '12px' }}>Upload logo for dark surfaces</p>
-                    </div>
-                  )}
-                </div>
-                <input 
-                  type="url" 
-                  value={settings.darkLogo || ''} 
-                  onChange={(e) => updateSettings({ darkLogo: e.target.value })} 
-                  placeholder="Paste dark logo image URL..." 
-                  style={{ marginTop: '8px' }} 
-                />
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' }}>
+                <div className={styles.scFormGroup}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <label style={{ margin: 0 }}>Main Storefront Logo</label>
+                    <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#2563eb', cursor: 'pointer' }}>
+                      Upload File
+                      <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => handleBrandAssetUpload('mainLogo', e.target.files?.[0])} />
+                    </label>
+                  </div>
+                  <div style={{ border: '2px dashed #cbd5e1', borderRadius: '10px', padding: '20px', textAlign: 'center', background: '#fafbfc' }}>
+                    {settings.mainLogo ? (
+                      <img src={settings.mainLogo} alt="Main Logo" style={{ maxHeight: '52px', maxWidth: '220px', objectFit: 'contain' }} />
+                    ) : (
+                      <div style={{ color: '#94a3b8' }}>
+                        <Upload size={22} style={{ marginBottom: '6px' }} />
+                        <p style={{ margin: 0, fontSize: '12px' }}>Upload or paste main logo (PNG, SVG, WebP)</p>
+                      </div>
+                    )}
+                  </div>
                   <input
-                    type="checkbox"
-                    id="fallbackMainLogo"
-                    checked={settings.fallbackToMainLogo !== false}
-                    onChange={(e) => updateSettings({ fallbackToMainLogo: e.target.checked })}
+                    type="url"
+                    value={settings.mainLogo || ''}
+                    onChange={(e) => updateSettings({ mainLogo: e.target.value })}
+                    placeholder="Paste image URL (e.g. https://...)"
+                    style={{ marginTop: '8px' }}
                   />
-                  <label htmlFor="fallbackMainLogo" style={{ fontSize: '12px', color: '#64748b', cursor: 'pointer', margin: 0 }}>
-                    Automatically fallback to Main Logo when Dark Logo is not configured
-                  </label>
                 </div>
-              </div>
+
+                <div className={styles.scFormGroup}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <label style={{ margin: 0 }}>Dark-mode Logo (Optional)</label>
+                    <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#2563eb', cursor: 'pointer' }}>
+                      Upload File
+                      <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => handleBrandAssetUpload('darkLogo', e.target.files?.[0])} />
+                    </label>
+                  </div>
+                  <div style={{ border: '2px dashed #475569', borderRadius: '10px', padding: '20px', textAlign: 'center', background: '#0f172a' }}>
+                    {settings.darkLogo ? (
+                      <img src={settings.darkLogo} alt="Dark Logo" style={{ maxHeight: '52px', maxWidth: '220px', objectFit: 'contain' }} />
+                    ) : (
+                      <div style={{ color: '#94a3b8' }}>
+                        <Upload size={22} style={{ marginBottom: '6px' }} />
+                        <p style={{ margin: 0, fontSize: '12px' }}>Upload logo for dark surfaces</p>
+                      </div>
+                    )}
+                  </div>
+                  <input
+                    type="url"
+                    value={settings.darkLogo || ''}
+                    onChange={(e) => updateSettings({ darkLogo: e.target.value })}
+                    placeholder="Paste dark logo image URL..."
+                    style={{ marginTop: '8px' }}
+                  />
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' }}>
+                    <input
+                      type="checkbox"
+                      id="fallbackMainLogo"
+                      checked={settings.fallbackToMainLogo !== false}
+                      onChange={(e) => updateSettings({ fallbackToMainLogo: e.target.checked })}
+                    />
+                    <label htmlFor="fallbackMainLogo" style={{ fontSize: '12px', color: '#64748b', cursor: 'pointer', margin: 0 }}>
+                      Automatically fallback to Main Logo when Dark Logo is not configured
+                    </label>
+                  </div>
+                </div>
               </div>
             </div>
+          </div>
 
+          {/* Column 2: App Icons & Global Design Inheritance */}
+          <div className={styles.scCol}>
             {/* Favicon & Web App Icon */}
             <div className={styles.scCard}>
               <CardHeader
                 icon={<Globe size={18} />}
                 iconBg="linear-gradient(135deg, #0ea5e9 0%, #06b6d4 100%)"
-                title="Favicon & App Icons"
+                title="Favicon &amp; App Icons"
                 description="Browser tab icon and mobile homescreen bookmark (32×32px recommended)"
                 badgeText="Recommended"
                 badgeType="pending"
               />
               <div className={styles.cardBody}>
-              <div className={styles.scFormGroup}>
-                <label>Browser Favicon</label>
-                <div style={{ border: '2px dashed #cbd5e1', borderRadius: '10px', padding: '16px', textAlign: 'center', background: '#fafbfc' }}>
-                  {settings.favicon ? (
-                    <img src={settings.favicon} alt="Favicon" style={{ width: '32px', height: '32px' }} />
-                  ) : (
-                    <div style={{ color: '#94a3b8' }}>
-                      <Upload size={18} />
-                      <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Upload .ico or .png favicon</p>
-                    </div>
-                  )}
+                <div className={styles.scFormGroup}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <label style={{ margin: 0 }}>Browser Favicon</label>
+                    <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#2563eb', cursor: 'pointer' }}>
+                      Upload Icon
+                      <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => handleBrandAssetUpload('favicon', e.target.files?.[0])} />
+                    </label>
+                  </div>
+                  <div style={{ border: '2px dashed #cbd5e1', borderRadius: '10px', padding: '16px', textAlign: 'center', background: '#fafbfc' }}>
+                    {settings.favicon ? (
+                      <img src={settings.favicon} alt="Favicon" style={{ width: '32px', height: '32px', objectFit: 'contain' }} />
+                    ) : (
+                      <div style={{ color: '#94a3b8' }}>
+                        <Upload size={18} />
+                        <p style={{ margin: '4px 0 0', fontSize: '12px' }}>Upload .ico, .svg, or .png favicon</p>
+                      </div>
+                    )}
+                  </div>
+                  <input
+                    type="url"
+                    value={settings.favicon || ''}
+                    onChange={(e) => updateSettings({ favicon: e.target.value })}
+                    placeholder="https://..."
+                    style={{ marginTop: '8px' }}
+                  />
                 </div>
-                <input 
-                  type="url" 
-                  value={settings.favicon || ''} 
-                  onChange={(e) => updateSettings({ favicon: e.target.value })} 
-                  placeholder="https://..." 
-                  style={{ marginTop: '8px' }} 
-                />
-              </div>
 
-              <div className={styles.scFormGroup}>
-                <label>Apple Touch / Mobile App Icon</label>
-                <input 
-                  type="url" 
-                  value={settings.appleTouchIcon || ''} 
-                  onChange={(e) => updateSettings({ appleTouchIcon: e.target.value })} 
-                  placeholder="https://... (180×180px PNG)" 
-                />
-                <span className={styles.scHint}>Icon used when visitors save your storefront to mobile homescreen</span>
-              </div>
+                <div className={styles.scFormGroup}>
+                  <label>Apple Touch / Mobile App Icon</label>
+                  <input
+                    type="url"
+                    value={settings.appleTouchIcon || ''}
+                    onChange={(e) => updateSettings({ appleTouchIcon: e.target.value })}
+                    placeholder="https://... (180×180px PNG)"
+                  />
+                  <span className={styles.scHint}>Icon used when visitors save your storefront to mobile homescreen</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Column 2: Design Tokens & Typography */}
-          <div className={styles.scCol}>
-            {/* Brand Colors */}
+            {/* Design System Token Sync (replaces disconnected color/font inputs) */}
             <div className={styles.scCard}>
               <CardHeader
                 icon={<Palette size={18} />}
                 iconBg="linear-gradient(135deg, #ec4899 0%, #db2777 100%)"
-                title="Brand Colors"
-                description="Core color tokens used throughout the entire customer experience"
-                badgeText="Active"
+                title="Design System Colors &amp; Typography"
+                description="Inherited automatically from your active Theme Kit"
+                badgeText={theme.presetName || 'Custom'}
                 badgeType="active"
               />
               <div className={styles.cardBody}>
-              {[
-                { key: 'primary', label: 'Primary Brand Color', default: '#198754' },
-                { key: 'secondary', label: 'Secondary / Accent Color', default: '#ff6b00' },
-                { key: 'accent', label: 'Highlight / Pill Color', default: '#6366f1' },
-              ].map(c => (
-                <div className={styles.scFormGroup} key={c.key}>
-                  <label>{c.label}</label>
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    <input
-                      type="color"
-                      value={settings[`brandColor_${c.key}`] || c.default}
-                      onChange={(e) => updateSettings({ [`brandColor_${c.key}`]: e.target.value })}
-                      style={{ width: '40px', height: '36px', border: '1px solid #cbd5e1', borderRadius: '6px', cursor: 'pointer', padding: '2px' }}
-                    />
-                    <input
-                      type="text"
-                      value={settings[`brandColor_${c.key}`] || ''}
-                      onChange={(e) => updateSettings({ [`brandColor_${c.key}`]: e.target.value })}
-                      placeholder={c.default}
-                      style={{ flex: 1, fontFamily: 'monospace', fontSize: '13px' }}
-                    />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                  {[
+                    { label: 'Primary', hex: theme.colors.primary },
+                    { label: 'Secondary', hex: theme.colors.secondary },
+                    { label: 'Accent', hex: theme.colors.accent },
+                    { label: 'Canvas', hex: theme.colors.background },
+                  ].map((item) => (
+                    <div key={item.label} style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #e2e8f0', background: '#f8fafc', textAlign: 'center' }}>
+                      <div style={{ width: '100%', height: '22px', borderRadius: '5px', background: item.hex, border: '1px solid #e2e8f0', marginBottom: '4px' }} />
+                      <div style={{ fontSize: '10.5px', fontWeight: 600, color: '#334155' }}>{item.label}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ padding: '12px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '12px' }}>
+                  <div style={{ fontSize: '11px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                    <Type size={13} />
+                    <span>Headings: <strong>{theme.typography.headingFont}</strong> &bull; Body: <strong>{theme.typography.bodyFont}</strong></span>
                   </div>
                 </div>
-              ))}
-              </div>
-            </div>
 
-            {/* Typography */}
-            <div className={styles.scCard}>
-              <CardHeader
-                icon={<Type size={18} />}
-                iconBg="linear-gradient(135deg, #f59e0b 0%, #d97706 100%)"
-                title="Brand Typography"
-                description="Primary typography face rendered across all pages"
-                badgeText="Active"
-                badgeType="active"
-              />
-              <div className={styles.cardBody}>
-              <div className={styles.scFormGroup}>
-                <label>Primary Font Family</label>
-                <select 
-                  value={settings.primaryFont || 'Inter'} 
-                  onChange={(e) => updateSettings({ primaryFont: e.target.value })} 
-                  style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '14px' }}
+                <button
+                  type="button"
+                  onClick={() => setActivePanel('design')}
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: 'none', background: '#0f172a', color: '#ffffff', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
                 >
-                  <option value="Inter">Inter (Clean modern grotesque)</option>
-                  <option value="Outfit">Outfit (Geometric &amp; friendly)</option>
-                  <option value="Roboto">Roboto (Versatile &amp; clear)</option>
-                  <option value="Poppins">Poppins (Bold geometric sans)</option>
-                  <option value="Montserrat">Montserrat (Classic uppercase elegance)</option>
-                  <option value="Playfair Display">Playfair Display (Editorial luxury serif)</option>
-                  <option value="Plus Jakarta Sans">Plus Jakarta Sans (Contemporary digital)</option>
-                </select>
-              </div>
-
-              {/* Live Font Sample */}
-              <div style={{ padding: '14px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', fontFamily: settings.primaryFont || 'Inter' }}>
-                <span style={{ fontSize: '11px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'block', marginBottom: '4px' }}>
-                  Live Font Preview ({settings.primaryFont || 'Inter'})
-                </span>
-                <span style={{ fontSize: '16px', fontWeight: 700, color: '#0f172a', display: 'block' }}>
-                  Build High-Converting E-Commerce Stores
-                </span>
-                <span style={{ fontSize: '13px', color: '#64748b' }}>
-                  The quick brown fox jumps over the lazy dog. 1234567890
-                </span>
-              </div>
+                  <span>Customize Colors, Typography &amp; Theme Kit</span>
+                  <ArrowRight size={14} />
+                </button>
               </div>
             </div>
           </div>
@@ -758,216 +698,82 @@ const SocialsView: React.FC<{ settings: Record<string, any>; updateSettings: (s:
             </div>
           </div>
 
-          {/* WhatsApp Chat Widget */}
+          {/* Live Social Strip Preview & Dedicated WhatsApp Shortcut */}
           <div className={styles.scCol}>
             <div className={styles.scCard}>
               <CardHeader
-                icon={<WhatsAppIcon size={18} />}
+                icon={<Eye size={18} />}
+                iconBg="linear-gradient(135deg, #10b981 0%, #059669 100%)"
+                title="Live Social Strip Preview"
+                description="Rendered preview matching selected shape, layout, and desktop icon sizing"
+                badgeText="Live"
+                badgeType="active"
+              />
+              <div className={styles.cardBody}>
+                <div style={{
+                  padding: '20px',
+                  borderRadius: '10px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: settings.socialLayout === 'vertical' ? 'column' : 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}>
+                  {orderedSocials.filter((s) => s.url).map((s) => {
+                    const shape = settings.socialIconStyle || 'circular';
+                    const size = settings.desktopSocialIconSize || 22;
+                    const boxSize = Math.round(size * 1.75);
+                    return (
+                      <div
+                        key={s.id}
+                        title={`${s.platform}: ${s.url}`}
+                        style={{
+                          width: `${boxSize}px`,
+                          height: `${boxSize}px`,
+                          borderRadius: shape === 'circular' ? '50%' : shape === 'rounded' ? '8px' : shape === 'square' ? '2px' : '0px',
+                          background: shape === 'borderless' ? 'transparent' : '#ffffff',
+                          border: shape === 'borderless' ? 'none' : '1px solid #cbd5e1',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#0f172a',
+                        }}
+                      >
+                        {renderSocialIcon(s.platform)}
+                      </div>
+                    );
+                  })}
+                  {orderedSocials.filter((s) => s.url).length === 0 && (
+                    <span style={{ fontSize: '12px', color: '#94a3b8' }}>Add social profile URLs on the left to preview.</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className={styles.scCard}>
+              <CardHeader
+                icon={<MessageCircle size={18} />}
                 iconBg="linear-gradient(135deg, #25D366 0%, #128C7E 100%)"
                 title="WhatsApp Floating Chat Widget"
-                description="Instant conversational sales channel for visitors"
+                description="Floating storefront support button is managed in its dedicated settings view"
                 badgeText={settings.whatsappWidgetEnabled !== false ? 'Enabled' : 'Disabled'}
                 badgeType={settings.whatsappWidgetEnabled !== false ? 'active' : 'optional'}
               />
               <div className={styles.cardBody}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px', border: '1px solid #cbd5e1', borderRadius: '8px', marginBottom: '16px' }}>
-                <div>
-                  <span style={{ fontSize: '13px', fontWeight: 600, display: 'block', color: '#0f172a' }}>Enable Floating Widget</span>
-                  <span style={{ fontSize: '11.5px', color: '#64748b' }}>Render floating button on all storefront pages</span>
-                </div>
-                <input
-                  type="checkbox"
-                  style={{ width: '18px', height: '18px' }}
-                  checked={settings.whatsappWidgetEnabled !== false}
-                  onChange={(e) => updateSettings({ whatsappWidgetEnabled: e.target.checked })}
-                />
-              </div>
-
-              {settings.whatsappWidgetEnabled !== false && (
-                <>
-                  <div className={styles.scFormGroup}>
-                    <label>WhatsApp Phone Number</label>
-                    <input 
-                      type="tel" 
-                      value={settings.whatsappWidgetPhone || settings.whatsappNumber || ''} 
-                      onChange={(e) => updateSettings({ whatsappWidgetPhone: e.target.value })} 
-                      placeholder="+1 (555) 123-4567" 
-                    />
-                  </div>
-
-                  {/* Widget Style Variant */}
-                  <div className={styles.scFormGroup}>
-                    <label>Widget Style Variant</label>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                      {[
-                        { id: 'round', label: 'Classic Round Bubble', desc: 'Exact round official icon' },
-                        { id: 'pill', label: 'Expandable Pill Badge', desc: 'Icon + custom text' },
-                        { id: 'glow', label: 'Pulsating Glow Aura', desc: 'Eye-catching radar pulse' },
-                        { id: 'badge', label: 'Modern Squircle Badge', desc: 'Rounded squircle with online dot' },
-                      ].map(v => {
-                        const isCurrent = (settings.whatsappWidgetVariant || 'round') === v.id;
-                        return (
-                          <div
-                            key={v.id}
-                            onClick={() => updateSettings({ whatsappWidgetVariant: v.id })}
-                            style={{
-                              padding: '10px 12px',
-                              borderRadius: '8px',
-                              border: `1.5px solid ${isCurrent ? '#198754' : '#e2e8f0'}`,
-                              background: isCurrent ? '#f0fdf4' : '#ffffff',
-                              cursor: 'pointer',
-                              transition: 'all 0.15s ease'
-                            }}
-                          >
-                            <span style={{ fontSize: '12px', fontWeight: 700, color: isCurrent ? '#15803d' : '#334155', display: 'block' }}>{v.label}</span>
-                            <span style={{ fontSize: '11px', color: '#64748b' }}>{v.desc}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {(settings.whatsappWidgetVariant === 'pill') && (
-                    <div className={styles.scFormGroup}>
-                      <label>Pill Button Label</label>
-                      <input 
-                        type="text" 
-                        value={settings.whatsappPillText || ''} 
-                        onChange={(e) => updateSettings({ whatsappPillText: e.target.value })} 
-                        placeholder="Chat on WhatsApp" 
-                      />
-                    </div>
-                  )}
-
-                  <div className={styles.scFormGroup}>
-                    <label>Prefilled Customer Message</label>
-                    <textarea 
-                      rows={2} 
-                      value={settings.whatsappWidgetMessage || ''} 
-                      onChange={(e) => updateSettings({ whatsappWidgetMessage: e.target.value })} 
-                      placeholder="Hi! I have a question about my order from BillionBiz..." 
-                    />
-                  </div>
-
-                  <div className={styles.formRowHalf}>
-                    <div className={styles.scFormGroup}>
-                      <label>Horizontal Position</label>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        {['left', 'right'].map(pos => (
-                          <button
-                            key={pos}
-                            onClick={() => updateSettings({ whatsappWidgetPosition: pos })}
-                            style={{
-                              flex: 1, padding: '7px', borderRadius: '6px',
-                              border: `1px solid ${ (settings.whatsappWidgetPosition || 'right') === pos ? '#198754' : '#cbd5e1' }`,
-                              background: (settings.whatsappWidgetPosition || 'right') === pos ? '#ecfdf5' : '#fff',
-                              color: (settings.whatsappWidgetPosition || 'right') === pos ? '#059669' : '#475569',
-                              fontSize: '12px', fontWeight: 600, textTransform: 'capitalize', cursor: 'pointer'
-                            }}
-                          >
-                            {pos}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className={styles.scFormGroup}>
-                      <label>Vertical Position</label>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        {['bottom', 'middle'].map(vpos => (
-                          <button
-                            key={vpos}
-                            onClick={() => updateSettings({ whatsappVerticalPosition: vpos })}
-                            style={{
-                              flex: 1, padding: '7px', borderRadius: '6px',
-                              border: `1px solid ${ (settings.whatsappVerticalPosition || 'bottom') === vpos ? '#198754' : '#cbd5e1' }`,
-                              background: (settings.whatsappVerticalPosition || 'bottom') === vpos ? '#ecfdf5' : '#fff',
-                              color: (settings.whatsappVerticalPosition || 'bottom') === vpos ? '#059669' : '#475569',
-                              fontSize: '12px', fontWeight: 600, textTransform: 'capitalize', cursor: 'pointer'
-                            }}
-                          >
-                            {vpos}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={styles.scFormGroup}>
-                    <label>Pixel Offset ({settings.whatsappPixelOffset || 24}px)</label>
-                    <input
-                      type="range" min="10" max="80"
-                      value={settings.whatsappPixelOffset || 24}
-                      onChange={(e) => updateSettings({ whatsappPixelOffset: parseInt(e.target.value) })}
-                      style={{ width: '100%' }}
-                    />
-                  </div>
-
-                  {/* Live WhatsApp Widget Interactive Mock Preview */}
-                  <div style={{ marginTop: '16px', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px', background: '#f8fafc' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
-                      <Eye size={13} color="#64748b" />
-                      <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>
-                        Live Widget Preview
-                      </span>
-                    </div>
-
-                    <div style={{
-                      position: 'relative', height: '140px', background: '#ffffff', borderRadius: '8px',
-                      border: '1px solid #cbd5e1', overflow: 'hidden', padding: '14px',
-                      display: 'flex', flexDirection: 'column', justifyContent: 'flex-end'
-                    }}>
-                      <div style={{
-                        position: 'absolute',
-                        [settings.whatsappWidgetPosition === 'left' ? 'left' : 'right']: `${Math.min(settings.whatsappPixelOffset || 24, 40)}px`,
-                        [settings.whatsappVerticalPosition === 'middle' ? 'top' : 'bottom']: settings.whatsappVerticalPosition === 'middle' ? '40%' : `${Math.min(settings.whatsappPixelOffset || 24, 40)}px`,
-                        zIndex: 10,
-                      }}>
-                        {settings.whatsappWidgetVariant === 'pill' ? (
-                          <div style={{
-                            display: 'flex', alignItems: 'center', gap: '8px',
-                            background: '#25D366', color: '#ffffff', padding: '8px 14px', borderRadius: '24px',
-                            boxShadow: '0 4px 12px rgba(37, 211, 102, 0.4)', fontWeight: 600, fontSize: '12px'
-                          }}>
-                            <WhatsAppIcon size={16} />
-                            <span>{settings.whatsappPillText || 'Chat on WhatsApp'}</span>
-                          </div>
-                        ) : settings.whatsappWidgetVariant === 'glow' ? (
-                          <div style={{
-                            width: '46px', height: '46px', borderRadius: '50%',
-                            background: '#25D366', color: '#ffffff',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            boxShadow: '0 0 0 6px rgba(37, 211, 102, 0.25), 0 4px 12px rgba(37, 211, 102, 0.4)'
-                          }}>
-                            <WhatsAppIcon size={22} />
-                          </div>
-                        ) : settings.whatsappWidgetVariant === 'badge' ? (
-                          <div style={{ position: 'relative' }}>
-                            <div style={{
-                              width: '44px', height: '44px', borderRadius: '12px',
-                              background: '#25D366', color: '#ffffff',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              boxShadow: '0 4px 12px rgba(37, 211, 102, 0.4)'
-                            }}>
-                              <WhatsAppIcon size={20} />
-                            </div>
-                            <span style={{ position: 'absolute', top: '-2px', right: '-2px', width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#10b981', border: '2px solid #fff' }} />
-                          </div>
-                        ) : (
-                          <div style={{
-                            width: '46px', height: '46px', borderRadius: '50%',
-                            background: '#25D366', color: '#ffffff',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            boxShadow: '0 4px 14px rgba(37, 211, 102, 0.45)'
-                          }}>
-                            <WhatsAppIcon size={22} />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
+                <p style={{ fontSize: '12.5px', color: '#64748b', margin: '0 0 12px', lineHeight: 1.5 }}>
+                  Configure the WhatsApp widget button variant, greeting message, phone number, and viewport position cleanly in one place.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => useLandingEditorStore.getState().setBrandSection('whatsapp')}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: '7px', border: '1px solid #86efac', background: '#f0fdf4', fontSize: '12.5px', fontWeight: 600, color: '#166534', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                >
+                  <span>Open WhatsApp Widget Settings</span>
+                  <ArrowRight size={14} />
+                </button>
               </div>
             </div>
           </div>
@@ -1060,24 +866,38 @@ const BusinessDetailsView: React.FC<{ settings: Record<string, any>; updateSetti
 
                 {useCustomHours && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {daysOfWeek.map((day) => (
-                      <div key={day} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#f8fafc', borderRadius: '6px', fontSize: '13px' }}>
-                        <span style={{ fontWeight: 500, color: '#334155' }}>{day}</span>
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                          <input
-                            type="time"
-                            defaultValue="09:00"
-                            style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                          />
-                          <span style={{ color: '#94a3b8' }}>to</span>
-                          <input
-                            type="time"
-                            defaultValue="18:00"
-                            style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                          />
+                    {daysOfWeek.map((day) => {
+                      const hoursByDay: Record<string, { open: string; close: string }> = settings.businessHoursByDay || {};
+                      const currentDay = hoursByDay[day] || { open: '09:00', close: '18:00' };
+                      const updateDay = (patch: Partial<{ open: string; close: string }>) => {
+                        updateSettings({
+                          businessHoursByDay: {
+                            ...hoursByDay,
+                            [day]: { ...currentDay, ...patch },
+                          },
+                        });
+                      };
+                      return (
+                        <div key={day} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#f8fafc', borderRadius: '6px', fontSize: '13px' }}>
+                          <span style={{ fontWeight: 500, color: '#334155' }}>{day}</span>
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                            <input
+                              type="time"
+                              value={currentDay.open}
+                              onChange={(e) => updateDay({ open: e.target.value })}
+                              style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                            />
+                            <span style={{ color: '#94a3b8' }}>to</span>
+                            <input
+                              type="time"
+                              value={currentDay.close}
+                              onChange={(e) => updateDay({ close: e.target.value })}
+                              style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                            />
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1097,12 +917,21 @@ const BusinessDetailsView: React.FC<{ settings: Record<string, any>; updateSetti
               />
               <div className={styles.cardBody}>
                 <div className={styles.scFormGroup}>
-                  <label>Street Address</label>
+                  <label>Street Address (Line 1)</label>
                   <input
                     type="text"
-                    value={settings.address || ''}
-                    onChange={(e) => updateSettings({ address: e.target.value })}
+                    value={settings.addressLine1 || settings.address || ''}
+                    onChange={(e) => updateSettings({ addressLine1: e.target.value, address: e.target.value })}
                     placeholder="123 Commerce Way, Suite 400"
+                  />
+                </div>
+                <div className={styles.scFormGroup}>
+                  <label>Address Line 2 (Optional)</label>
+                  <input
+                    type="text"
+                    value={settings.addressLine2 || ''}
+                    onChange={(e) => updateSettings({ addressLine2: e.target.value })}
+                    placeholder="Floor / Building"
                   />
                 </div>
                 <div className={styles.formRowHalf}>
@@ -1204,9 +1033,9 @@ const WhatsAppView: React.FC<{ settings: Record<string, any>; updateSettings: (s
                   <label>Prefilled Customer Greeting Message</label>
                   <textarea
                     rows={2}
-                    value={settings.whatsappPrefilledMessage || ''}
-                    onChange={(e) => updateSettings({ whatsappPrefilledMessage: e.target.value })}
-                    placeholder="Hi! I have a question about your products on BillionBiz."
+                    value={settings.whatsappPrefilledMessage ?? settings.whatsappWidgetMessage ?? ''}
+                    onChange={(e) => updateSettings({ whatsappPrefilledMessage: e.target.value, whatsappWidgetMessage: e.target.value })}
+                    placeholder="Hi! I have a question about your products on Shoum."
                   />
                 </div>
 
@@ -1287,6 +1116,27 @@ const WhatsAppView: React.FC<{ settings: Record<string, any>; updateSettings: (s
                       }}>
                         <WhatsAppIcon size={18} />
                         <span>{settings.whatsappPillText || 'Chat on WhatsApp'}</span>
+                      </div>
+                    ) : settings.whatsappWidgetVariant === 'glow' ? (
+                      <div style={{
+                        width: '52px', height: '52px', borderRadius: '50%',
+                        background: '#25D366', color: '#ffffff',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        boxShadow: '0 0 0 7px rgba(37, 211, 102, 0.25), 0 6px 18px rgba(37, 211, 102, 0.45)'
+                      }}>
+                        <WhatsAppIcon size={26} />
+                      </div>
+                    ) : settings.whatsappWidgetVariant === 'badge' ? (
+                      <div style={{ position: 'relative' }}>
+                        <div style={{
+                          width: '50px', height: '50px', borderRadius: '14px',
+                          background: '#25D366', color: '#ffffff',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          boxShadow: '0 6px 16px rgba(37, 211, 102, 0.4)'
+                        }}>
+                          <WhatsAppIcon size={24} />
+                        </div>
+                        <span style={{ position: 'absolute', top: '-3px', right: '-3px', width: '12px', height: '12px', borderRadius: '50%', backgroundColor: '#10b981', border: '2px solid #ffffff' }} />
                       </div>
                     ) : (
                       <div style={{

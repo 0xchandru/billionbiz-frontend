@@ -68,6 +68,9 @@ export type PdpBlockType =
   | 'trust_payment_icons'
   | 'trust_shipping_benefits'
   | 'trust_estimated_delivery'
+  | 'trust_warranty_card'
+  | 'promo_free_shipping'
+  | 'promo_countdown'
   // 7. Recommendations
   | 'rec_related'
   | 'rec_frequently_bought'
@@ -93,7 +96,36 @@ export interface PdpBlockSpacing {
   left: number;
 }
 
+export interface PdpGroupLayout {
+  direction?: 'horizontal' | 'vertical';
+  widthMode?: 'fit' | 'fill' | 'custom';
+  customWidth?: number;
+  widthUnit?: 'px' | '%';
+  heightMode?: 'fit' | 'fill' | 'custom';
+  customHeight?: number;
+  mainAxisDistribution?: 'start' | 'center' | 'end' | 'space-between' | 'space-around' | 'space-evenly';
+  crossAxisAlignment?: 'start' | 'center' | 'end' | 'stretch';
+  wrap?: boolean;
+  gap?: number;
+  rowGap?: number;
+  columnGap?: number;
+  maxWidth?: string;
+}
+
+export interface PdpResponsiveOverride extends Partial<PdpBlockDesign> {
+  visible?: boolean;
+  direction?: 'horizontal' | 'vertical';
+  widthMode?: 'fit' | 'fill' | 'custom';
+  customWidth?: number;
+  widthUnit?: 'px' | '%';
+  mainAxisDistribution?: 'start' | 'center' | 'end' | 'space-between' | 'space-around' | 'space-evenly';
+  crossAxisAlignment?: 'start' | 'center' | 'end' | 'stretch';
+  wrap?: boolean;
+  gap?: number;
+}
+
 export interface PdpBlockDesign {
+  bgType?: 'inherit' | 'color' | 'gradient' | 'image';
   bgColor?: string;
   backgroundColor?: string;
   bgGradient?: string;
@@ -107,9 +139,16 @@ export interface PdpBlockDesign {
   letterSpacing?: string;
   textAlign?: 'left' | 'center' | 'right' | 'justify';
   border?: string;
+  borderWidth?: number;
+  borderStyle?: 'none' | 'solid' | 'dashed';
+  borderColor?: string;
   borderRadius?: number | string;
   boxShadow?: string;
+  opacity?: number;
   width?: string;
+  widthMode?: 'fit' | 'fill' | 'custom';
+  customWidth?: number;
+  widthUnit?: 'px' | '%';
   maxWidth?: string;
   height?: string;
   padding?: PdpBlockSpacing;
@@ -117,9 +156,9 @@ export interface PdpBlockDesign {
   gap?: number;
   display?: string;
   responsive?: {
-    desktop?: Partial<PdpBlockDesign>;
-    tablet?: Partial<PdpBlockDesign>;
-    mobile?: Partial<PdpBlockDesign>;
+    desktop?: PdpResponsiveOverride;
+    tablet?: PdpResponsiveOverride;
+    mobile?: PdpResponsiveOverride;
   };
 }
 
@@ -152,6 +191,7 @@ export interface PdpBlock {
   zone?: PdpBlockZone; // 'buy_box' (Near Image), 'media' (With Image), 'full_width' (Below Fold)
   parentId?: string | null;
   children?: PdpBlock[];
+  layout?: PdpGroupLayout;
   isLocked?: boolean;
   isHidden?: boolean;
   content: Record<string, any>;
@@ -170,7 +210,8 @@ export interface PdpTemplate {
   layout?: 'gallery-left' | 'gallery-right' | 'split' | 'stacked';
   columnRatio?: '50-50' | '55-45' | '45-55' | '60-40';
   stickyBuyBox?: boolean;
-  desktopMediaLayout?: 'stacked' | 'grid-2' | 'thumbnails-bottom' | 'thumbnails-left' | 'carousel';
+  desktopMediaLayout?: 'stacked' | 'grid-2' | 'thumbnails-bottom' | 'thumbnails-top' | 'thumbnails-left' | 'thumbnails-right' | 'carousel';
+  customCss?: string;
   mobileMediaLayout?: 'carousel' | 'stacked';
   imageZoom?: 'lightbox' | 'hover' | 'none';
   pageWidth?: 'standard' | 'wide' | 'narrow';

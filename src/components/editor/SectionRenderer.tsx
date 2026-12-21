@@ -19,6 +19,10 @@ import FooterCategoryLinksSection from './sections/FooterCategoryLinksSection';
 
 // Import all section components
 import HeroBannerSection from './sections/HeroBannerSection';
+import HeroCarouselSection from './sections/HeroCarouselSection';
+import CategoryListSection from './sections/CategoryListSection';
+import ValuePropositionSection from './sections/ValuePropositionSection';
+import PromoBannerSection from './sections/PromoBannerSection';
 import FeaturedCollectionSection from './sections/FeaturedCollectionSection';
 import ImageWithTextSection from './sections/ImageWithTextSection';
 import RichTextSection from './sections/RichTextSection';
@@ -33,6 +37,18 @@ import GallerySection from './sections/GallerySection';
 import MapSection from './sections/MapSection';
 import PricingTableSection from './sections/PricingTableSection';
 import { PdpLivePreview } from './pdp/PdpLivePreview';
+import {
+  BreadcrumbsSection,
+  ProductListingSection,
+  ProductRecommendationsSection,
+  CartItemsSection,
+  CartSummarySection,
+  CheckoutContentSection,
+  CollectionHeroSection,
+  CollectionGridSection,
+  AuthFormSection,
+  OrderSections,
+} from './sections/StorefrontSubPageSections';
 
 const ProductDetailsLiveSection: React.FC<{ props: any }> = ({ props }) => {
   return <PdpLivePreview overrideDevice={props?.device} />;
@@ -79,37 +95,6 @@ const PageHeaderSection: React.FC<{ props: any }> = ({ props }) => {
   );
 };
 
-// --- Generic Placeholder Section ---
-const PlaceholderSection: React.FC<{ props: any }> = ({ props }) => {
-  const bgColor = props.bgColor || 'var(--theme-bg-surface, var(--theme-bg, #f8fafc))';
-  const headingColor = props.headingColor || 'var(--theme-text-heading, var(--theme-text, #333))';
-  const textColor = props.textColor || 'var(--theme-text-muted, #64748b)';
-
-  return (
-    <div style={{
-      padding: '40px 20px',
-      backgroundColor: bgColor,
-      border: '1px dashed var(--theme-border-default, #cbd5e1)',
-      borderRadius: '8px',
-      textAlign: 'center',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      minHeight: '160px',
-      margin: 0,
-      boxSizing: 'border-box',
-    }}>
-      <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', color: headingColor }}>
-        {props.name || 'Section Placeholder'}
-      </h3>
-      <p style={{ margin: 0, fontSize: '13.5px', color: textColor }}>
-        This section is generated dynamically based on your store's data and layout settings.
-      </p>
-    </div>
-  );
-};
-
 // --- Built-in Announcement Bar, Header, Footer ---
 
 const AnnouncementBar: React.FC<{ props: any }> = ({ props }) => {
@@ -130,6 +115,19 @@ const Header: React.FC<{ props: any }> = ({ props }) => {
       device={props.device}
       isEditorInteractive={props.isEditorInteractive === true}
       useEditorModel={props.useEditorModel === true}
+      rowId={props?.rowId}
+    />
+  );
+};
+
+const CustomHeaderRow: React.FC<{ props: any }> = ({ props }) => {
+  return (
+    <HeaderNavbarSection
+      props={props}
+      device={props.device}
+      isEditorInteractive={props.isEditorInteractive === true}
+      useEditorModel={props.useEditorModel === true}
+      rowId={props?.rowId}
     />
   );
 };
@@ -261,11 +259,14 @@ const sectionMap: Record<string, React.FC<{ props: any }>> = {
   AnnouncementBar,
   UtilityBar,
   Header,
+  CustomHeaderRow,
   CategoryBar,
   HeroBanner: HeroBannerSection,
-  HeroCarousel: HeroBannerSection, // Fallback
+  HeroCarousel: HeroCarouselSection,
   FeaturedCollection: FeaturedCollectionSection,
-  CategoryList: FeaturedCollectionSection, // Fallback
+  CategoryList: CategoryListSection,
+  ValueProposition: ValuePropositionSection,
+  PromoBanner: PromoBannerSection,
   ImageWithText: ImageWithTextSection,
   RichText: RichTextSection,
   Newsletter: NewsletterSection,
@@ -292,20 +293,20 @@ const sectionMap: Record<string, React.FC<{ props: any }>> = {
   FooterMenu: FooterMain,
   FooterText: FooterMain,
   PageHeader: PageHeaderSection,
-  Breadcrumbs: PlaceholderSection,
-  ProductListing: PlaceholderSection,
+  Breadcrumbs: BreadcrumbsSection,
+  ProductListing: ProductListingSection,
   ProductDetails: ProductDetailsLiveSection,
-  ProductRecommendations: PlaceholderSection,
-  CartItems: PlaceholderSection,
-  CartSummary: PlaceholderSection,
-  CheckoutContent: PlaceholderSection,
-  CollectionGrid: PlaceholderSection,
-  CollectionHero: PlaceholderSection,
-  LoginForm: PlaceholderSection,
-  RegisterForm: PlaceholderSection,
-  OrderList: PlaceholderSection,
-  OrderInfo: PlaceholderSection,
-  OrderItems: PlaceholderSection,
+  ProductRecommendations: ProductRecommendationsSection,
+  CartItems: CartItemsSection,
+  CartSummary: CartSummarySection,
+  CheckoutContent: CheckoutContentSection,
+  CollectionGrid: CollectionGridSection,
+  CollectionHero: CollectionHeroSection,
+  LoginForm: ({ props }) => <AuthFormSection props={props} mode="login" />,
+  RegisterForm: ({ props }) => <AuthFormSection props={props} mode="register" />,
+  OrderList: ({ props }) => <OrderSections props={props} kind="list" />,
+  OrderInfo: ({ props }) => <OrderSections props={props} kind="info" />,
+  OrderItems: ({ props }) => <OrderSections props={props} kind="items" />,
 };
 
 // --- Default Props Map ---
@@ -566,6 +567,24 @@ export const defaultPropsMap: Record<string, Record<string, any>> = {
     bgColor: 'inherit',
     textColor: 'inherit',
   },
+  ValueProposition: {
+    selectedLayout: 'cards',
+    heading: '',
+    bgColor: 'inherit',
+    cardBg: 'inherit',
+    iconColor: 'inherit',
+    headingColor: 'inherit',
+    textColor: 'inherit',
+  },
+  PromoBanner: {
+    selectedLayout: 'split',
+    eyebrow: 'Limited Release',
+    heading: 'Seasonal Edit — Up to 30% Off',
+    description: 'Curated bestsellers crafted in small batches. Free express delivery unlocked on every featured bundle.',
+    couponCode: 'SHOUM30',
+    buttonText: 'Shop the Drop',
+    image: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=900&h=600&fit=crop',
+  },
   PageHeader: { heading: 'Page Title', description: 'Page description goes here.' },
   Breadcrumbs: {},
   ProductListing: {},
@@ -588,6 +607,7 @@ export const sectionNameMap: Record<string, string> = {
   AnnouncementBar: 'Announcement Bar',
   UtilityBar: 'Utility Bar',
   Header: 'Header',
+  CustomHeaderRow: 'Custom Header Section',
   CategoryBar: 'Category Bar',
   HeroBanner: 'Hero Banner',
   HeroCarousel: 'Hero Carousel',
@@ -608,6 +628,8 @@ export const sectionNameMap: Record<string, string> = {
   Footer: 'Footer',
   Testimonials: 'Testimonials',
   LogoList: 'Logo List',
+  ValueProposition: 'Value Proposition Bar',
+  PromoBanner: 'Promo Spotlight Banner',
   Video: 'Video',
   FAQ: 'FAQ',
   ContactForm: 'Contact Form',
@@ -631,7 +653,8 @@ export const SectionRenderer: React.FC<{
   overrideDevice?: string;
   isEditorInteractive?: boolean;
   useEditorModel?: boolean;
-}> = ({ section, overrideDevice, isEditorInteractive = false, useEditorModel = false }) => {
+  pageProps?: Record<string, any>;
+}> = ({ section, overrideDevice, isEditorInteractive = false, useEditorModel = false, pageProps }) => {
   const device = overrideDevice || 'desktop';
 
   if (section.isHidden) return null;
@@ -671,7 +694,7 @@ export const SectionRenderer: React.FC<{
     full: '100%',
   };
 
-  const widthProp = section.props.sectionWidth || section.props.pageWidth || section.props.layout?.width;
+  const widthProp = section.props.sectionWidth || section.props.pageWidth || pageProps?.pageWidth || section.props.layout?.width;
   const layoutWidth = widthProp ? layoutMap[widthProp as keyof typeof layoutMap] || layoutMap['wide'] : layoutMap['wide'];
 
   const devicePadding = section.props._padding?.[device] || getDefaultPadding(section.type)[device];
@@ -696,6 +719,7 @@ export const SectionRenderer: React.FC<{
       device,
       isEditorInteractive,
       useEditorModel,
+      _pageProps: pageProps,
       _layoutWidth: layoutWidth,
       _paddingStyle: paddingStyle,
       _marginStyle: marginStyle

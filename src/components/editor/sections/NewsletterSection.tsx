@@ -7,11 +7,11 @@ const NewsletterSection: React.FC<{ props: Record<string, any> }> = ({ props }) 
   const heading = props.heading ?? 'Stay in the Loop';
   const description = props.description ?? 'Subscribe to our newsletter and get 10% off your first order, plus exclusive access to new arrivals and special deals.';
   const buttonText = props.buttonText ?? 'Subscribe';
-  const bgColor = props.bgColor || props.backgroundColor || 'var(--theme-bg-surface, #0f172a)';
-  const headingColor = props.headingColor || props.textColor || 'var(--theme-text-heading, #ffffff)';
-  const textColor = props.textColor || 'var(--theme-text-body, #ffffff)';
-  const inputBg = props.inputBg || 'var(--theme-bg-container, rgba(255,255,255,0.1))';
-  const buttonBg = props.buttonBg || 'var(--theme-btn-primary-bg, var(--theme-brand-primary))';
+  const bgColor = props.bgColor || props.backgroundColor || 'var(--theme-bg-card, var(--theme-bg-surface, #f8fafc))';
+  const headingColor = props.headingColor || 'var(--theme-text-heading, #0f172a)';
+  const textColor = props.textColor || 'var(--theme-text-body, #334155)';
+  const inputBg = props.inputBg || 'var(--theme-background, #ffffff)';
+  const buttonBg = props.buttonBg || 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #0f172a))';
   const buttonColor = props.buttonColor || 'var(--theme-btn-primary-text, #ffffff)';
 
   return (
@@ -64,7 +64,7 @@ const NewsletterSection: React.FC<{ props: Record<string, any> }> = ({ props }) 
               flex: 1,
               padding: '14px 20px',
               borderRadius: '8px',
-              border: '1px solid rgba(255,255,255,0.2)',
+              border: '1px solid var(--theme-border-default, #cbd5e1)',
               backgroundColor: inputBg,
               color: textColor,
               fontSize: '15px',

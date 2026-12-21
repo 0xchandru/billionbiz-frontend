@@ -65,12 +65,16 @@ import { pricingTableConfig } from './pricingTableConfig';
 import { galleryConfig } from './galleryConfig';
 import { mapConfig } from './mapConfig';
 import { logoListConfig } from './logoListConfig';
+import { valuePropositionConfig } from './valuePropositionConfig';
+import { promoBannerConfig } from './promoBannerConfig';
 
 [
   heroBannerConfig,
   featuredCollectionConfig,
   heroCarouselConfig,
   categoryListConfig,
+  valuePropositionConfig,
+  promoBannerConfig,
   announcementBarConfig,
   utilityBarConfig,
   footerConfig,

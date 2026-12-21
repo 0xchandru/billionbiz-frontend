@@ -11,7 +11,6 @@ import styles from '../../../pages/editor/EditorLayout.module.css';
 interface NavItemDef {
   id: BrandSection;
   label: string;
-  description: string;
   icon: React.FC<{ size?: number; className?: string }>;
   tag?: string;
 }
@@ -25,26 +24,27 @@ const BRAND_GROUPS: NavGroupDef[] = [
   {
     title: 'Identity',
     items: [
-      { id: 'store-profile', label: 'Store Profile', description: 'Name, tagline, description & contacts', icon: Building2 },
-      { id: 'logo-favicon', label: 'Logo & Favicon', description: 'Store logos, browser favicon & brand marks', icon: Paintbrush },
-      { id: 'business-details', label: 'Business Details', description: 'Legal name, address & operating hours', icon: FileText },
+      { id: 'store-profile', label: 'Store Profile', icon: Building2 },
+      { id: 'logo-favicon', label: 'Logo & Favicon', icon: Paintbrush },
+      { id: 'business-details', label: 'Business Details', icon: FileText },
     ]
   },
   {
     title: 'Online Presence',
     items: [
-      { id: 'social-profiles', label: 'Social Profiles', description: 'Instagram, Facebook, X, YouTube & LinkedIn', icon: Link2 },
-      { id: 'whatsapp', label: 'WhatsApp Widget', description: 'Floating chat button & greeting message', icon: MessageCircle },
-      { id: 'domain-urls', label: 'Domain & URLs', description: 'Custom domain & storefront links', icon: Globe },
+      { id: 'social-profiles', label: 'Social Profiles', icon: Link2 },
+      { id: 'whatsapp', label: 'WhatsApp Widget', icon: MessageCircle },
+      { id: 'domain-urls', label: 'Domain & URLs', icon: Globe },
     ]
   },
   {
     title: 'SEO & Discovery',
     items: [
-      { id: 'global-seo', label: 'Global SEO', description: 'Meta title, description, keywords & canonical', icon: Search },
-      { id: 'social-sharing', label: 'Social Sharing (OG)', description: 'Open Graph preview & social cards', icon: Share2 },
-      { id: 'indexing', label: 'Indexing & Sitemap', description: 'Robots.txt, XML sitemap & search bots', icon: ShieldCheck },
-      { id: 'page-seo', label: 'Per-Page SEO', description: 'Page metadata & search engine overrides', icon: Layers },
+      { id: 'global-seo', label: 'Global SEO', icon: Search },
+      { id: 'social-sharing', label: 'Social Sharing (OG)', icon: Share2 },
+      { id: 'indexing', label: 'Indexing & Sitemap', icon: ShieldCheck },
+      { id: 'structured-data', label: 'Structured Data', icon: FileText },
+      { id: 'page-seo', label: 'Per-Page SEO', icon: Layers },
     ]
   }
 ];
@@ -100,7 +100,6 @@ export const BrandPanel: React.FC = () => {
                   </div>
                   <div className={styles.navItemContent}>
                     <span className={`${styles.navItemLabel} ${isSelected ? styles.navItemLabelActive : ''}`}>{item.label}</span>
-                    <span className={styles.navItemPath}>{item.description}</span>
                   </div>
                   <ChevronRight size={14} className={styles.navItemChevron} />
                 </div>

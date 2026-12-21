@@ -16,7 +16,6 @@ import {
   EyeOff,
   GripVertical,
   Bell,
-  Cookie,
   Sparkles,
   RotateCcw,
   ArrowUp,
@@ -71,6 +70,7 @@ import { useLandingEditorStore } from '../../store/landingEditorStore';
 import { useSiteStore } from '../../store/siteStore';
 import { useEditorContextStore } from '../../store/editorContextStore';
 import { FooterRightEditor } from './engine/FooterRightEditor';
+import { HeaderUnifiedInspector } from './engine/HeaderUnifiedInspector';
 import { PdpRightInspector } from './pdp/PdpRightInspector';
 import { usePdpStore } from './pdp/pdpStore';
 import {
@@ -132,6 +132,14 @@ import { BrandRightPanel } from './right/BrandRightPanel';
 import { SettingsRightPanel } from './right/SettingsRightPanel';
 import { ColorPickerPopover } from './ui/ColorPickerPopover';
 import { CapabilityInspector } from './engine/CapabilityInspector';
+import {
+  RailActionButton,
+  RailPanelHeader,
+  RailToggleRow,
+  railInputStyle,
+  railLabelStyle,
+  railSelectStyle,
+} from './ui/EditorRailPrimitives';
 
 import styles from '../../pages/editor/EditorLayout.module.css';
 
@@ -586,8 +594,8 @@ export const ListEditor: React.FC<ListEditorProps> = ({ items, onChange, listFie
 
 const GlobalUtilityPanel: React.FC<{ type: 'cookie' | 'toaster' }> = ({ type }) => {
   const { settings, updateSettings } = useSiteStore();
+  const { closeRightSidebar } = useLandingEditorStore();
   const isCookie = type === 'cookie';
-  const Icon = isCookie ? Cookie : Bell;
   const title = isCookie ? 'Cookie Consent' : 'Notifications & Toasts';
   const enabledKey = isCookie ? 'cookieConsentEnabled' : 'toasterEnabled';
   const textKey = isCookie ? 'cookieConsentText' : 'toasterDefaultMessage';
@@ -595,54 +603,49 @@ const GlobalUtilityPanel: React.FC<{ type: 'cookie' | 'toaster' }> = ({ type }) 
 
   return (
     <aside className={styles.rightPanel}>
-      <div className={styles.panelHeader}>
-        <div className={styles.phLeft}>
-          <Icon size={16} color="#2563eb" />
-          <h3 className={styles.fw600}>{title}</h3>
-        </div>
-      </div>
-      <div className={styles.propContent} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', fontSize: '13px', fontWeight: 600 }}>
-          <span>Enabled</span>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(event) => updateSettings({ [enabledKey]: event.target.checked })}
-          />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', fontWeight: 600 }}>
-          {isCookie ? 'Consent message' : 'Default notification message'}
+      <RailPanelHeader title={title} onClose={closeRightSidebar} />
+      <div className={styles.propContent} style={{ display: 'flex', flexDirection: 'column', gap: '18px', padding: '20px 18px' }}>
+        <RailToggleRow
+          label={isCookie ? 'Show cookie banner' : 'Show toast notifications'}
+          description={isCookie ? 'Display GDPR/privacy consent bar to visitors' : 'Confirm cart, wishlist & form actions'}
+          checked={enabled}
+          onChange={(val) => updateSettings({ [enabledKey]: val })}
+        />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <span style={railLabelStyle}>
+            {isCookie ? 'Consent message' : 'Default notification message'}
+          </span>
           <textarea
             rows={4}
             value={settings[textKey] || (isCookie ? 'We use cookies to improve your experience.' : 'Your changes have been saved.')}
             onChange={(event) => updateSettings({ [textKey]: event.target.value })}
-            className={styles.textareaField}
+            style={{ ...railInputStyle, minHeight: '90px', resize: 'vertical', lineHeight: 1.5 }}
           />
-        </label>
+        </div>
         {isCookie ? (
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', fontWeight: 600 }}>
-            Privacy policy URL
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <span style={railLabelStyle}>Privacy policy URL</span>
             <input
               type="url"
               value={settings.cookieConsentPolicyUrl || '/privacy-policy'}
               onChange={(event) => updateSettings({ cookieConsentPolicyUrl: event.target.value })}
-              className={styles.inputField}
+              style={railInputStyle}
             />
-          </label>
+          </div>
         ) : (
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', fontWeight: 600 }}>
-            Position
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <span style={railLabelStyle}>Position</span>
             <select
               value={settings.toasterPosition || 'bottom-right'}
               onChange={(event) => updateSettings({ toasterPosition: event.target.value })}
-              className={styles.inputField}
+              style={railSelectStyle}
             >
               <option value="top-right">Top right</option>
               <option value="top-center">Top center</option>
               <option value="bottom-right">Bottom right</option>
               <option value="bottom-center">Bottom center</option>
             </select>
-          </label>
+          </div>
         )}
       </div>
     </aside>
@@ -1885,7 +1888,7 @@ export const AnnouncementBarRightEditor: React.FC<{ onClose: () => void }> = ({ 
   };
 
   const ANNOUNCEMENT_TABS = [
-    { id: 'look', label: 'Look' },
+    { id: 'look', label: 'Presets' },
     { id: 'content', label: 'Content' },
     { id: 'design', label: 'Design' },
     { id: 'behavior', label: 'Behavior' },
@@ -4062,7 +4065,7 @@ export const UtilityBarRightEditor: React.FC<{ onClose: () => void }> = ({ onClo
   // Dynamic tab strip: Look and Content always first, then remaining supported tabs
   const availableTabs: { id: UtilityTabId; label: string }[] = useMemo(() => {
     const ALL_ORDER: { id: UtilityTabId; label: string }[] = [
-      { id: 'look', label: 'Look' },
+      { id: 'look', label: 'Style' },
       { id: 'content', label: 'Content' },
       { id: 'layout', label: 'Layout' },
       { id: 'behavior', label: 'Behavior' },
@@ -6380,7 +6383,7 @@ export const SecondaryNavRightEditor: React.FC<{ onClose: () => void }> = ({ onC
   // Dynamic tab strip
   const availableTabs: { id: SecondaryNavTabId; label: string }[] = useMemo(() => {
     const ALL_ORDER: { id: SecondaryNavTabId; label: string }[] = [
-      { id: 'look', label: 'Look' },
+      { id: 'look', label: 'Style' },
       { id: 'content', label: 'Content' },
       { id: 'layout', label: 'Layout' },
       { id: 'behavior', label: 'Behavior' },
@@ -7902,7 +7905,7 @@ export const EditorRightSidebar: React.FC = () => {
     activePanel, pagesNavLevel
   } = useLandingEditorStore();
   const {
-    pages, updateSectionProps, theme, updateTheme, updatePageProps
+    pages, updateSectionProps, theme, updateTheme, updatePageProps, duplicateSection, removeSection
   } = useSiteStore();
   const editorStore = useEditorContextStore();
   const selectedPdpBlockId = usePdpStore((s) => s.selectedBlockId);
@@ -7992,11 +7995,23 @@ export const EditorRightSidebar: React.FC = () => {
           selectedRow?.type === 'announcement')) ||
       activeSection?.type === 'AnnouncementBar');
 
+  const hasExplicitHeaderSelection =
+    editorStore.selectedTarget?.type === 'row' || editorStore.selectedTarget?.type === 'element';
+
+  if (activePanel === 'pages' && (isHeaderScope || isTargetHeader)) {
+    if (isHidden || !hasExplicitHeaderSelection) return null;
+    return (
+      <aside className={`${styles.rightPanel} ${isHidden ? styles.rightPanelHidden : ''}`}>
+        <HeaderUnifiedInspector onClose={closeRightSidebar} />
+      </aside>
+    );
+  }
+
   if (activePanel === 'pages' && isAnnouncementSelected && (isHeaderScope || activeSection?.type === 'AnnouncementBar')) {
     if (isHidden) return null;
     return (
       <aside className={`${styles.rightPanel} ${isHidden ? styles.rightPanelHidden : ''}`}>
-        <AnnouncementBarRightEditor onClose={closeRightSidebar} />
+        <HeaderUnifiedInspector onClose={closeRightSidebar} />
       </aside>
     );
   }
@@ -8308,16 +8323,9 @@ export const EditorRightSidebar: React.FC = () => {
           </div>
         </>
       ) : activeSection && sectionConfig ? (
-        /* ======= NEW CONFIG-DRIVEN EDITOR ======= */
+        /* ======= NEW CONFIG-DRIVEN EDITOR (PDP-MATCHED) ======= */
         <>
-          <div className={styles.panelHeader}>
-            <div className={styles.phLeft}>
-              <button className={styles.iconBtn} onClick={closeRightSidebar}>
-                <ChevronRight size={20} className={styles.backIcon} />
-              </button>
-              <h3 className={styles.fw600}>{activeSection.name}</h3>
-            </div>
-          </div>
+          <RailPanelHeader title={activeSection.name} onClose={closeRightSidebar} />
 
           <TabRenderer
             tabs={sectionConfig.getTabs(
@@ -8333,9 +8341,29 @@ export const EditorRightSidebar: React.FC = () => {
           />
 
           {activeSection.isHidden && (
-            <div style={{ margin: '16px', padding: '12px', backgroundColor: '#fff3cd', color: '#856404', borderRadius: '8px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid #ffeeba' }}>
-              <EyeOff size={16} style={{ flexShrink: 0 }} />
+            <div style={{ margin: '0 18px 10px', padding: '10px 12px', backgroundColor: '#fffbeb', color: '#92400e', borderRadius: '6px', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid #fde68a' }}>
+              <EyeOff size={15} style={{ flexShrink: 0 }} />
               <span>This section is currently hidden.</span>
+            </div>
+          )}
+
+          {!isGlobalComponent && (
+            <div style={{ padding: '12px 18px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: '8px', background: '#ffffff', flexShrink: 0 }}>
+              <RailActionButton
+                label="Duplicate Section"
+                icon={<Copy size={14} />}
+                variant="secondary"
+                onClick={() => duplicateSection(activePage.id, activeSection.id)}
+              />
+              <RailActionButton
+                label="Delete Section"
+                icon={<Trash2 size={14} />}
+                variant="danger"
+                onClick={() => {
+                  removeSection(activePage.id, activeSection.id);
+                  closeRightSidebar();
+                }}
+              />
             </div>
           )}
         </>

@@ -16,46 +16,49 @@ export const CollapsibleGroup: React.FC<CollapsibleGroupProps> = ({
 
   return (
     <div style={{
-      borderBottom: '1px solid var(--border-color)',
-      paddingBottom: '16px',
-      marginBottom: '16px',
+      paddingBottom: isCollapsed ? '10px' : '18px',
+      marginBottom: '6px',
     }}>
-      <div
+      <button
+        type="button"
         onClick={() => setIsCollapsed(!isCollapsed)}
         style={{
+          width: '100%',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           cursor: 'pointer',
-          padding: '4px 0',
+          padding: '6px 0',
           marginBottom: isCollapsed ? 0 : '12px',
           userSelect: 'none',
+          background: 'transparent',
+          border: 'none',
+          textAlign: 'left',
         }}
       >
         <span style={{
-          fontSize: '12px',
+          fontSize: '11px',
           fontWeight: 700,
-          color: 'var(--text-main)',
+          color: '#64748b',
           textTransform: 'uppercase',
-          letterSpacing: '0.5px',
+          letterSpacing: '0.06em',
         }}>
           {label}
         </span>
         <ChevronDown
-          size={16}
+          size={15}
           style={{
-            color: 'var(--text-muted)',
+            color: '#94a3b8',
             transform: isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
-            transition: 'transform 0.2s ease',
+            transition: 'transform 0.15s ease',
           }}
         />
-      </div>
+      </button>
       {!isCollapsed && (
         <div style={{
           display: 'flex',
           flexDirection: 'column',
-          gap: '12px',
-          animation: 'fadeIn 0.15s ease',
+          gap: '16px',
         }}>
           {children}
         </div>

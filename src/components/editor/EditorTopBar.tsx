@@ -4,7 +4,7 @@ import {
   ArrowLeft, Undo, Redo, Monitor, Tablet, Smartphone, Columns,
   Sparkles, Save, ExternalLink, UploadCloud, ChevronDown,
   CheckCircle2, Palette, Settings, Store, History,
-  Maximize2, Minimize2, RotateCcw, Library
+  Maximize2, Minimize2, Library, LayoutTemplate
 } from 'lucide-react';
 import { useLandingEditorStore } from '../../store/landingEditorStore';
 import {
@@ -14,6 +14,7 @@ import {
   isHomepageBodySection
 } from '../../store/siteStore';
 import { useThemeHistoryStore } from '../../store/themeHistoryStore';
+import { useSiteHistoryStore } from '../../store/siteHistoryStore';
 import { CommandPaletteModal } from './topbar/CommandPaletteModal';
 import { AiAssistantDrawer } from './topbar/AiAssistantDrawer';
 import { GuidedSetupModal } from './topbar/GuidedSetupModal';
@@ -26,6 +27,7 @@ import { useEditorContextStore } from '../../store/editorContextStore';
 import { AuditButton } from './topbar/AuditButton';
 import { VersionCompareModal } from './engine/VersionCompareModal';
 import { usePdpStore } from './pdp/pdpStore';
+import { StoreTemplatesGallery } from './templates/StoreTemplatesGallery';
 import styles from './topbar/topbar.module.css';
 
 const PdpTopbarProductSelector: React.FC = () => {
@@ -84,13 +86,16 @@ export const EditorTopBar: React.FC = () => {
     settings,
     undoTheme,
     redoTheme,
+    undoSite,
+    redoSite,
     hasUnsavedChanges,
     markSaved,
     lastPublishedSnapshots,
-    unpublishPage,
     publishPage,
   } = useSiteStore();
-  const { canUndo, canRedo } = useThemeHistoryStore();
+  const { canUndo: canUndoTheme, canRedo: canRedoTheme } = useThemeHistoryStore();
+  const { canUndo: canUndoSite, canRedo: canRedoSite } = useSiteHistoryStore();
+  const pdpStore = usePdpStore();
 
   // Dialog & Drawer States
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -99,6 +104,7 @@ export const EditorTopBar: React.FC = () => {
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isVersionCompareOpen, setIsVersionCompareOpen] = useState(false);
+  const [isTemplatesModalOpen, setIsTemplatesModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const activePage = pages.find((p) => p.id === selectedPageId) || pages[0];
@@ -171,7 +177,7 @@ export const EditorTopBar: React.FC = () => {
     return { isLive, isSavedDraft, hasUnpublished, name: targetPage?.name || 'Page' };
   };
 
-  const { isLive, isSavedDraft, name: activeScopeName } = getPublishScopeState();
+  const { name: activeScopeName } = getPublishScopeState();
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -327,37 +333,13 @@ export const EditorTopBar: React.FC = () => {
           handleSave();
           return;
         }
-
-        if ((e.key.toLowerCase() === 'y' && !e.shiftKey) || (e.key.toLowerCase() === 'z' && e.shiftKey)) {
-          e.preventDefault();
-          if (isTheme && canRedo) {
-            redoTheme();
-            showToast('Redone design change');
-          } else if (isGlobalHeaderOrFooter) {
-            editorEngineStore.redo();
-            showToast(`Redone ${selectedPageId === 'header-global' ? 'header' : 'footer'} edit`);
-          }
-          return;
-        }
-
-        if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
-          e.preventDefault();
-          if (isTheme && canUndo) {
-            undoTheme();
-            showToast('Undone design change');
-          } else if (isGlobalHeaderOrFooter) {
-            editorEngineStore.undo();
-            showToast(`Undone ${selectedPageId === 'header-global' ? 'header' : 'footer'} edit`);
-          }
-          return;
-        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
-    isTheme, canUndo, canRedo, undoTheme, redoTheme, hasUnsavedChanges, isSettings, isStoreBrand,
+    undoTheme, redoTheme, hasUnsavedChanges, isSettings, isStoreBrand,
     isCommandPaletteOpen, isAiDrawerOpen, isHistoryModalOpen, isPublishModalOpen, isSetupModalOpen,
     isRightSidebarOpen, setRightSidebarOpen, setActivePanel, isGlobalHeaderOrFooter, selectedPageId, editorEngineStore
   ]);
@@ -391,37 +373,27 @@ export const EditorTopBar: React.FC = () => {
     showToast('Opening storefront preview in new tab...');
   };
 
-  const handleStatusBadgeClick = () => {
-    if (isLive) {
-      const targetId = selectedPageId === 'header-global'
-        ? 'header-global'
-        : selectedPageId === 'footer-global'
-          ? 'footer-global'
-          : activePage?.id;
-      if (targetId) {
-        unpublishPage(targetId);
-        showToast(`"${activeScopeName}" unpublished to draft`);
-      }
-    } else {
-      setIsPublishModalOpen(true);
-    }
-  };
-
   const storeName = settings.storeName || settings.siteName || 'Shoum';
   const cleanStoreName = storeName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'shoum';
   const storeUrl = settings.storeUrl || settings.storeDomain || `${cleanStoreName}.billionbiz.store`;
 
+  const isPdpEditor = isPageEditor && selectedPageId === 'product-details-page';
+
   const undoDisabled = isTheme
-    ? !canUndo
+    ? !canUndoTheme
     : isGlobalHeaderOrFooter
     ? editorEngineStore.history.past.length === 0
-    : true;
+    : isPdpEditor
+    ? pdpStore.history.past.length === 0
+    : !canUndoSite;
 
   const redoDisabled = isTheme
-    ? !canRedo
+    ? !canRedoTheme
     : isGlobalHeaderOrFooter
     ? editorEngineStore.history.future.length === 0
-    : true;
+    : isPdpEditor
+    ? pdpStore.history.future.length === 0
+    : !canRedoSite;
 
   const handleTopBarUndo = () => {
     if (isTheme) {
@@ -430,6 +402,12 @@ export const EditorTopBar: React.FC = () => {
     } else if (isGlobalHeaderOrFooter) {
       editorEngineStore.undo();
       showToast(`Undone ${selectedPageId === 'header-global' ? 'header' : 'footer'} edit`);
+    } else if (isPdpEditor) {
+      pdpStore.undo();
+      showToast('Undone PDP change');
+    } else if (canUndoSite) {
+      undoSite();
+      showToast(`Undone ${isSettings ? 'settings' : isStoreBrand ? 'brand' : 'page'} edit`);
     }
   };
 
@@ -440,8 +418,40 @@ export const EditorTopBar: React.FC = () => {
     } else if (isGlobalHeaderOrFooter) {
       editorEngineStore.redo();
       showToast(`Redone ${selectedPageId === 'header-global' ? 'header' : 'footer'} edit`);
+    } else if (isPdpEditor) {
+      pdpStore.redo();
+      showToast('Redone PDP change');
+    } else if (canRedoSite) {
+      redoSite();
+      showToast(`Redone ${isSettings ? 'settings' : isStoreBrand ? 'brand' : 'page'} edit`);
     }
   };
+
+  // Keyboard shortcuts (Ctrl+Z / Cmd+Z for Undo, Ctrl+Shift+Z / Ctrl+Y / Cmd+Shift+Z for Redo)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        if (!undoDisabled) {
+          e.preventDefault();
+          handleTopBarUndo();
+        }
+      } else if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') {
+        if (!redoDisabled) {
+          e.preventDefault();
+          handleTopBarRedo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   return (
     <>
@@ -494,59 +504,44 @@ export const EditorTopBar: React.FC = () => {
             )}
           </div>
 
-          {!isPagesList && !isSettings && <div className={styles.divider} />}
+          {!isPagesList && !isSettings && (!isPageEditor || selectedPageId === 'product-details-page') && (
+            <div className={styles.divider} />
+          )}
 
           {/* Cluster 2: Dynamic Context per Tab */}
-          <div className={styles.contextCluster}>
-            {isSettings ? (
-              <div className={styles.contextTag}>
-                <Settings size={14} color="#64748b" />
-                <span>Store Settings</span>
-              </div>
-            ) : isStoreBrand ? (
-              <div className={styles.contextTag}>
-                <Store size={14} color="#d97706" />
-                <span>Brand & Identity</span>
-              </div>
-            ) : isTheme ? (
-              <div className={styles.contextTag}>
-                <Palette size={14} color="#2563eb" />
-                <span>Design: {theme?.presetName || 'Modern'}</span>
-              </div>
-            ) : isPageEditor ? (
-              /* Status Badge: only shown inside a specific page editor, not in /editor/pages list */
-              <>
-                <button
-                  className={`${styles.statusBadge} ${isLive ? styles.statusLive : isSavedDraft ? styles.statusSaved : styles.statusDraft}`}
-                  onClick={handleStatusBadgeClick}
-                  title={
-                    isLive
-                      ? `Status: Live on storefront. Click to unpublish ${activeScopeName}.`
-                      : isSavedDraft
-                        ? `Status: Saved to draft. Click to review & publish ${activeScopeName}.`
-                        : `Status: Draft / Unsaved changes. Click to publish ${activeScopeName}.`
-                  }
-                >
-                  <span className={styles.statusDot} />
-                  <span>{isLive ? 'Live' : isSavedDraft ? 'Saved' : 'Draft'}</span>
-                </button>
-                {selectedPageId === 'product-details-page' && (
-                  <PdpTopbarProductSelector />
-                )}
-              </>
-            ) : null}
-          </div>
+          {(!isPageEditor || selectedPageId === 'product-details-page') && (
+            <div className={styles.contextCluster}>
+              {isSettings ? (
+                <div className={styles.contextTag}>
+                  <Settings size={14} color="#64748b" />
+                  <span>Store Settings</span>
+                </div>
+              ) : isStoreBrand ? (
+                <div className={styles.contextTag}>
+                  <Store size={14} color="#d97706" />
+                  <span>Brand & Identity</span>
+                </div>
+              ) : isTheme ? (
+                <div className={styles.contextTag}>
+                  <Palette size={14} color="#2563eb" />
+                  <span>Design: {theme?.presetName || 'Modern'}</span>
+                </div>
+              ) : isPageEditor && selectedPageId === 'product-details-page' ? (
+                <PdpTopbarProductSelector />
+              ) : null}
+            </div>
+          )}
 
-          {(isTheme || isPageEditor) && !isSettings && <div className={styles.divider} />}
+          {(isTheme || isPageEditor || isStoreBrand || isSettings) && <div className={styles.divider} />}
 
-          {/* Cluster 3: History & Undo/Redo (Hidden in /editor/pages list and Settings) */}
-          {(isTheme || isPageEditor) && !isSettings && (
+          {/* Cluster 3: Unified Undo & Redo Across All Editors */}
+          {(isTheme || isPageEditor || isStoreBrand || isSettings) && (
             <div className={styles.historyCluster}>
               <button
                 className={styles.iconBtn}
                 onClick={handleTopBarUndo}
                 disabled={undoDisabled}
-                title={isTheme ? (canUndo ? 'Undo design change (Ctrl+Z)' : 'Undo (no changes)') : isGlobalHeaderOrFooter ? 'Undo last change' : 'Undo available in Design tab'}
+                title={undoDisabled ? 'Undo (nothing to undo)' : 'Undo last change (Ctrl+Z)'}
                 aria-label="Undo"
               >
                 <Undo size={14} />
@@ -555,7 +550,7 @@ export const EditorTopBar: React.FC = () => {
                 className={styles.iconBtn}
                 onClick={handleTopBarRedo}
                 disabled={redoDisabled}
-                title={isTheme ? (canRedo ? 'Redo design change (Ctrl+Y)' : 'Redo') : isGlobalHeaderOrFooter ? 'Redo last change' : 'Redo available in Design tab'}
+                title={redoDisabled ? 'Redo (nothing to redo)' : 'Redo change (Ctrl+Shift+Z / Ctrl+Y)'}
                 aria-label="Redo"
               >
                 <Redo size={14} />
@@ -683,26 +678,24 @@ export const EditorTopBar: React.FC = () => {
                 </button>
               )
             )}
-
-            {/* Design Mode Specific: Reset Theme Button */}
-            {isTheme && (
-              <button
-                className={styles.btnGhost}
-                onClick={() => {
-                  showToast('Reset theme customizations to preset defaults');
-                }}
-                title="Reset theme customizations to preset defaults"
-              >
-                <RotateCcw size={13} />
-                <span className={styles.btnLabel}>Reset Theme</span>
-              </button>
-            )}
           </div>
 
           <div className={styles.divider} />
 
           {/* Cluster 5: Preview & Publishing Actions */}
           <div className={styles.actionsCluster}>
+            {/* Store Templates Browser Button (shown only on /editor/pages) */}
+            {isPagesList && (
+              <button
+                className={styles.btnGhost}
+                onClick={() => setIsTemplatesModalOpen(true)}
+                title="Browse & apply storefront templates"
+              >
+                <LayoutTemplate size={13} />
+                <span className={styles.btnLabel}>Templates</span>
+              </button>
+            )}
+
             {/* Storefront Preview Button */}
             {!isSettings && (
               <button
@@ -760,17 +753,17 @@ export const EditorTopBar: React.FC = () => {
                 <span>Save Settings</span>
               </button>
             ) : isPageEditor ? (
-              /* Inside any page's editor: Show dynamic contextual Save and Publish buttons */
+              /* Inside any page's editor: Save / Saved button + Publish */
               <>
                 <button
                   className={styles.btnGhost}
                   onClick={handleSave}
                   disabled={!hasUnsavedChanges}
-                  style={!hasUnsavedChanges ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
-                  title={hasUnsavedChanges ? `Save ${activeScopeName} draft (Ctrl+S)` : `All ${activeScopeName} edits saved`}
+                  style={!hasUnsavedChanges ? { opacity: 0.55, cursor: 'default' } : undefined}
+                  title={hasUnsavedChanges ? `Save ${activeScopeName} changes (Ctrl+S)` : `All ${activeScopeName} edits saved`}
                 >
-                  <Save size={13} />
-                  <span className={styles.btnLabel}>Save</span>
+                  {hasUnsavedChanges ? <Save size={13} /> : <CheckCircle2 size={13} />}
+                  <span className={styles.btnLabel}>{hasUnsavedChanges ? 'Save' : 'Saved'}</span>
                 </button>
 
                 <button
@@ -826,6 +819,46 @@ export const EditorTopBar: React.FC = () => {
         isOpen={isSetupModalOpen}
         onClose={() => setIsSetupModalOpen(false)}
       />
+
+      {isTemplatesModalOpen && (
+        <div
+          onClick={() => setIsTemplatesModalOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99990,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '24px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '1160px',
+              maxHeight: '88vh',
+              overflowY: 'auto',
+              backgroundColor: '#f8fafc',
+              borderRadius: '16px',
+              padding: '24px',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
+            }}
+          >
+            <StoreTemplatesGallery
+              mode="modal"
+              onClose={() => setIsTemplatesModalOpen(false)}
+              onApplied={(tmpl) => {
+                setIsTemplatesModalOpen(false);
+                showToast(`Applied "${tmpl.name}" storefront template`);
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Toast Feedback Notification */}
       {toastMessage && (

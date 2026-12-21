@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   CheckCircle2, Globe, Bell, Shield, FileText,
-  Plug, Code, Key,
+  Plug, Code, Key, ShoppingBag,
   PanelLeftClose, PanelLeftOpen, ChevronRight,
 } from 'lucide-react';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
@@ -11,7 +11,6 @@ import styles from '../../../pages/editor/EditorLayout.module.css';
 interface NavItemDef {
   id: SettingsSection;
   label: string;
-  description: string;
   icon: React.FC<{ size?: number; className?: string }>;
   tag?: string;
 }
@@ -25,26 +24,27 @@ const SETTINGS_GROUPS: NavGroupDef[] = [
   {
     title: 'Store Operations',
     items: [
-      { id: 'launch-checklist', label: 'Launch Checklist', description: 'Readiness progress & essential setup', icon: CheckCircle2 },
-      { id: 'language-region', label: 'Language & Region', description: 'Display language, currency & units', icon: Globe },
-      { id: 'notifications', label: 'Alerts & Notifications', description: 'Announcement banners & order alerts', icon: Bell },
+      { id: 'launch-checklist', label: 'Launch Checklist', icon: CheckCircle2 },
+      { id: 'checkout-orders', label: 'Checkout & Orders', icon: ShoppingBag },
+      { id: 'language-region', label: 'Language & Region', icon: Globe },
+      { id: 'notifications', label: 'Alerts & Notifications', icon: Bell },
     ]
   },
   {
     title: 'Policies & Legal',
     items: [
-      { id: 'refund-policy', label: 'Refund & Returns', description: 'Return conditions & refund rules', icon: Shield },
-      { id: 'privacy-policy', label: 'Privacy Policy', description: 'Data privacy & cookies consent', icon: FileText },
-      { id: 'terms-of-service', label: 'Terms of Service', description: 'Customer terms & conditions', icon: FileText },
-      { id: 'shipping-policy', label: 'Shipping & Delivery', description: 'Zones, timeframes & shipping policy', icon: FileText },
+      { id: 'refund-policy', label: 'Refund & Returns', icon: Shield },
+      { id: 'privacy-policy', label: 'Privacy Policy', icon: FileText },
+      { id: 'terms-of-service', label: 'Terms of Service', icon: FileText },
+      { id: 'shipping-policy', label: 'Shipping & Delivery', icon: FileText },
     ]
   },
   {
     title: 'Advanced',
     items: [
-      { id: 'integrations', label: 'Integrations', description: 'Google Analytics & Meta Pixel', icon: Plug, tag: 'Soon' },
-      { id: 'custom-code', label: 'Custom Code', description: 'Head & body script injection', icon: Code, tag: 'Soon' },
-      { id: 'api-webhooks', label: 'API & Webhooks', description: 'Developer keys & endpoints', icon: Key, tag: 'Soon' },
+      { id: 'integrations', label: 'Integrations', icon: Plug },
+      { id: 'custom-code', label: 'Custom Code', icon: Code },
+      { id: 'api-webhooks', label: 'API & Webhooks', icon: Key },
     ]
   }
 ];
@@ -106,7 +106,6 @@ export const SettingsPanel: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <span className={styles.navItemPath}>{item.description}</span>
                   </div>
                   <ChevronRight size={14} className={styles.navItemChevron} />
                 </div>

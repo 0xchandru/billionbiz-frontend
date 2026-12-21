@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  Search,
   Menu,
   X,
   ChevronDown,
@@ -13,6 +13,8 @@ import { getEditorPath } from '../utils/editorNavigation';
 import type { HeaderRow, HeaderElement, HeaderSlotArrangement, ActionItemConfig } from '../engine/types';
 import { getDefaultActionItems, renderActionIcon } from '../engine/actionIconLibraries';
 import { createDefaultHeaderStack } from '../engine/headerPresets';
+import { migrateHeaderRowBlocks } from '../engine/headerBlocks';
+import { RenderedPlatformIcon } from '../ui/IconPickerControl';
 import styles from './HeaderSections.module.css';
 
 interface NormalizedNavItem {
@@ -50,24 +52,26 @@ interface HeaderNavbarSectionProps {
   isEditorInteractive?: boolean;
   useEditorModel?: boolean;
   isSideRail?: boolean;
+  rowId?: string;
 }
 
 export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
   props: passedProps,
   device: passedDevice,
-  isEditorInteractive = true,
+  isEditorInteractive = false,
   useEditorModel = false,
   isSideRail: propIsSideRail = false,
+  rowId: propRowId,
 }) => {
   const navigate = useNavigate();
   const store = useEditorContextStore();
-  const { selectedPageId, isRightSidebarOpen, setRightSidebarOpen, navigateToPage, requestEditorSwitch } = useLandingEditorStore();
+  const { activePanel, selectedPageId, isRightSidebarOpen, setRightSidebarOpen, navigateToPage, requestEditorSwitch } = useLandingEditorStore();
   const storeDevice = useLandingEditorStore((s) => s.device);
-  const { theme, settings } = useSiteStore();
+  const { theme, settings, pages } = useSiteStore();
   const storeName = settings?.storeName || 'BillionBiz';
 
   const device = passedDevice || storeDevice || 'desktop';
-  const isEditingHeader = selectedPageId === 'header-global' && isRightSidebarOpen;
+  const isEditingHeader = isEditorInteractive && activePanel === 'pages' && selectedPageId === 'header-global' && isRightSidebarOpen;
 
   // Derive effective rows & settings considering live variant/preset hover preview
   const isPresetPreviewActive = Boolean(
@@ -82,32 +86,102 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
     ? { ...store.headerSettings, ...store.presetPreview.previewSettings }
     : (useEditorModel ? store.headerSettings : (persistedSettings || store.headerSettings));
 
-  // Find row data from store or fallback
+  // Find row data from store or fallback, automatically migrating legacy Action Containers
+  const targetRowId = propRowId || passedProps?.rowId;
   const row: HeaderRow = useMemo(() => {
-    const found = effectiveRows.find(
-      (r) => r.type === 'primary-nav' || r.id === 'row-primary-nav' || r.id.includes('primary')
-    );
-    if (found) return found;
+    const found = targetRowId
+      ? effectiveRows.find((r) => r.id === targetRowId)
+      : effectiveRows.find(
+          (r) => r.type === 'primary-nav' || r.id === 'row-primary-nav' || r.id.includes('primary')
+        );
+    if (found) return migrateHeaderRowBlocks(found);
     const defaultStack = createDefaultHeaderStack();
-    return defaultStack.find((r) => r.type === 'primary-nav') || defaultStack[0];
-  }, [effectiveRows]);
+    return migrateHeaderRowBlocks(defaultStack.find((r) => r.type === 'primary-nav') || defaultStack[0]);
+  }, [effectiveRows, targetRowId]);
 
   const globalSettings = effectiveSettings;
-  const variantId = row.layout?.variantId || 'standard';
+  const variantId =
+    device === 'mobile'
+      ? (row.layout?.mobileVariantId || row.layout?.variantId || 'centered-logo')
+      : device === 'tablet'
+      ? (row.layout?.tabletVariantId || row.layout?.variantId || 'standard')
+      : (row.layout?.desktopVariantId || row.layout?.variantId || 'standard');
   const isSideRail = propIsSideRail || variantId === 'side-rail';
   const isFloating = variantId === 'floating';
   const isTransparent = variantId === 'transparent';
 
-  // Active state / Mobile drawer
+  // Active state / Mobile drawer / Scroll tracking for Transparent Header blur/solid
+  const headerRef = useRef<HTMLElement>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [pinnedDrawerOpen, setPinnedDrawerOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [rowHovered, setRowHovered] = useState(false);
   const [hoveredElementId, setHoveredElementId] = useState<string | null>(null);
+  const [hoveredDrawerBlock, setHoveredDrawerBlock] = useState<string | null>(null);
+  const [expandedDrawerItems, setExpandedDrawerItems] = useState<Record<string, boolean>>({});
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  const isMenubarTargetSelected =
+    isEditingHeader &&
+    store.selectedTarget.type === 'element' &&
+    store.selectedTarget.editorType === 'header' &&
+    (store.selectedTarget.elementType === 'menubar' ||
+      store.selectedTarget.elementType?.startsWith('menubar-') ||
+      store.selectedTarget.elementId === 'el-menubar' ||
+      store.selectedTarget.elementId?.startsWith('el-menubar-'));
+
+  // Close pinned drawer when selecting Menu Icon directly, Header Navbar row, or leaving Header Editor
+  useEffect(() => {
+    if (!isEditingHeader) {
+      setPinnedDrawerOpen(false);
+      return;
+    }
+    if (
+      store.selectedTarget.type === 'row' ||
+      (store.selectedTarget.type === 'element' && store.selectedTarget.elementType === 'menu')
+    ) {
+      setPinnedDrawerOpen(false);
+    }
+  }, [isEditingHeader, store.selectedTarget]);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    const targets: EventTarget[] = [window];
+    const previewScrollEl = document.getElementById('editor-preview-scroll-container');
+    if (previewScrollEl && !targets.includes(previewScrollEl)) {
+      targets.push(previewScrollEl);
+    }
+    let curr: HTMLElement | null = el?.parentElement || null;
+    while (curr) {
+      const style = window.getComputedStyle(curr);
+      if (/(auto|scroll)/.test(style.overflowY || '') || /(auto|scroll)/.test(style.overflow || '')) {
+        if (!targets.includes(curr)) targets.push(curr);
+      }
+      curr = curr.parentElement;
+    }
+
+    const handleScroll = () => {
+      let scrollTop = window.scrollY || 0;
+      for (const t of targets) {
+        if (t !== window && 'scrollTop' in t) {
+          scrollTop = Math.max(scrollTop, (t as HTMLElement).scrollTop || 0);
+        }
+      }
+      setIsScrolled(scrollTop > 12);
+    };
+
+    targets.forEach((t) => t.addEventListener('scroll', handleScroll, { passive: true }));
+    handleScroll();
+    return () => {
+      targets.forEach((t) => t.removeEventListener('scroll', handleScroll));
+    };
+  }, [variantId, row.id, row.layout?.overlayHero, row.styling?.transparentScrollBehavior]);
 
   if (!row.isVisible && !isSideRail) {
     return null;
   }
   if (device === 'desktop' && row.responsive?.showOnDesktop === false) return null;
+  if (device === 'tablet' && row.responsive?.showOnTablet === false) return null;
   if (device === 'mobile' && row.responsive?.showOnMobile === false) return null;
 
   // Row selection
@@ -147,6 +221,7 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
   };
 
   const handleElementClick = (e: React.MouseEvent, el: HeaderElement) => {
+    if (!isEditorInteractive) return;
     e.stopPropagation();
     const executeSelect = () => {
       if (selectedPageId !== 'header-global') {
@@ -209,6 +284,7 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
   };
   const actionsEl = row.elements.find((e) => e.type === 'actions' || e.type === 'action-group');
   const menuEl = row.elements.find((e) => e.type === 'menu');
+  const menubarEl = row.elements.find((e) => e.type === 'menubar');
   const ctaEl = row.elements.find((e) => e.type === 'cta');
   const cartEl = row.elements.find((e) => e.type === 'cart');
 
@@ -225,19 +301,167 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
     ];
   })();
 
-  // Theme colors
+  // Theme & unified overlay/scroll appearance calculation (before block renderers so all blocks inherit effective colors)
   const palette = theme?.palette || (theme as any)?.colors;
   const brandPrimary = palette?.brand?.primary || '#2563eb';
   const themeSurface = palette?.background?.surface || '#ffffff';
   const themeBorder = palette?.border?.border || '#e2e8f0';
 
-  const bgColor = isFloating
-    ? (row.styling?.bgGlass ? 'rgba(255, 255, 255, 0.92)' : row.styling?.bgColor || '#ffffff')
-    : isTransparent
-    ? 'transparent'
+  const activePageIdForHero =
+    selectedPageId && !['header-global', 'footer-global', 'product-details-page'].includes(selectedPageId)
+      ? selectedPageId
+      : 'landing-page';
+  const activePageSections =
+    pages?.find((p) => p.id === activePageIdForHero)?.sections ||
+    pages?.find((p) => p.id === 'landing-page')?.sections ||
+    [];
+  const firstBodyHero = activePageSections.find(
+    (s) =>
+      s &&
+      !s.isHidden &&
+      ![
+        'Header',
+        'AnnouncementBar',
+        'UtilityBar',
+        'CategoryBar',
+        'CustomHeaderRow',
+        'Footer',
+        'FooterMain',
+        'FooterBottom',
+        'FooterTrust',
+        'FooterNewsletter',
+        'FooterSocial',
+        'FooterApp',
+        'FooterContact',
+        'FooterPayment',
+        'FooterSeo',
+        'FooterCategoryLinks',
+      ].includes(s.type)
+  );
+  const firstHeroExtend = Boolean(firstBodyHero?.props?.extendBehindHeader);
+  const heroHasBackdrop = Boolean(
+    firstBodyHero?.props?.bgImage ||
+      (firstBodyHero?.props?.selectedLayout === 'full-bleed' && firstBodyHero?.props?.image) ||
+      (firstBodyHero?.props?.layout === 'full-bleed' && firstBodyHero?.props?.image)
+  );
+  const isHexDark = (hex?: string): boolean => {
+    if (!hex || typeof hex !== 'string') return false;
+    const clean = hex.trim().replace('#', '');
+    if (!/^[0-9a-fA-F]{3,6}$/.test(clean)) return false;
+    const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+    const r = parseInt(full.slice(0, 2), 16);
+    const g = parseInt(full.slice(2, 4), 16);
+    const b = parseInt(full.slice(4, 6), 16);
+    return 0.299 * r + 0.587 * g + 0.114 * b < 140;
+  };
+  const heroSurfaceColor =
+    (firstBodyHero?.props?.bgColor && firstBodyHero.props.bgColor !== 'inherit'
+      ? firstBodyHero.props.bgColor
+      : undefined) ||
+    firstBodyHero?.props?.backgroundColor ||
+    palette?.background?.background;
+  const heroIsDark = heroHasBackdrop || isHexDark(heroSurfaceColor);
+
+  const isOverlayActive = !isSideRail && (isTransparent || Boolean(row.layout?.overlayHero) || firstHeroExtend);
+  const transparentScrollBehavior = row.styling?.transparentScrollBehavior || 'blur';
+  const isScrollPreviewActive = isScrolled || Boolean(row.styling?.previewScrolled);
+  const isOverlayScrolled = isOverlayActive && transparentScrollBehavior !== 'transparent' && isScrollPreviewActive;
+
+  const baseBgColor = isFloating
+    ? (row.styling?.bgGlass ? 'rgba(255, 255, 255, 0.88)' : row.styling?.bgColor || '#ffffff')
     : row.styling?.bgColor || themeSurface;
-  const textColor = row.styling?.textColor || '#0f172a';
+  const rawConfiguredText = row.styling?.textColor;
+  const baseTextColor = rawConfiguredText || '#0f172a';
+  const overlayInitialTextColor =
+    row.styling?.overlayTextColor && row.styling.overlayTextColor !== 'inherit'
+      ? row.styling.overlayTextColor
+      : heroIsDark
+      ? '#ffffff'
+      : baseTextColor;
+
+  const defaultBlurBg = heroIsDark ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.82)';
+  const defaultBlurText = heroIsDark ? '#ffffff' : '#0f172a';
+
+  const effectiveBgColor = isOverlayActive
+    ? !isScrollPreviewActive || transparentScrollBehavior === 'transparent'
+      ? isFloating
+        ? heroIsDark
+          ? 'rgba(15, 23, 42, 0.35)'
+          : 'rgba(255, 255, 255, 0.78)'
+        : 'transparent'
+      : transparentScrollBehavior === 'blur'
+      ? (row.styling?.scrolledBgColor || defaultBlurBg)
+      : (row.styling?.scrolledBgColor || '#ffffff')
+    : baseBgColor;
+
+  const effectiveTextColor = isOverlayActive
+    ? !isScrollPreviewActive || transparentScrollBehavior === 'transparent'
+      ? overlayInitialTextColor
+      : transparentScrollBehavior === 'solid'
+      ? (row.styling?.scrolledTextColor || '#0f172a')
+      : (row.styling?.scrolledTextColor || defaultBlurText)
+    : baseTextColor;
+
+  const bgColor = effectiveBgColor;
+  const textColor = effectiveTextColor;
   const borderColor = row.styling?.borderColor || themeBorder;
+  const borderWidth = Math.max(1, Math.min(8, Number(row.styling?.borderBottomWidth ?? 1)));
+  const borderStyle = row.styling?.borderBottomStyle || 'solid';
+  const scrolledBorderColor =
+    row.styling?.scrolledBorderColor ||
+    (transparentScrollBehavior === 'blur' && isOverlayScrolled ? 'rgba(255, 255, 255, 0.16)' : borderColor);
+  const showScrolledBorder = row.styling?.scrolledBorderBottom !== false;
+
+  const resolveHeaderShadow = (preset?: string): string => {
+    switch (preset) {
+      case 'soft':
+        return '0 2px 8px rgba(15, 23, 42, 0.06)';
+      case 'medium':
+        return '0 6px 18px rgba(15, 23, 42, 0.10)';
+      case 'strong':
+        return '0 12px 28px rgba(15, 23, 42, 0.16)';
+      case 'none':
+      default:
+        return 'none';
+    }
+  };
+
+  const effectiveBlur =
+    isOverlayScrolled && transparentScrollBehavior === 'blur'
+      ? `blur(${row.styling?.scrolledBlurPx ?? 16}px)`
+      : isOverlayActive && isFloating
+      ? 'blur(12px)'
+      : isFloating || row.styling?.bgGlass
+      ? 'blur(16px)'
+      : undefined;
+
+  const effectiveBorderBottom =
+    isOverlayActive && (!isScrollPreviewActive || transparentScrollBehavior === 'transparent')
+      ? (isFloating ? `${borderWidth}px ${borderStyle} rgba(255, 255, 255, 0.28)` : 'none')
+      : isOverlayScrolled
+      ? (showScrolledBorder ? `${borderWidth}px ${borderStyle} ${scrolledBorderColor}` : 'none')
+      : isScrollPreviewActive && !isOverlayActive && globalSettings?.stickyHeader !== false
+      ? (showScrolledBorder ? `${borderWidth}px ${borderStyle} ${scrolledBorderColor}` : 'none')
+      : isFloating
+      ? (row.styling?.borderBottom !== false ? `${borderWidth}px ${borderStyle} ${borderColor}` : 'none')
+      : row.styling?.borderBottom !== false
+      ? `${borderWidth}px ${borderStyle} ${borderColor}`
+      : 'none';
+
+  const effectiveBoxShadow =
+    isFloating && (!row.styling?.shadow || row.styling?.shadow === 'none')
+      ? '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)'
+      : isOverlayScrolled || (isScrollPreviewActive && !isOverlayActive && globalSettings?.stickyHeader !== false)
+      ? resolveHeaderShadow(row.styling?.scrolledShadow || (isOverlayScrolled ? 'medium' : 'soft'))
+      : resolveHeaderShadow(row.styling?.shadow || 'none');
+
+  const editableCls = isEditorInteractive ? styles.elementEditable : '';
+  const handleHoverEnter = (id: string) => {
+    if (isEditorInteractive) setHoveredElementId(id);
+  };
+  const handleHoverLeave = () => {
+    if (isEditorInteractive) setHoveredElementId(null);
+  };
   const backgroundImage = row.styling?.bgType === 'gradient'
     ? row.styling.bgGradient
     : row.styling?.bgType === 'image' && row.styling.bgImage
@@ -252,10 +476,15 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
       ? row.layout?.tabletHeight
       : row.layout?.desktopHeight;
   const height = `${responsiveHeight || row.layout?.height || 64}px`;
-  const horizontalPadding = row.layout?.responsivePadding?.[device]?.left ?? row.layout?.paddingX ?? 24;
+  const horizontalPadding =
+    device === 'mobile'
+      ? (row.layout?.mobilePaddingX ?? row.layout?.responsivePadding?.mobile?.left ?? 12)
+      : device === 'tablet'
+      ? (row.layout?.tabletPaddingX ?? row.layout?.responsivePadding?.tablet?.left ?? 20)
+      : (row.layout?.desktopPaddingX ?? row.layout?.responsivePadding?.desktop?.left ?? row.layout?.paddingX ?? 24);
 
   const renderSearch = () => {
-    if (!searchEl) return null;
+    if (!searchEl || searchEl.isVisible === false) return null;
     const isSelected =
       isEditingHeader &&
       store.selectedTarget.type === 'element' &&
@@ -264,31 +493,118 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
     const searchProps = searchEl.props || {};
 
     const responsiveArrangement = row.layout?.responsiveArrangement?.[device as 'desktop' | 'tablet' | 'mobile'];
-    const isCenterSlot = Boolean(responsiveArrangement?.center?.includes('search'));
+    const isCenterSlot = Boolean(
+      responsiveArrangement?.center?.includes('search') ||
+        responsiveArrangement?.center?.includes(searchEl.id),
+    );
+    const hasExplicitMode = Boolean(searchProps.mode);
     const isLargeSearch =
-      isCenterSlot ||
-      variantId === 'prominent-search' ||
-      row.layout?.arrangementId === 'search-center' ||
-      row.layout?.searchPosition === 'center' ||
       searchProps.mode === 'large-inline' ||
       searchProps.mode === 'inline' ||
-      searchProps.mode === 'command';
+      searchProps.mode === 'command' ||
+      (!hasExplicitMode &&
+        (isCenterSlot ||
+          variantId === 'prominent-search' ||
+          row.layout?.arrangementId === 'search-center' ||
+          row.layout?.searchPosition === 'center'));
+
+    const resolvedIconSize = Number(searchProps.iconSize) || (isLargeSearch ? 17 : 20);
+    const customIconClr =
+      searchProps.iconColor && searchProps.iconColor !== 'inherit'
+        ? searchProps.iconColor
+        : isLargeSearch
+        ? '#64748b'
+        : textColor;
+    const searchIconNode = (
+      <RenderedPlatformIcon
+        iconType={searchProps.iconType || 'search'}
+        customIconUrl={searchProps.customIconUrl}
+        size={resolvedIconSize}
+        color={customIconClr}
+      />
+    );
 
     if (isLargeSearch) {
+      const barStyle = searchProps.barStyle || 'modern';
+      const isPill = barStyle === 'pill';
+      const isUnderline = barStyle === 'underline';
+      const isFilled = barStyle === 'filled';
+      const isGlass = barStyle === 'glass';
+
+      const barHeight = Number(searchProps.barHeight) || 40;
+      const barRadius = isPill
+        ? 999
+        : isUnderline
+        ? 0
+        : Number(searchProps.radius ?? 8);
+      const widthPreset = searchProps.barWidth || (isCenterSlot ? 'wide' : 'balanced');
+      const targetWidth =
+        device === 'mobile'
+          ? '100%'
+          : widthPreset === 'compact'
+          ? '210px'
+          : widthPreset === 'balanced'
+          ? '300px'
+          : widthPreset === 'wide'
+          ? '460px'
+          : widthPreset === 'full'
+          ? '100%'
+          : `${Number(searchProps.customWidthPx) || 300}px`;
+
+      const defaultBarBg = isGlass
+        ? 'rgba(255, 255, 255, 0.18)'
+        : isFilled
+        ? '#f1f5f9'
+        : isUnderline
+        ? 'transparent'
+        : '#f8fafc';
+      const barBg =
+        searchProps.barBgColor && searchProps.barBgColor !== 'inherit'
+          ? searchProps.barBgColor
+          : defaultBarBg;
+      const barText =
+        searchProps.barTextColor && searchProps.barTextColor !== 'inherit'
+          ? searchProps.barTextColor
+          : isGlass && effectiveTextColor === '#ffffff'
+          ? 'rgba(255, 255, 255, 0.9)'
+          : '#64748b';
+      const barBorder =
+        searchProps.barBorderColor && searchProps.barBorderColor !== 'inherit'
+          ? searchProps.barBorderColor
+          : isGlass
+          ? 'rgba(255, 255, 255, 0.35)'
+          : isFilled
+          ? 'transparent'
+          : '#cbd5e1';
+
+      const showSubmitBtn = searchProps.showSubmitButton !== false;
+      const submitVariant = searchProps.submitVariant || 'solid';
+      const submitBg =
+        searchProps.buttonBgColor && searchProps.buttonBgColor !== 'inherit'
+          ? searchProps.buttonBgColor
+          : brandPrimary;
+      const submitText =
+        searchProps.buttonTextColor && searchProps.buttonTextColor !== 'inherit'
+          ? searchProps.buttonTextColor
+          : '#ffffff';
+      const iconRight = searchProps.iconPosition === 'right';
+
       return (
         <div
           id="header-search-element"
-          className={`${styles.elementEditable} ${isSelected ? styles.elementSelected : isHovered ? styles.elementHovered : ''}`}
+          className={`${editableCls} ${isSelected ? styles.elementSelected : isHovered ? styles.elementHovered : ''}`}
           onClick={(event) => handleElementClick(event, searchEl)}
-          onMouseEnter={() => setHoveredElementId(searchEl.id)}
-          onMouseLeave={() => setHoveredElementId(null)}
+          onMouseEnter={() => handleHoverEnter(searchEl.id)}
+          onMouseLeave={handleHoverLeave}
           style={{
             display: 'flex',
             alignItems: 'center',
-            width: '100%',
-            maxWidth: isCenterSlot ? '640px' : '360px',
+            width: widthPreset === 'full' || isCenterSlot ? '100%' : targetWidth,
+            maxWidth: widthPreset === 'full' ? '640px' : targetWidth,
+            minWidth: device === 'mobile' ? '140px' : '180px',
             margin: isCenterSlot ? '0 auto' : undefined,
             cursor: isEditorInteractive ? 'pointer' : 'default',
+            flexShrink: 1,
           }}
         >
           <div
@@ -296,29 +612,46 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
               display: 'flex',
               alignItems: 'center',
               width: '100%',
-              height: '42px',
-              backgroundColor: '#f8fafc',
-              border: `1.5px solid ${isSelected ? brandPrimary : '#cbd5e1'}`,
-              borderRadius: `${searchProps.radius ?? 8}px`,
-              padding: '0 4px 0 14px',
-              gap: '10px',
-              boxShadow: isSelected ? `0 0 0 3px rgba(37, 99, 235, 0.15)` : '0 1px 3px rgba(0,0,0,0.04)',
+              height: `${barHeight}px`,
+              backgroundColor: barBg,
+              backdropFilter: isGlass ? 'blur(12px)' : undefined,
+              WebkitBackdropFilter: isGlass ? 'blur(12px)' : undefined,
+              border: isUnderline
+                ? 'none'
+                : `1.5px solid ${isSelected ? brandPrimary : barBorder}`,
+              borderBottom: isUnderline
+                ? `1.5px solid ${isSelected ? brandPrimary : barBorder}`
+                : `1.5px solid ${isSelected ? brandPrimary : barBorder}`,
+              borderRadius: `${barRadius}px`,
+              padding: isUnderline
+                ? '0 4px'
+                : showSubmitBtn && !isUnderline
+                ? '0 4px 0 12px'
+                : '0 12px',
+              gap: '8px',
+              boxShadow: isSelected
+                ? '0 0 0 3px rgba(37, 99, 235, 0.15)'
+                : isUnderline || isFilled
+                ? 'none'
+                : '0 1px 2px rgba(0,0,0,0.04)',
               transition: 'all 0.15s ease',
               overflow: 'hidden',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', color: '#64748b', flexShrink: 0 }}>
-              <Search size={18} />
-            </div>
+            {!iconRight && (
+              <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                {searchIconNode}
+              </div>
+            )}
 
-            {searchProps.showCategoryFilter !== false && (
+            {searchProps.showCategoryFilter === true && (
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '4px',
-                  padding: '4px 8px',
-                  backgroundColor: '#f1f5f9',
+                  padding: '3px 8px',
+                  backgroundColor: isFilled ? '#ffffff' : '#f1f5f9',
                   borderRadius: '4px',
                   fontSize: '11px',
                   fontWeight: 600,
@@ -337,69 +670,140 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
               style={{
                 flex: 1,
                 fontSize: '13px',
-                color: '#64748b',
+                color: barText,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
               }}
             >
-              {searchProps.placeholder || 'Search products, collections, brands...'}
+              {searchProps.placeholder || 'Search products, collections...'}
             </div>
 
+            {iconRight && !showSubmitBtn && (
+              <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                {searchIconNode}
+              </div>
+            )}
+
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-              <span
-                style={{
-                  display: device === 'desktop' ? 'inline-flex' : 'none',
-                  alignItems: 'center',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: '#94a3b8',
-                  padding: '2px 6px',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '4px',
-                }}
-              >
-                ⌘K
-              </span>
-              <button
-                type="button"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '0 16px',
-                  height: '34px',
-                  backgroundColor: brandPrimary,
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: `${Math.max(4, (searchProps.radius ?? 8) - 2)}px`,
-                  fontSize: '12.5px',
-                  fontWeight: 700,
-                  cursor: isEditorInteractive ? 'pointer' : 'default',
-                  gap: '6px',
-                }}
-              >
-                <span>Search</span>
-              </button>
+              {Boolean(searchProps.showShortcut) && device === 'desktop' && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    fontSize: '10.5px',
+                    fontWeight: 600,
+                    color: '#94a3b8',
+                    padding: '2px 6px',
+                    backgroundColor: isGlass ? 'rgba(255,255,255,0.16)' : '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '4px',
+                  }}
+                >
+                  ⌘K
+                </span>
+              )}
+              {showSubmitBtn && !isUnderline && (
+                <button
+                  type="button"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: submitVariant === 'icon-only' ? '0 9px' : '0 13px',
+                    height: `${Math.max(26, barHeight - 8)}px`,
+                    backgroundColor:
+                      submitVariant === 'subtle' ? 'rgba(15, 23, 42, 0.08)' : submitBg,
+                    color: submitVariant === 'subtle' ? '#0f172a' : submitText,
+                    border: 'none',
+                    borderRadius: isPill ? '999px' : `${Math.max(4, barRadius - 2)}px`,
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: isEditorInteractive ? 'pointer' : 'default',
+                    gap: '5px',
+                  }}
+                >
+                  {submitVariant === 'icon-only' ? (
+                    <RenderedPlatformIcon
+                      iconType={searchProps.iconType || 'search'}
+                      customIconUrl={searchProps.customIconUrl}
+                      size={14}
+                      color={submitText}
+                    />
+                  ) : (
+                    <span>{searchProps.submitLabel || 'Search'}</span>
+                  )}
+                </button>
+              )}
             </div>
           </div>
         </div>
       );
     }
 
-    const searchIcon = searchProps.iconUrl ? <img src={searchProps.iconUrl} alt="" style={{ width: 18, height: 18, objectFit: 'contain' }} /> : searchProps.iconType === 'command' ? <span style={{ fontSize: 16, lineHeight: 1 }}>⌘</span> : <Search size={18} />;
+    const triggerStyle = searchProps.triggerStyle || 'icon';
+    const triggerLabel = searchProps.triggerLabel || (searchProps.showLabel ? searchProps.placeholder || 'Search' : '');
+    const isTriggerPill = triggerStyle === 'pill';
+    const isTriggerBordered = triggerStyle === 'bordered';
+
     return (
       <div
         id="header-search-element"
-        className={`${styles.elementEditable} ${isSelected ? styles.elementSelected : isHovered ? styles.elementHovered : ''}`}
+        className={`${editableCls} ${isSelected ? styles.elementSelected : isHovered ? styles.elementHovered : ''}`}
         onClick={(event) => handleElementClick(event, searchEl)}
-        onMouseEnter={() => setHoveredElementId(searchEl.id)}
-        onMouseLeave={() => setHoveredElementId(null)}
-        style={{ display: 'flex', alignItems: 'center', minWidth: 0, cursor: isEditorInteractive ? 'pointer' : 'default' }}
+        onMouseEnter={() => handleHoverEnter(searchEl.id)}
+        onMouseLeave={handleHoverLeave}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          minWidth: 0,
+          cursor: isEditorInteractive ? 'pointer' : 'default',
+        }}
       >
-        <button type="button" className={styles.iconBtn} title="Search" aria-label="Search" style={{ color: textColor }}>
-          {searchIcon}
+        <button
+          type="button"
+          className={styles.iconBtn}
+          title="Search"
+          aria-label="Search"
+          style={{
+            color: customIconClr === '#64748b' ? textColor : customIconClr,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: isTriggerPill
+              ? '5px 12px'
+              : isTriggerBordered
+              ? '5px 7px'
+              : device === 'mobile'
+              ? '3px 4px'
+              : '4px 5px',
+            borderRadius: isTriggerPill ? '999px' : '7px',
+            border:
+              isTriggerPill || isTriggerBordered
+                ? `1px solid ${searchProps.barBorderColor && searchProps.barBorderColor !== 'inherit' ? searchProps.barBorderColor : borderColor}`
+                : 'none',
+            backgroundColor: isTriggerPill
+              ? searchProps.barBgColor && searchProps.barBgColor !== 'inherit'
+                ? searchProps.barBgColor
+                : 'rgba(148, 163, 184, 0.12)'
+              : 'transparent',
+            fontSize: '12px',
+            fontWeight: 500,
+          }}
+        >
+          <RenderedPlatformIcon
+            iconType={searchProps.iconType || 'search'}
+            customIconUrl={searchProps.customIconUrl}
+            size={Number(searchProps.iconSize) || (isTriggerPill ? 15 : 20)}
+            color={
+              searchProps.iconColor && searchProps.iconColor !== 'inherit'
+                ? searchProps.iconColor
+                : textColor
+            }
+          />
+          {(isTriggerPill || Boolean(searchProps.showLabel)) && (
+            <span style={{ whiteSpace: 'nowrap' }}>{triggerLabel || 'Search'}</span>
+          )}
         </button>
       </div>
     );
@@ -416,10 +820,10 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
     return (
       <button
         type="button"
-        className={`${styles.elementEditable} ${isSelected ? styles.elementSelected : isHovered ? styles.elementHovered : ''}`}
-        onClick={(event) => { event.stopPropagation(); handleElementClick(event, ctaEl); }}
-        onMouseEnter={() => setHoveredElementId(ctaEl.id)}
-        onMouseLeave={() => setHoveredElementId(null)}
+        className={`${editableCls} ${isSelected ? styles.elementSelected : isHovered ? styles.elementHovered : ''}`}
+        onClick={(event) => { if (isEditorInteractive) { event.stopPropagation(); handleElementClick(event, ctaEl); } }}
+        onMouseEnter={() => handleHoverEnter(ctaEl.id)}
+        onMouseLeave={handleHoverLeave}
         style={{ border: `1px solid ${brandPrimary}`, borderRadius: `${ctaProps.radius || 7}px`, padding: '8px 14px', background: ctaProps.variant === 'outline' ? 'transparent' : brandPrimary, color: ctaProps.variant === 'outline' ? brandPrimary : '#ffffff', fontSize: '12px', fontWeight: 700, cursor: isEditorInteractive ? 'pointer' : 'default', whiteSpace: 'nowrap' }}
       >
         {ctaProps.text || ctaProps.label || 'Shop Now'}
@@ -501,17 +905,17 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
     return (
       <div
         id="header-logo-element"
-        className={`${styles.elementEditable} ${
+        className={`${editableCls} ${
           isElSelected ? styles.elementSelected : isElHovered ? styles.elementHovered : ''
         }`}
         onClick={(e) => handleElementClick(e, logoEl)}
-        onMouseEnter={() => setHoveredElementId(logoEl.id)}
-        onMouseLeave={() => setHoveredElementId(null)}
+        onMouseEnter={() => handleHoverEnter(logoEl.id)}
+        onMouseLeave={handleHoverLeave}
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: logoGap,
-          cursor: 'pointer',
+          cursor: isEditorInteractive ? 'pointer' : 'default',
           flexShrink: 0,
         }}
       >
@@ -607,21 +1011,31 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
     const isElHovered = hoveredElementId === navEl.id;
 
     const items = customItems || normalizedNavItems;
+    const navProps = navEl?.props || {};
+    const navFontSize = Number(navProps.fontSize) || row.styling?.fontSize || 14;
+    const navFontWeight = Number(navProps.fontWeight) || row.styling?.fontWeight || 600;
+    const navGap = Number(navProps.itemGap) || row.layout?.desktopGap || row.layout?.gap || 22;
+    const navColor = navProps.color && navProps.color !== 'inherit' ? navProps.color : textColor;
+    const navHoverColor = navProps.hoverColor && navProps.hoverColor !== 'inherit'
+      ? navProps.hoverColor
+      : 'var(--theme-brand-primary, #2563eb)';
+    const navLetterSpacing = navProps.letterSpacing !== undefined ? `${navProps.letterSpacing}px` : 'normal';
+    const navTextTransform = navProps.textTransform || 'none';
 
     return (
       <nav
         id="header-nav-element"
-        className={`${styles.elementEditable} ${
+        className={`${editableCls} ${
           isElSelected ? styles.elementSelected : isElHovered ? styles.elementHovered : ''
         }`}
         onClick={(e) => handleElementClick(e, navEl)}
-        onMouseEnter={() => setHoveredElementId(navEl.id)}
-        onMouseLeave={() => setHoveredElementId(null)}
+        onMouseEnter={() => handleHoverEnter(navEl.id)}
+        onMouseLeave={handleHoverLeave}
         style={{
           display: 'flex',
           alignItems: isSideRail ? 'flex-start' : 'center',
           flexDirection: isSideRail ? 'column' : 'row',
-          gap: isSideRail ? '12px' : `${row.layout?.desktopGap ?? row.layout?.gap ?? 20}px`,
+          gap: isSideRail ? '12px' : `${navGap}px`,
           padding: '4px 8px',
           width: isSideRail ? '100%' : 'auto',
         }}
@@ -637,6 +1051,14 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
             >
               <a
                 href={item.href || '#'}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.color = navHoverColor;
+                  e.currentTarget.style.opacity = '1';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.color = navColor;
+                  e.currentTarget.style.opacity = '0.92';
+                }}
                 onClick={(e) => {
                   if (isEditorInteractive) {
                     e.preventDefault();
@@ -650,13 +1072,16 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
-                  fontSize: `${row.styling?.fontSize || 14}px`,
-                  fontWeight: row.styling?.fontWeight || 600,
-                  color: textColor,
+                  fontSize: `${navFontSize}px`,
+                  fontWeight: navFontWeight,
+                  letterSpacing: navLetterSpacing,
+                  textTransform: navTextTransform as any,
+                  color: navColor,
                   textDecoration: 'none',
                   padding: '6px 0',
-                  opacity: 0.9,
-                  transition: 'opacity 0.15s ease',
+                  opacity: 0.92,
+                  transition: 'opacity 0.15s ease, color 0.15s ease',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 <span>{item.label}</span>
@@ -770,12 +1195,12 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
     return (
       <div
         id="header-actions-element"
-        className={`${styles.elementEditable} ${
+        className={`${editableCls} ${
           isActionsSelected ? styles.elementSelected : isActionsHovered ? styles.elementHovered : ''
         }`}
         onClick={(e) => actionsEl && handleElementClick(e, actionsEl)}
-        onMouseEnter={() => actionsEl && setHoveredElementId(actionsEl.id)}
-        onMouseLeave={() => setHoveredElementId(null)}
+        onMouseEnter={() => actionsEl && handleHoverEnter(actionsEl.id)}
+        onMouseLeave={handleHoverLeave}
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -842,58 +1267,464 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
     );
   };
 
-  const renderMenuTrigger = () => (
-    (menuEl?.isVisible !== false && (menuEl || variantId === 'minimal-hamburger')) ?
-    <button
-      type="button"
-      className={styles.iconBtn}
-      onClick={(event) => {
-        event.stopPropagation();
-        if (menuEl) handleElementClick(event, menuEl);
-        else handleRowClick(event);
-        setMobileDrawerOpen(true);
-      }}
-      title="Open Menu"
-      aria-label="Open Menu"
-      style={{ color: textColor }}
-    >
-      <Menu size={20} />
-    </button> : null
-  );
+  const renderMenuTrigger = () => {
+    if (!menuEl && variantId !== 'minimal-hamburger' && device !== 'mobile') return null;
+    if (menuEl?.isVisible === false) return null;
+    const mProps = menuEl?.props || {};
+    const isMenuSelected = menuEl ? isElSelectedById(menuEl) : false;
+    const isMenuHovered = menuEl ? hoveredElementId === menuEl.id : false;
+    const mColor = mProps.colorMode === 'custom' && mProps.color ? mProps.color : textColor;
+
+    return (
+      <button
+        type="button"
+        className={`${styles.iconBtn} ${editableCls} ${
+          isMenuSelected ? styles.elementSelected : isMenuHovered ? styles.elementHovered : ''
+        }`}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (isEditorInteractive) {
+            setPinnedDrawerOpen(false);
+            setMobileDrawerOpen(false);
+            if (menuEl) handleElementClick(event, menuEl);
+            else handleRowClick(event);
+          } else {
+            setMobileDrawerOpen((prev) => !prev);
+          }
+        }}
+        onMouseEnter={() => menuEl && handleHoverEnter(menuEl.id)}
+        onMouseLeave={handleHoverLeave}
+        title={mProps.label || 'Open Menu'}
+        aria-label={mProps.label || 'Open Menu'}
+        style={{
+          color: mColor,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '5px',
+          padding: device === 'mobile' ? '3px 4px' : '4px 5px',
+          borderRadius: '7px',
+        }}
+      >
+        <RenderedPlatformIcon
+          iconType={mProps.iconType || 'menu'}
+          customIconUrl={mProps.customIconUrl}
+          size={Number(mProps.iconSize) || 20}
+          color={mColor}
+        />
+        {mProps.showLabel && mProps.label && (
+          <span style={{ fontSize: '12px', fontWeight: 600 }}>{mProps.label}</span>
+        )}
+      </button>
+    );
+  };
+
+  const isElSelectedById = (el: HeaderElement) =>
+    isEditingHeader &&
+    store.selectedTarget.type === 'element' &&
+    store.selectedTarget.editorType === 'header' &&
+    store.selectedTarget.elementId === el.id;
+
+  // ── Individual Icon Block Renderer (replaces monolithic Action Container) ──
+  const renderIconBlock = (el: HeaderElement) => {
+    if (el.isVisible === false) return null;
+    const p = el.props || {};
+    const isSel = isElSelectedById(el);
+    const isHov = hoveredElementId === el.id;
+    const fallbackIcon =
+      el.type === 'icon-cart' || el.type === 'cart'
+        ? 'shopping-bag'
+        : el.type === 'icon-wishlist' || el.type === 'wishlist'
+        ? 'heart'
+        : el.type === 'icon-account' || el.type === 'account'
+        ? 'user'
+        : 'sparkles';
+    const iconType = p.iconType || fallbackIcon;
+    const iconSize = Number(p.iconSize) || 20;
+    const iconColor = p.colorMode === 'custom' && p.color ? p.color : textColor;
+    const showBadge = Boolean(p.showBadge && (p.badgeCount !== undefined && p.badgeCount !== ''));
+    const badgeBg = p.badgeBgColor || brandPrimary;
+    const badgeText = p.badgeTextColor || '#ffffff';
+
+    return (
+      <button
+        key={el.id}
+        type="button"
+        className={`${styles.iconBtn} ${editableCls} ${
+          isSel ? styles.elementSelected : isHov ? styles.elementHovered : ''
+        }`}
+        title={p.label || el.name}
+        aria-label={p.label || el.name}
+        onClick={(e) => handleElementClick(e, el)}
+        onMouseEnter={() => handleHoverEnter(el.id)}
+        onMouseLeave={handleHoverLeave}
+        style={{
+          position: 'relative',
+          color: iconColor,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '5px',
+          padding: device === 'mobile' ? '3px 4px' : '4px 5px',
+          borderRadius: '7px',
+          transition: 'transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease',
+        }}
+      >
+        <RenderedPlatformIcon
+          iconType={iconType}
+          customIconUrl={p.customIconUrl}
+          size={iconSize}
+          color={iconColor}
+        />
+        {p.showLabel && p.label && (
+          <span style={{ fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap' }}>
+            {p.label}
+          </span>
+        )}
+        {showBadge && (
+          <span
+            style={{
+              position: 'absolute',
+              top: '-2px',
+              right: p.showLabel ? '-4px' : '-2px',
+              background: badgeBg,
+              color: badgeText,
+              fontSize: '10px',
+              fontWeight: 700,
+              borderRadius: '9999px',
+              padding: '1px 5px',
+              minWidth: '16px',
+              textAlign: 'center',
+              lineHeight: 1.3,
+            }}
+          >
+            {p.badgeCount}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  // ── Generic Block Renderer (supports recursive Group nesting + all block types) ──
+  const renderDynamicElement = (el: HeaderElement): React.ReactNode => {
+    if (!el || el.isVisible === false) return null;
+    const p = el.props || {};
+    const isSel = isElSelectedById(el);
+    const isHov = hoveredElementId === el.id;
+
+    switch (el.type) {
+      case 'group': {
+        return (
+          <div
+            key={el.id}
+            className={`${editableCls} ${
+              isSel ? styles.elementSelected : isHov ? styles.elementHovered : ''
+            }`}
+            onClick={(e) => handleElementClick(e, el)}
+            onMouseEnter={() => handleHoverEnter(el.id)}
+            onMouseLeave={handleHoverLeave}
+            style={{
+              display: 'flex',
+              flexDirection: p.direction === 'column' ? 'column' : 'row',
+              flexWrap: p.wrap ? 'wrap' : 'nowrap',
+              alignItems: p.alignItems || 'center',
+              justifyContent: p.justifyContent || 'flex-start',
+              gap: `${p.gap ?? 12}px`,
+              padding: `${p.paddingY ?? 4}px ${p.paddingX ?? 6}px`,
+              backgroundColor: p.bgColor && p.bgColor !== 'transparent' ? p.bgColor : 'transparent',
+              border: p.borderWidth ? `${p.borderWidth}px solid ${p.borderColor || borderColor}` : 'none',
+              borderRadius: `${p.borderRadius ?? 8}px`,
+              cursor: isEditorInteractive ? 'pointer' : 'default',
+            }}
+          >
+            {(el.children || []).map((child) => renderDynamicElement(child))}
+          </div>
+        );
+      }
+      case 'logo':
+        return <React.Fragment key={el.id}>{renderLogo()}</React.Fragment>;
+      case 'navigation':
+      case 'navigation-menu':
+      case 'primary-nav':
+        return <React.Fragment key={el.id}>{renderNavigation()}</React.Fragment>;
+      case 'search':
+        return <React.Fragment key={el.id}>{renderSearch()}</React.Fragment>;
+      case 'cta':
+        return <React.Fragment key={el.id}>{renderCta()}</React.Fragment>;
+      case 'menu':
+        return <React.Fragment key={el.id}>{renderMenuTrigger()}</React.Fragment>;
+      case 'icon-cart':
+      case 'cart':
+      case 'icon-account':
+      case 'account':
+      case 'icon-wishlist':
+      case 'wishlist':
+      case 'icon-custom':
+        return renderIconBlock(el);
+      case 'actions':
+      case 'action-group':
+        return <React.Fragment key={el.id}>{renderActions()}</React.Fragment>;
+      case 'text':
+      case 'promo-text':
+        return (
+          <div
+            key={el.id}
+            className={`${editableCls} ${
+              isSel ? styles.elementSelected : isHov ? styles.elementHovered : ''
+            }`}
+            onClick={(e) => handleElementClick(e, el)}
+            onMouseEnter={() => handleHoverEnter(el.id)}
+            onMouseLeave={handleHoverLeave}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: `${p.fontSize || 13}px`,
+              fontWeight: p.fontWeight || 500,
+              color: p.color || textColor,
+              padding: '3px 6px',
+              cursor: isEditorInteractive ? 'pointer' : 'default',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {p.showIcon && (
+              <RenderedPlatformIcon
+                iconType={p.iconType || 'sparkles'}
+                customIconUrl={p.customIconUrl}
+                size={14}
+                color={p.color || textColor}
+              />
+            )}
+            <span>{p.text || 'Header Text'}</span>
+          </div>
+        );
+      case 'localization':
+        return (
+          <div
+            key={el.id}
+            className={`${editableCls} ${
+              isSel ? styles.elementSelected : isHov ? styles.elementHovered : ''
+            }`}
+            onClick={(e) => handleElementClick(e, el)}
+            onMouseEnter={() => handleHoverEnter(el.id)}
+            onMouseLeave={handleHoverLeave}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '12px',
+              fontWeight: 600,
+              color: textColor,
+              padding: '4px 8px',
+              borderRadius: '6px',
+              border: `1px solid ${borderColor}`,
+              cursor: isEditorInteractive ? 'pointer' : 'default',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <RenderedPlatformIcon iconType="globe" size={14} color={textColor} />
+            <span>{p.defaultLanguage || 'EN'} · {p.defaultCurrency || 'USD'}</span>
+          </div>
+        );
+      case 'social-links':
+        return (
+          <div
+            key={el.id}
+            className={`${editableCls} ${
+              isSel ? styles.elementSelected : isHov ? styles.elementHovered : ''
+            }`}
+            onClick={(e) => handleElementClick(e, el)}
+            onMouseEnter={() => handleHoverEnter(el.id)}
+            onMouseLeave={handleHoverLeave}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: `${p.gap ?? 10}px`,
+              padding: '4px 6px',
+              cursor: isEditorInteractive ? 'pointer' : 'default',
+            }}
+          >
+            {(p.platforms || ['instagram', 'tiktok']).map((plat: string) => (
+              <span key={plat} style={{ fontSize: '11px', fontWeight: 600, color: textColor, textTransform: 'capitalize' }}>
+                {plat}
+              </span>
+            ))}
+          </div>
+        );
+      case 'divider':
+        return (
+          <div
+            key={el.id}
+            className={`${editableCls} ${
+              isSel ? styles.elementSelected : isHov ? styles.elementHovered : ''
+            }`}
+            onClick={(e) => handleElementClick(e, el)}
+            onMouseEnter={() => handleHoverEnter(el.id)}
+            onMouseLeave={handleHoverLeave}
+            style={{
+              width: `${p.thickness || 1}px`,
+              height: `${p.height || 18}px`,
+              backgroundColor: p.color || borderColor,
+              flexShrink: 0,
+            }}
+          />
+        );
+      case 'spacer':
+        return (
+          <div
+            key={el.id}
+            className={`${editableCls} ${
+              isSel ? styles.elementSelected : isHov ? styles.elementHovered : ''
+            }`}
+            onClick={(e) => handleElementClick(e, el)}
+            style={{
+              flex: p.mode === 'flex' ? '1 1 auto' : undefined,
+              width: p.mode === 'fixed' ? `${p.widthPx || 24}px` : undefined,
+              minWidth: '8px',
+              height: '16px',
+            }}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+
+  // Determine whether primary navigation links are placed below the main navbar row
+  const isNavBelow =
+    row.type === 'primary-nav' &&
+    device !== 'mobile' &&
+    (row.layout?.navPlacement === 'below' || navEl?.props?.placement === 'below');
 
   // ── Render Dynamic Navbar Layout ──
   const renderNavbarLayout = () => {
+    const gapVal = `${row.layout?.[`${device}Gap` as 'desktopGap' | 'tabletGap' | 'mobileGap'] || row.layout?.gap || 16}px`;
+    const iconClusterGap = `${device === 'mobile' ? (row.layout?.mobileIconGap ?? 4) : (row.layout?.iconGap ?? 6)}px`;
+    const activeContainer =
+      device === 'mobile'
+        ? (row.layout?.mobileContainer || row.layout?.container || 'full')
+        : device === 'tablet'
+        ? (row.layout?.tabletContainer || row.layout?.container || 'constrained')
+        : (row.layout?.desktopContainer || row.layout?.container || 'constrained');
+    const maxWidth =
+      activeContainer === 'full' || activeContainer === 'edge-to-edge'
+        ? '100%'
+        : activeContainer === 'boxed'
+        ? '1120px'
+        : '1280px';
+
+    // Custom Section renders Custom HTML + CSS Code directly
+    if (row.type === 'custom-section') {
+      const codeEl = row.elements.find((e) => e.type === 'custom-html');
+      const customHtml =
+        codeEl?.props?.html ??
+        row.props?.customHtml ??
+        '<div class="bb-custom-header-bar"><span>Custom HTML &amp; CSS Header Section</span></div>';
+      const customCss =
+        codeEl?.props?.css ??
+        row.props?.customCss ??
+        '.bb-custom-header-bar { padding: 8px 16px; text-align: center; font-size: 12.5px; font-weight: 600; }';
+      return (
+        <div style={{ width: '100%', maxWidth, margin: '0 auto' }}>
+          {customCss ? <style dangerouslySetInnerHTML={{ __html: customCss }} /> : null}
+          <div id={`custom-header-${row.id}`} dangerouslySetInnerHTML={{ __html: customHtml }} />
+        </div>
+      );
+    }
+
+    // Legacy custom-row fallback
+    if (row.type === 'custom-row' || row.type === 'header-row') {
+      const leftEls = row.elements.filter((e) => (e.zone || 'left') === 'left' && e.isVisible !== false);
+      const centerEls = row.elements.filter((e) => e.zone === 'center' && e.isVisible !== false);
+      const rightEls = row.elements.filter((e) => e.zone === 'right' && e.isVisible !== false);
+      return (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: row.layout?.alignment || 'space-between',
+            width: '100%',
+            maxWidth,
+            margin: '0 auto',
+            gap: gapVal,
+            flexWrap: 'wrap',
+          }}
+        >
+          {leftEls.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: gapVal }}>
+              {leftEls.map((el) => renderDynamicElement(el))}
+            </div>
+          )}
+          {centerEls.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: gapVal, margin: '0 auto' }}>
+              {centerEls.map((el) => renderDynamicElement(el))}
+            </div>
+          )}
+          {rightEls.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: gapVal, marginLeft: 'auto' }}>
+              {rightEls.map((el) => renderDynamicElement(el))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
     const responsiveArrangement = row.layout?.responsiveArrangement?.[device as 'desktop' | 'tablet' | 'mobile'];
     if (responsiveArrangement) {
-      const componentMap: Record<string, () => React.ReactNode> = {
-        logo: renderLogo,
-        navigation: () => renderNavigation(),
-        'navigation-left': () => renderNavigation(normalizedNavItems.slice(0, Math.ceil(normalizedNavItems.length / 2))),
-        'navigation-right': () => renderNavigation(normalizedNavItems.slice(Math.ceil(normalizedNavItems.length / 2))),
-        search: renderSearch,
-        actions: renderActions,
-        cta: renderCta,
-        menu: renderMenuTrigger,
+      const resolveKeyElements = (key: string): React.ReactNode => {
+        // Direct match by element ID (new block architecture)
+        const byId = row.elements.find((e) => e.id === key);
+        if (byId) {
+          if (isNavBelow && (byId.type === 'navigation' || byId.type === 'navigation-menu' || byId.type === 'primary-nav')) {
+            return null;
+          }
+          return renderDynamicElement(byId);
+        }
+        // Fallback legacy string keys
+        if (key === 'logo') return renderLogo();
+        if (key === 'navigation') return isNavBelow ? null : renderNavigation();
+        if (key === 'navigation-left') return isNavBelow ? null : renderNavigation(normalizedNavItems.slice(0, Math.ceil(normalizedNavItems.length / 2)));
+        if (key === 'navigation-right') return isNavBelow ? null : renderNavigation(normalizedNavItems.slice(Math.ceil(normalizedNavItems.length / 2)));
+        if (key === 'search') return renderSearch();
+        if (key === 'cta') return renderCta();
+        if (key === 'menu') return renderMenuTrigger();
+        if (key === 'actions' || key === 'action-group') {
+          const individualIcons = row.elements.filter(
+            (e) => e.type === 'icon-cart' || e.type === 'icon-account' || e.type === 'icon-wishlist' || e.type === 'icon-custom'
+          );
+          if (individualIcons.length > 0) {
+            return individualIcons.map((ic) => renderDynamicElement(ic));
+          }
+          return renderActions();
+        }
+        return null;
       };
+
       const leftKeys = responsiveArrangement.left || [];
-      const centerKeys = responsiveArrangement.center || [];
+      const centerKeys = (responsiveArrangement.center || []).filter(
+        (k) => !(isNavBelow && (k === 'navigation' || k === 'el-nav-links'))
+      );
       const rightKeys = responsiveArrangement.right || [];
 
       const hasLeft = leftKeys.length > 0;
       const hasCenter = centerKeys.length > 0;
       const hasRight = rightKeys.length > 0;
 
-      const gapVal = `${row.layout?.[`${device}Gap` as 'desktopGap' | 'tabletGap' | 'mobileGap'] || row.layout?.gap || 16}px`;
-      const maxWidth =
-        row.layout?.container === 'full' || row.layout?.container === 'edge-to-edge'
-          ? '100%'
-          : row.layout?.container === 'boxed'
-          ? '1120px'
-          : '1280px';
+      const isCompactIconKey = (key: string) => {
+        if (key === 'menu' || key === 'actions') return true;
+        if (key === 'search') {
+          return searchEl?.props?.mode !== 'large-inline' && searchEl?.props?.mode !== 'inline';
+        }
+        const found = row.elements.find((e) => e.id === key);
+        if (!found) return false;
+        if (found.type === 'search') {
+          return found.props?.mode !== 'large-inline' && found.props?.mode !== 'inline';
+        }
+        return ['icon-cart', 'icon-account', 'icon-wishlist', 'icon-custom', 'menu', 'divider'].includes(found.type);
+      };
 
       const renderSlot = (slot: keyof HeaderSlotArrangement, customJustify?: string, customStyle?: React.CSSProperties) => {
-        const keys = responsiveArrangement[slot] || [];
+        const keys = slot === 'center' ? centerKeys : (responsiveArrangement[slot] || []);
         if (keys.length === 0) return null;
+        const hasMostlyIcons = keys.every(isCompactIconKey);
         return (
           <div
             key={slot}
@@ -901,16 +1732,15 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: customJustify || (slot === 'left' ? 'flex-start' : slot === 'right' ? 'flex-end' : 'center'),
-              gap: gapVal,
+              gap: hasMostlyIcons ? iconClusterGap : gapVal,
               minWidth: 0,
               flex: slot === 'center' && !customJustify ? 1 : '0 1 auto',
               ...customStyle,
             }}
           >
-            {keys.map((componentKey) => {
-              const renderComponent = componentMap[componentKey];
-              return renderComponent ? <React.Fragment key={componentKey}>{renderComponent()}</React.Fragment> : null;
-            })}
+            {keys.map((componentKey) => (
+              <React.Fragment key={componentKey}>{resolveKeyElements(componentKey)}</React.Fragment>
+            ))}
           </div>
         );
       };
@@ -980,13 +1810,18 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
         );
       }
 
-      // 3B: Centered brand masthead -> symmetrical grid so logo is 100% centered
-      if (centerKeys.includes('logo')) {
+      // 3B: Centered brand masthead or mobile bar -> symmetrical 1fr-auto-1fr grid so logo is dead center
+      const centerHasLogo =
+        device === 'mobile' ||
+        centerKeys.includes('logo') ||
+        centerKeys.includes('el-logo') ||
+        centerKeys.some((k) => row.elements.find((e) => e.id === k)?.type === 'logo');
+      if (centerHasLogo) {
         return (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', width: '100%', maxWidth, margin: '0 auto', gap: '20px' }}>
-            {renderSlot('left', 'flex-start')}
-            {renderSlot('center', 'center')}
-            {renderSlot('right', 'flex-end')}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', width: '100%', maxWidth, margin: '0 auto', gap: device === 'mobile' ? '8px' : '20px' }}>
+            {renderSlot('left', 'flex-start', { minWidth: 0 })}
+            {renderSlot('center', 'center', { justifySelf: 'center' })}
+            {renderSlot('right', 'flex-end', { minWidth: 0 })}
           </div>
         );
       }
@@ -1180,8 +2015,8 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
           isRowSelected && isEditingHeader ? styles.headerRowSelected : ''
         } ${rowHovered && !isRowSelected && isEditingHeader ? styles.headerRowHovered : ''}`}
         onClick={handleRowClick}
-        onMouseEnter={() => setRowHovered(true)}
-        onMouseLeave={() => setRowHovered(false)}
+        onMouseEnter={() => isEditorInteractive && setRowHovered(true)}
+        onMouseLeave={() => isEditorInteractive && setRowHovered(false)}
         style={{
           width: '240px',
           minWidth: '240px',
@@ -1203,119 +2038,614 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
           boxSizing: 'border-box',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {renderLogo()}
           {renderNavigation()}
         </div>
-        <div style={{ borderTop: `1px solid ${borderColor}`, paddingTop: '16px' }}>
-          {renderActions()}
+        <div style={{ borderTop: `1px solid ${borderColor}`, paddingTop: '14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+          {row.elements
+            .filter((e) => e.isVisible !== false && !['logo', 'navigation', 'navigation-menu', 'primary-nav', 'menu'].includes(e.type))
+            .map((el) => renderDynamicElement(el))}
         </div>
       </aside>
     );
   }
 
-  // ── STANDARD / FLOATING / TRANSPARENT NAVBAR ──
+  // ── STANDARD / FLOATING / TRANSPARENT NAVBAR (OR CUSTOM SECTION) ──
+  const isCustomRow = row.type === 'custom-section' || row.type === 'custom-row' || row.type === 'header-row';
+
   return (
     <>
       <header
+        ref={headerRef}
         id={`header-row-${row.id}`}
         data-header-row-id={row.id}
-        data-header-row-type="primary-nav"
+        data-header-row-type={row.type}
         className={`${styles.headerRow} ${isEditorInteractive ? styles.headerRowEditable : ''} ${
           isRowSelected && isEditingHeader ? styles.headerRowSelected : ''
         } ${rowHovered && !isRowSelected && isEditingHeader ? styles.headerRowHovered : ''}`}
         onClick={handleRowClick}
-        onMouseEnter={() => setRowHovered(true)}
-        onMouseLeave={() => setRowHovered(false)}
+        onMouseEnter={() => isEditorInteractive && setRowHovered(true)}
+        onMouseLeave={() => isEditorInteractive && setRowHovered(false)}
         style={{
-          backgroundColor: bgColor,
-          color: textColor,
+          backgroundColor: effectiveBgColor,
+          color: effectiveTextColor,
           minHeight: height,
-          backdropFilter: isFloating || row.styling?.bgGlass ? 'blur(16px)' : undefined,
-          borderBottom: isFloating ? '1px solid rgba(226, 232, 240, 0.85)' : row.styling?.borderBottom !== false ? `1px solid ${borderColor}` : 'none',
-          borderTop: isFloating ? '1px solid rgba(226, 232, 240, 0.85)' : 'none',
-          borderLeft: isFloating ? '1px solid rgba(226, 232, 240, 0.85)' : 'none',
-          borderRight: isFloating ? '1px solid rgba(226, 232, 240, 0.85)' : 'none',
+          backdropFilter: effectiveBlur,
+          WebkitBackdropFilter: effectiveBlur,
+          borderBottom: effectiveBorderBottom,
+          borderTop: isFloating ? (isOverlayActive && !isScrollPreviewActive ? '1px solid rgba(255, 255, 255, 0.28)' : '1px solid rgba(226, 232, 240, 0.85)') : 'none',
+          borderLeft: isFloating ? (isOverlayActive && !isScrollPreviewActive ? '1px solid rgba(255, 255, 255, 0.28)' : '1px solid rgba(226, 232, 240, 0.85)') : 'none',
+          borderRight: isFloating ? (isOverlayActive && !isScrollPreviewActive ? '1px solid rgba(255, 255, 255, 0.28)' : '1px solid rgba(226, 232, 240, 0.85)') : 'none',
           borderRadius: isFloating ? '9999px' : row.styling?.radius ? `${row.styling.radius}px` : 0,
-          boxShadow: isFloating
-            ? '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)'
-            : row.styling?.shadow === 'soft'
-            ? '0 2px 4px rgba(0,0,0,0.04)'
-            : 'none',
+          boxShadow: effectiveBoxShadow,
           maxWidth: isFloating ? 'min(1240px, calc(100% - 32px))' : '100%',
           marginTop: isFloating ? '14px' : 0,
           marginBottom: isFloating ? '14px' : 0,
           marginLeft: isFloating ? 'auto' : 0,
           marginRight: isFloating ? 'auto' : 0,
-          position: globalSettings?.stickyHeader !== false ? 'sticky' : 'relative',
-          top: isFloating ? '14px' : 0,
-          zIndex: 35,
+          position: !isCustomRow && globalSettings?.stickyHeader !== false ? 'sticky' : 'relative',
+          top: !isCustomRow && isFloating ? '14px' : 0,
+          zIndex: isCustomRow ? 34 : 45,
           padding: isFloating ? '0 28px' : `0 ${horizontalPadding}px`,
-          transition: globalSettings.transitions === 'none' ? 'none' : `all ${globalSettings.transitionDuration || 200}ms ${globalSettings.transitionEasing || 'ease'}`,
+          transition: globalSettings.transitions === 'none' ? 'none' : `all ${globalSettings.transitionDuration || 220}ms ${globalSettings.transitionEasing || 'ease'}`,
           display: 'flex',
-          alignItems: 'center',
+          flexDirection: 'column',
+          justifyContent: 'center',
         }}
       >
-        {renderNavbarLayout()}
+        <div style={{ width: '100%', minHeight: height, display: 'flex', alignItems: 'center' }}>
+          {renderNavbarLayout()}
+        </div>
+
+        {/* Navigation Row Positioned Below Main Navbar Strip */}
+        {isNavBelow && navEl?.isVisible !== false && (
+          <div
+            style={{
+              width: '100%',
+              borderTop: `1px solid ${borderColor}`,
+              padding: '8px 0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent:
+                navEl?.props?.alignment === 'left'
+                  ? 'flex-start'
+                  : navEl?.props?.alignment === 'right'
+                  ? 'flex-end'
+                  : 'center',
+            }}
+          >
+            {renderNavigation()}
+          </div>
+        )}
+      {row.styling?.customCss ? (
+        <style id={`header-custom-css-${row.id}`} dangerouslySetInnerHTML={{ __html: row.styling.customCss }} />
+      ) : null}
       </header>
 
-      {/* ── MOBILE DRAWER NAVIGATION ── */}
-      {mobileDrawerOpen && (
-        <div className={styles.mobileDrawerOverlay} onClick={() => setMobileDrawerOpen(false)}>
+      {/* ── MOBILE DRAWER / MENUBAR NAVIGATION (BLOCK-BASED CLICKABLE + HOVER DOTTED OUTLINE) ── */}
+      {(mobileDrawerOpen || isMenubarTargetSelected || pinnedDrawerOpen) && (() => {
+        const mProps = menubarEl?.props || menuEl?.props || {};
+        const drawerBg = mProps.drawerBgColor || '#ffffff';
+        const drawerText = mProps.drawerTextColor || '#0f172a';
+        const drawerLinkColor = mProps.drawerLinkColor || drawerText;
+        const drawerBorderColor = mProps.drawerBorderColor || '#e2e8f0';
+        const drawerFooterBg = mProps.drawerFooterBg || '#f8fafc';
+        const drawerWidthPx = Number(mProps.drawerWidth) || 320;
+        const drawerRadius = Number(mProps.drawerBorderRadius) || 0;
+        const effectiveMenuMode = mProps.drawerMode || menuType || 'drawer';
+        const backdropDim = (mProps.backdropOpacity ?? 55) / 100;
+        const backdropBlurPx = mProps.backdropBlur ?? 4;
+
+        const wishlistEl = row.elements.find((e) => e.type === 'icon-wishlist' || e.type === 'wishlist');
+        const locEl = row.elements.find((e) => e.type === 'localization');
+        const accountEl = row.elements.find((e) => e.type === 'icon-account' || e.type === 'account');
+        const socialEl = row.elements.find((e) => e.type === 'social-links');
+
+        // Independent virtual elements for Menubar Drawer blocks (matches ComponentTreePanel & HeaderUnifiedInspector)
+        const menubarPromoEl: HeaderElement = { id: 'el-menubar-promo', type: 'menubar-promo', name: 'Promo Banner', isVisible: true, props: mProps };
+        const menubarNavEl: HeaderElement = { id: 'el-menubar-nav', type: 'menubar-nav', name: 'Navigation', isVisible: true, props: mProps };
+        const menubarAccountEl: HeaderElement = { id: 'el-menubar-account', type: 'menubar-account', name: 'Account', isVisible: true, props: mProps };
+        const menubarWishlistEl: HeaderElement = { id: 'el-menubar-wishlist', type: 'menubar-wishlist', name: 'Wishlist', isVisible: true, props: mProps };
+        const menubarCtaEl: HeaderElement = { id: 'el-menubar-cta', type: 'menubar-cta', name: 'Button', isVisible: true, props: mProps };
+
+        const removedDrawerItems: string[] = Array.isArray(mProps.removedDrawerItems) ? mProps.removedDrawerItems : [];
+        const drawerShowSearch = mProps.showSearchInDrawer !== false && !removedDrawerItems.includes('el-menubar-search');
+        const drawerShowPromo = Boolean(mProps.showPromoInDrawer) && !removedDrawerItems.includes('el-menubar-promo');
+        const drawerShowAccount = mProps.showAccountInDrawer !== false && !removedDrawerItems.includes('el-menubar-account');
+        const drawerShowWishlist = mProps.showWishlistInDrawer !== false && !removedDrawerItems.includes('el-menubar-wishlist');
+        const drawerShowCta = mProps.showCtaInDrawer !== false && !removedDrawerItems.includes('el-menubar-cta');
+        const drawerShowNav = mProps.showNavInDrawer !== false && !removedDrawerItems.includes('el-menubar-nav');
+        const drawerLinkSize = Number(mProps.drawerLinkSize ?? 15);
+        const drawerLinkWeight = Number(mProps.drawerLinkWeight ?? 600);
+        const drawerLinkGap = Number(mProps.drawerLinkGap ?? 12);
+        const drawerShowDividers = Boolean(mProps.drawerShowDividers);
+        const drawerDividerColor = mProps.drawerDividerColor || drawerBorderColor;
+        const drawerSubLinkColor = mProps.drawerSubLinkColor || '#64748b';
+        const drawerShowSubmenus = mProps.drawerShowSubmenus !== false;
+        const drawerSubmenuMode: 'expanded' | 'accordion' = mProps.drawerSubmenuMode === 'accordion' ? 'accordion' : 'expanded';
+        const drawerNavItems: Array<any> =
+          mProps.drawerNavSource === 'custom' && Array.isArray(mProps.drawerCustomLinks)
+            ? mProps.drawerCustomLinks.map((c: any, idx: number) => ({
+                id: c.id || `drawer-custom-${idx}`,
+                label: c.label || 'Menu Item',
+                href: c.url || c.href || '#',
+                children: [],
+                hasMegaMenu: false,
+              }))
+            : normalizedNavItems;
+
+        const handleDrawerBlockClick = (e: React.MouseEvent, targetEl?: HeaderElement) => {
+          e.stopPropagation();
+          if (isEditorInteractive) {
+            setPinnedDrawerOpen(true);
+            if (targetEl) handleElementClick(e, targetEl);
+          }
+        };
+
+        const blockOutlineStyle = (blockKey: string, el?: HeaderElement): React.CSSProperties => {
+          const selected = el ? isElSelectedById(el) : false;
+          const hovered = hoveredDrawerBlock === blockKey;
+          return {
+            borderRadius: '8px',
+            transition: 'outline 0.12s ease, background-color 0.12s ease',
+            outline: selected
+              ? '2px solid #2563eb'
+              : hovered && isEditorInteractive
+              ? '1.5px dashed #2563eb'
+              : '1.5px solid transparent',
+            outlineOffset: '2px',
+            cursor: isEditorInteractive ? 'pointer' : 'default',
+          };
+        };
+
+        const portalTarget =
+          (typeof document !== 'undefined' && (headerRef.current?.closest('.preview-theme-wrapper') || document.body)) || null;
+
+        const drawerMarkup = (
           <div
-            className={styles.mobileDrawerContent}
-            onClick={(e) => e.stopPropagation()}
-            style={menuType === 'full-screen'
-              ? { width: '100%', height: '100%', maxWidth: 'none', borderRadius: 0 }
-              : menuType === 'bottom-sheet'
-                ? { width: '100%', maxWidth: 'none', alignSelf: 'flex-end', borderRadius: '18px 18px 0 0' }
-                : undefined}
+            className={styles.mobileDrawerOverlay}
+            onClick={() => {
+              setMobileDrawerOpen(false);
+              setPinnedDrawerOpen(false);
+            }}
+            style={{
+              justifyContent: mProps.drawerPosition === 'right' ? 'flex-end' : 'flex-start',
+              backgroundColor: `rgba(15, 23, 42, ${backdropDim})`,
+              backdropFilter: backdropBlurPx > 0 ? `blur(${backdropBlurPx}px)` : 'none',
+              zIndex: 25000,
+            }}
           >
             <div
+              className={styles.mobileDrawerContent}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isEditorInteractive && menubarEl) {
+                  handleElementClick(e, menubarEl);
+                }
+              }}
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '16px 20px',
-                borderBottom: '1px solid #e2e8f0',
+                backgroundColor:
+                  effectiveMenuMode === 'glass'
+                    ? 'rgba(255, 255, 255, 0.78)'
+                    : drawerBg,
+                color: drawerText,
+                backdropFilter: effectiveMenuMode === 'glass' ? 'blur(18px) saturate(160%)' : undefined,
+                WebkitBackdropFilter: effectiveMenuMode === 'glass' ? 'blur(18px) saturate(160%)' : undefined,
+                border:
+                  effectiveMenuMode === 'floating-card'
+                    ? `1px solid ${drawerBorderColor}`
+                    : effectiveMenuMode === 'glass'
+                    ? '1px solid rgba(255, 255, 255, 0.45)'
+                    : undefined,
+                boxShadow:
+                  effectiveMenuMode === 'floating-card'
+                    ? '0 24px 48px rgba(15, 23, 42, 0.22)'
+                    : undefined,
+                margin: effectiveMenuMode === 'floating-card' ? '14px' : undefined,
+                borderRadius:
+                  effectiveMenuMode === 'full-screen'
+                    ? 0
+                    : effectiveMenuMode === 'floating-card'
+                    ? `${Math.max(12, drawerRadius || 16)}px`
+                    : effectiveMenuMode === 'bottom-sheet'
+                    ? '18px 18px 0 0'
+                    : mProps.drawerPosition === 'right'
+                    ? `${drawerRadius}px 0 0 ${drawerRadius}px`
+                    : `0 ${drawerRadius}px ${drawerRadius}px 0`,
+                ...(effectiveMenuMode === 'full-screen'
+                  ? { width: '100%', height: '100%', maxWidth: 'none' }
+                  : effectiveMenuMode === 'bottom-sheet'
+                  ? { width: '100%', maxWidth: 'none', height: 'auto', maxHeight: '82%', alignSelf: 'flex-end' }
+                  : effectiveMenuMode === 'floating-card'
+                  ? { width: `${Math.min(drawerWidthPx, 360)}px`, height: 'calc(100% - 28px)' }
+                  : { width: `${drawerWidthPx}px` }),
               }}
             >
-              <span style={{ fontWeight: 700, fontSize: '16px', color: '#0f172a' }}>Menu</span>
-              <button
-                type="button"
-                onClick={() => setMobileDrawerOpen(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {normalizedNavItems.map((item) => (
-                <div key={item.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
-                  <a
-                    href={item.href}
-                    onClick={() => setMobileDrawerOpen(false)}
-                    style={{ fontSize: '15px', fontWeight: 600, color: '#1e293b', textDecoration: 'none', padding: '8px 0' }}
+              {mProps.showDrawerHeader !== false && (
+                <div
+                  onClick={(e) => handleDrawerBlockClick(e, menubarEl || menuEl)}
+                  onMouseEnter={() => isEditorInteractive && setHoveredDrawerBlock('drawer-header')}
+                  onMouseLeave={() => isEditorInteractive && setHoveredDrawerBlock(null)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '14px 18px',
+                    borderBottom: `1px solid ${drawerBorderColor}`,
+                    ...blockOutlineStyle('drawer-header', menubarEl || menuEl),
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: '15px', color: drawerText }}>
+                    {mProps.drawerTitle || logoEl?.props?.text || 'Menu'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMobileDrawerOpen(false);
+                      setPinnedDrawerOpen(false);
+                    }}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: drawerText }}
                   >
-                    {item.label}
-                  </a>
-                  {item.children?.map((child) => (
-                    <a
-                      key={child.id}
-                      href={child.href}
-                      onClick={() => setMobileDrawerOpen(false)}
-                      style={{ fontSize: '13px', color: '#64748b', textDecoration: 'none', paddingLeft: '12px' }}
-                    >
-                      {child.label}
-                    </a>
-                  ))}
+                    <X size={20} />
+                  </button>
                 </div>
-              ))}
+              )}
+
+              {drawerShowPromo && mProps.promoText && (
+                <div
+                  onClick={(e) => handleDrawerBlockClick(e, menubarPromoEl)}
+                  onMouseEnter={() => isEditorInteractive && setHoveredDrawerBlock('drawer-promo')}
+                  onMouseLeave={() => isEditorInteractive && setHoveredDrawerBlock(null)}
+                  style={{
+                    padding: '8px 18px',
+                    backgroundColor: mProps.promoBgColor || '#eff6ff',
+                    color: mProps.promoTextColor || '#1d4ed8',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    textAlign: 'center',
+                    ...blockOutlineStyle('drawer-promo', menubarPromoEl),
+                  }}
+                >
+                  {mProps.promoText}
+                </div>
+              )}
+
+              {/* Dedicated Search Bar Block Inside Menubar Drawer (independent from Header Search Icon) */}
+              {drawerShowSearch && (() => {
+                const menubarSearchEl: HeaderElement = {
+                  id: 'el-menubar-search',
+                  type: 'menubar-search',
+                  name: 'Search Bar',
+                  isVisible: true,
+                  props: mProps,
+                };
+                const dSearchStyle = mProps.searchStyle || 'outlined';
+                const dSearchRadius = dSearchStyle === 'pill' ? 999 : dSearchStyle === 'underline' ? 0 : Number(mProps.searchRadius ?? 8);
+                const dSearchHeight = Number(mProps.searchHeight) || 40;
+                const dSearchBg =
+                  mProps.searchBgColor && mProps.searchBgColor !== 'inherit'
+                    ? mProps.searchBgColor
+                    : dSearchStyle === 'filled'
+                    ? '#f1f5f9'
+                    : dSearchStyle === 'underline'
+                    ? 'transparent'
+                    : '#f8fafc';
+                const dSearchText =
+                  mProps.searchTextColor && mProps.searchTextColor !== 'inherit'
+                    ? mProps.searchTextColor
+                    : '#64748b';
+                const dSearchBorder =
+                  mProps.searchBorderColor && mProps.searchBorderColor !== 'inherit'
+                    ? mProps.searchBorderColor
+                    : drawerBorderColor;
+                const dSearchIconColor =
+                  mProps.searchIconColor && mProps.searchIconColor !== 'inherit'
+                    ? mProps.searchIconColor
+                    : '#64748b';
+
+                return (
+                  <div style={{ padding: '12px 18px 4px' }}>
+                    <div
+                      onClick={(e) => handleDrawerBlockClick(e, menubarSearchEl)}
+                      onMouseEnter={() => isEditorInteractive && setHoveredDrawerBlock('drawer-search')}
+                      onMouseLeave={() => isEditorInteractive && setHoveredDrawerBlock(null)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        minHeight: `${dSearchHeight}px`,
+                        padding: dSearchStyle === 'underline' ? '4px 2px' : mProps.searchShowSubmitBtn ? '0 4px 0 12px' : '0 12px',
+                        border: dSearchStyle === 'underline' ? 'none' : dSearchStyle === 'filled' ? '1px solid transparent' : `1px solid ${dSearchBorder}`,
+                        borderBottom: `1px solid ${dSearchBorder}`,
+                        backgroundColor: dSearchBg,
+                        fontSize: '12.5px',
+                        color: dSearchText,
+                        ...blockOutlineStyle('drawer-search', menubarSearchEl),
+                        borderRadius: `${dSearchRadius}px`,
+                      }}
+                    >
+                      <RenderedPlatformIcon
+                        iconType={mProps.searchIconType || 'search'}
+                        customIconUrl={mProps.searchCustomIconUrl}
+                        size={15}
+                        color={dSearchIconColor}
+                      />
+                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {mProps.searchPlaceholder || 'Search products...'}
+                      </span>
+                      {mProps.searchShowSubmitBtn && (
+                        <span
+                          style={{
+                            padding: '5px 10px',
+                            backgroundColor: brandPrimary,
+                            color: '#ffffff',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            borderRadius: dSearchStyle === 'pill' ? '999px' : `${Math.max(4, dSearchRadius - 2)}px`,
+                          }}
+                        >
+                          {mProps.searchSubmitLabel || 'Search'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Independent Drawer Navigation Block Inside Menubar */}
+              {drawerShowNav && (
+                <div style={{ padding: '10px 18px', flex: 1, overflowY: 'auto' }}>
+                  <div
+                    onClick={(e) => handleDrawerBlockClick(e, menubarNavEl)}
+                    onMouseEnter={() => isEditorInteractive && setHoveredDrawerBlock('drawer-nav')}
+                    onMouseLeave={() => isEditorInteractive && setHoveredDrawerBlock(null)}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: `${drawerLinkGap}px`,
+                      padding: '6px',
+                      ...blockOutlineStyle('drawer-nav', menubarNavEl),
+                    }}
+                  >
+                    {drawerNavItems.map((item) => {
+                      const hasNested = Boolean(
+                        drawerShowSubmenus && (item.children?.length || (item.hasMegaMenu && item.megaMenu?.columns?.length))
+                      );
+                      const isExpanded =
+                        drawerSubmenuMode === 'expanded' || Boolean(expandedDrawerItems[item.id]);
+
+                      return (
+                        <div
+                          key={item.id}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '6px',
+                            borderBottom: drawerShowDividers ? `1px solid ${drawerDividerColor}` : 'none',
+                            paddingBottom: drawerShowDividers ? `${Math.max(6, Math.round(drawerLinkGap * 0.7))}px` : '0px',
+                          }}
+                        >
+                          <a
+                            href={item.href}
+                            onClick={(e) => {
+                              if (isEditorInteractive) {
+                                e.preventDefault();
+                                handleDrawerBlockClick(e, menubarNavEl);
+                                if (hasNested && drawerSubmenuMode === 'accordion') {
+                                  setExpandedDrawerItems((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
+                                }
+                              } else if (hasNested && drawerSubmenuMode === 'accordion') {
+                                e.preventDefault();
+                                setExpandedDrawerItems((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
+                              } else {
+                                setMobileDrawerOpen(false);
+                              }
+                            }}
+                            style={{
+                              fontSize: `${drawerLinkSize}px`,
+                              fontWeight: drawerLinkWeight,
+                              color: drawerLinkColor,
+                              textDecoration: 'none',
+                              padding: '3px 0',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                            }}
+                          >
+                            <span>{item.label}</span>
+                            {hasNested ? (
+                              <ChevronDown
+                                size={14}
+                                style={{
+                                  opacity: 0.6,
+                                  transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                                  transition: 'transform 0.16s ease',
+                                }}
+                              />
+                            ) : null}
+                          </a>
+
+                          {hasNested && isExpanded && item.children?.map((child: any) => (
+                            <a
+                              key={child.id}
+                              href={child.href}
+                              onClick={(e) => {
+                                if (isEditorInteractive) {
+                                  e.preventDefault();
+                                  handleDrawerBlockClick(e, menubarNavEl);
+                                } else {
+                                  setMobileDrawerOpen(false);
+                                }
+                              }}
+                              style={{ fontSize: `${Math.max(12, drawerLinkSize - 2)}px`, color: drawerSubLinkColor, textDecoration: 'none', paddingLeft: '12px' }}
+                            >
+                              {child.label}
+                            </a>
+                          ))}
+
+                          {hasNested && isExpanded && item.hasMegaMenu && item.megaMenu?.columns?.map((col: any, idx: number) => (
+                            <div key={idx} style={{ paddingLeft: '12px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                              {col.title && <span style={{ fontSize: '11px', fontWeight: 700, color: drawerLinkColor, opacity: 0.78 }}>{col.title}</span>}
+                              {(col.items || []).map((link: any, lIdx: number) => (
+                                <a
+                                  key={lIdx}
+                                  href={link.url || link.href || '#'}
+                                  onClick={(e) => {
+                                    if (isEditorInteractive) {
+                                      e.preventDefault();
+                                      handleDrawerBlockClick(e, menubarNavEl);
+                                    } else {
+                                      setMobileDrawerOpen(false);
+                                    }
+                                  }}
+                                  style={{ fontSize: `${Math.max(12, drawerLinkSize - 2.5)}px`, color: drawerSubLinkColor, textDecoration: 'none', paddingLeft: '8px' }}
+                                >
+                                  {link.label}
+                                </a>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Footer Shortcut Blocks Inside Menubar Drawer */}
+              {(drawerShowAccount || drawerShowWishlist || drawerShowCta || mProps.showLocalizationInDrawer || mProps.showSocialInDrawer) && (
+                <div style={{ padding: '12px 18px', borderTop: `1px solid ${drawerBorderColor}`, display: 'flex', flexDirection: 'column', gap: '6px', backgroundColor: drawerFooterBg, marginTop: drawerShowNav ? undefined : 'auto' }}>
+                  {drawerShowAccount && (
+                    <div
+                      onClick={(e) => handleDrawerBlockClick(e, menubarAccountEl)}
+                      onMouseEnter={() => isEditorInteractive && setHoveredDrawerBlock('drawer-account')}
+                      onMouseLeave={() => isEditorInteractive && setHoveredDrawerBlock(null)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '6px 8px',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        color: drawerText,
+                        ...blockOutlineStyle('drawer-account', menubarAccountEl),
+                      }}
+                    >
+                      <RenderedPlatformIcon
+                        iconType={accountEl?.props?.iconType || 'user'}
+                        customIconUrl={accountEl?.props?.customIconUrl}
+                        size={15}
+                        color={drawerText}
+                      />
+                      <span>{mProps.drawerAccountLabel || accountEl?.props?.label || 'Account'}</span>
+                    </div>
+                  )}
+
+                  {drawerShowWishlist && (
+                    <div
+                      onClick={(e) => handleDrawerBlockClick(e, menubarWishlistEl)}
+                      onMouseEnter={() => isEditorInteractive && setHoveredDrawerBlock('drawer-wishlist')}
+                      onMouseLeave={() => isEditorInteractive && setHoveredDrawerBlock(null)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '6px 8px',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        color: drawerText,
+                        ...blockOutlineStyle('drawer-wishlist', menubarWishlistEl),
+                      }}
+                    >
+                      <RenderedPlatformIcon
+                        iconType={wishlistEl?.props?.iconType || 'heart'}
+                        customIconUrl={wishlistEl?.props?.customIconUrl}
+                        size={15}
+                        color={drawerText}
+                      />
+                      <span>{mProps.drawerWishlistLabel || wishlistEl?.props?.label || 'Saved Wishlist'}</span>
+                    </div>
+                  )}
+
+                  {mProps.showLocalizationInDrawer && (
+                    <div
+                      onClick={(e) => handleDrawerBlockClick(e, locEl || menubarEl)}
+                      onMouseEnter={() => isEditorInteractive && setHoveredDrawerBlock('drawer-localization')}
+                      onMouseLeave={() => isEditorInteractive && setHoveredDrawerBlock(null)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '6px 8px',
+                        fontSize: '12px',
+                        color: '#475569',
+                        ...blockOutlineStyle('drawer-localization', locEl || menubarEl),
+                      }}
+                    >
+                      <RenderedPlatformIcon iconType="globe" size={14} color="#475569" />
+                      <span>{locEl?.props?.defaultLanguage || 'English'} · {locEl?.props?.defaultCurrency || 'USD ($)'}</span>
+                    </div>
+                  )}
+
+                  {mProps.showSocialInDrawer && socialEl && (
+                    <div
+                      onClick={(e) => handleDrawerBlockClick(e, socialEl)}
+                      onMouseEnter={() => isEditorInteractive && setHoveredDrawerBlock('drawer-social')}
+                      onMouseLeave={() => isEditorInteractive && setHoveredDrawerBlock(null)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        padding: '6px 8px',
+                        fontSize: '11.5px',
+                        fontWeight: 600,
+                        color: '#475569',
+                        ...blockOutlineStyle('drawer-social', socialEl),
+                      }}
+                    >
+                      {(socialEl.props?.platforms || ['instagram', 'tiktok']).map((plat: string) => (
+                        <span key={plat} style={{ textTransform: 'capitalize' }}>{plat}</span>
+                      ))}
+                    </div>
+                  )}
+
+                  {drawerShowCta && (
+                    <a
+                      href={mProps.drawerCtaLink || mProps.drawerCtaUrl || ctaEl?.props?.url || '/shop'}
+                      onClick={(e) => {
+                        if (isEditorInteractive) {
+                          e.preventDefault();
+                          handleDrawerBlockClick(e, menubarCtaEl);
+                        }
+                      }}
+                      onMouseEnter={() => isEditorInteractive && setHoveredDrawerBlock('drawer-cta')}
+                      onMouseLeave={() => isEditorInteractive && setHoveredDrawerBlock(null)}
+                      style={{
+                        display: 'block',
+                        textAlign: 'center',
+                        padding: '9px 14px',
+                        backgroundColor: brandPrimary,
+                        color: '#ffffff',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                        ...blockOutlineStyle('drawer-cta', menubarCtaEl),
+                        borderRadius: `${Number(mProps.drawerCtaRadius ?? 8)}px`,
+                      }}
+                    >
+                      {mProps.drawerCtaText || ctaEl?.props?.text || 'Shop All'}
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      )}
+        );
+
+        return portalTarget ? createPortal(drawerMarkup, portalTarget) : drawerMarkup;
+      })()}
     </>
   );
 };

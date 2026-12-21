@@ -126,8 +126,25 @@ export const CustomCssPanel: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [showTokens, setShowTokens] = useState(false);
   const [showSnippets, setShowSnippets] = useState(true);
+  const [editorHeight, setEditorHeight] = useState(300);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
+
+  const handleResizeMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startHeight = editorHeight;
+    const onMove = (moveEvent: MouseEvent) => {
+      const next = Math.min(760, Math.max(180, startHeight + (moveEvent.clientY - startY)));
+      setEditorHeight(next);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   const customCss = theme?.customCss || '';
 
@@ -218,14 +235,17 @@ export const CustomCssPanel: React.FC = () => {
           height: 8px;
         }
         .custom-css-editor-textarea::-webkit-scrollbar-track {
-          background: #090d16;
+          background: #f1f5f9;
         }
         .custom-css-editor-textarea::-webkit-scrollbar-thumb {
-          background: #334155;
+          background: #cbd5e1;
           border-radius: 4px;
         }
         .custom-css-editor-textarea::-webkit-scrollbar-thumb:hover {
-          background: #475569;
+          background: #94a3b8;
+        }
+        .custom-css-editor-textarea::placeholder {
+          color: #94a3b8;
         }
       `}</style>
 
@@ -268,11 +288,11 @@ export const CustomCssPanel: React.FC = () => {
 
       {/* Editor Container */}
       <div style={{
-        border: '1px solid #1e293b',
+        border: '1px solid #cbd5e1',
         borderRadius: '10px',
         overflow: 'hidden',
-        backgroundColor: '#0f172a',
-        boxShadow: '0 4px 14px rgba(15, 23, 42, 0.12)',
+        backgroundColor: '#f8fafc',
+        boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
         display: 'flex',
         flexDirection: 'column',
       }}>
@@ -282,8 +302,8 @@ export const CustomCssPanel: React.FC = () => {
           alignItems: 'center',
           justifyContent: 'space-between',
           padding: '8px 12px',
-          backgroundColor: '#1e293b',
-          borderBottom: '1px solid #334155',
+          backgroundColor: '#f1f5f9',
+          borderBottom: '1px solid #e2e8f0',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <div style={{ display: 'flex', gap: '5px' }}>
@@ -293,14 +313,15 @@ export const CustomCssPanel: React.FC = () => {
             </div>
             <span style={{ 
               fontSize: '11px', 
-              color: '#94a3b8', 
+              color: '#475569', 
               fontFamily: 'monospace', 
+              fontWeight: 600,
               display: 'flex', 
               alignItems: 'center', 
               gap: '4px',
               paddingLeft: '6px'
             }}>
-              <FileCode size={13} color="#38bdf8" /> custom.css
+              <FileCode size={13} color="#2563eb" /> custom.css
             </span>
           </div>
 
@@ -319,12 +340,13 @@ export const CustomCssPanel: React.FC = () => {
                 gap: '4px',
                 padding: '3px 8px',
                 borderRadius: '5px',
-                border: '1px solid #334155',
-                backgroundColor: '#0f172a',
-                color: copied ? '#22c55e' : '#cbd5e1',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#ffffff',
+                color: copied ? '#16a34a' : '#334155',
                 fontSize: '11px',
+                fontWeight: 600,
                 cursor: customCss ? 'pointer' : 'not-allowed',
-                opacity: customCss ? 1 : 0.5,
+                opacity: customCss ? 1 : 0.55,
                 transition: 'all 0.15s ease',
               }}
             >
@@ -334,13 +356,15 @@ export const CustomCssPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Code Editor Body with Single Scrollbar on Textarea */}
+        {/* Code Editor Body with Single Scrollbar & Bottom-Right Resize Handle */}
         <div style={{
           display: 'flex',
           position: 'relative',
-          height: '320px',
+          height: `${editorHeight}px`,
+          minHeight: '180px',
+          maxHeight: '760px',
           overflow: 'hidden',
-          backgroundColor: '#0f172a',
+          backgroundColor: '#f8fafc',
         }}>
           {/* Line Numbers Gutter */}
           <div 
@@ -352,12 +376,12 @@ export const CustomCssPanel: React.FC = () => {
               padding: '12px 6px',
               textAlign: 'right',
               userSelect: 'none',
-              color: '#475569',
+              color: '#94a3b8',
               fontFamily: '"Fira Code", "JetBrains Mono", Consolas, monospace',
               fontSize: '12px',
               lineHeight: '20px',
-              backgroundColor: '#090d16',
-              borderRight: '1px solid #1e293b',
+              backgroundColor: '#f1f5f9',
+              borderRight: '1px solid #e2e8f0',
               flexShrink: 0,
               boxSizing: 'border-box',
             }}
@@ -382,12 +406,12 @@ export const CustomCssPanel: React.FC = () => {
             style={{
               flex: 1,
               height: '100%',
-              padding: '12px',
+              padding: '12px 12px 20px',
               border: 'none',
               outline: 'none',
               resize: 'none',
-              backgroundColor: 'transparent',
-              color: '#e2e8f0',
+              backgroundColor: '#f8fafc',
+              color: '#1e293b',
               fontFamily: '"Fira Code", "JetBrains Mono", Consolas, monospace',
               fontSize: '12px',
               lineHeight: '20px',
@@ -398,6 +422,33 @@ export const CustomCssPanel: React.FC = () => {
               boxSizing: 'border-box',
             }}
           />
+
+          {/* Explicit Bottom-Right Corner Expand Handle */}
+          <div
+            onMouseDown={handleResizeMouseDown}
+            title="Drag to resize editor height"
+            role="separator"
+            aria-orientation="horizontal"
+            style={{
+              position: 'absolute',
+              right: 0,
+              bottom: 0,
+              width: '20px',
+              height: '20px',
+              cursor: 'ns-resize',
+              display: 'flex',
+              alignItems: 'flex-end',
+              justifyContent: 'flex-end',
+              padding: '3px',
+              zIndex: 5,
+              background: 'linear-gradient(135deg, transparent 50%, #e2e8f0 50%)',
+              borderTopLeftRadius: '4px',
+            }}
+          >
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+              <path d="M9 1L1 9M9 5L5 9" stroke="#64748b" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+          </div>
         </div>
       </div>
 

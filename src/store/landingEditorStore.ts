@@ -11,7 +11,7 @@ export interface PendingEditorSwitch {
 }
 
 export type DeviceType = 'desktop' | 'tablet' | 'mobile' | 'all';
-export type ThemeCategoryType = 'themes' | 'colors' | 'typography' | 'buttons' | 'effects' | 'custom-css';
+export type ThemeCategoryType = 'themes' | 'colors' | 'typography' | 'buttons' | 'layout' | 'effects' | 'custom-css';
 export type EditorPanelType = 'pages' | 'brand' | 'design' | 'settings' | 'store-brand' | 'design-experience' | 'seo-growth';
 export type PagesNavLevel = 'list' | 'page-detail';
 
@@ -33,7 +33,7 @@ export type DesignSection =
 export type SeoSection = 'global' | 'page';
 
 export type SettingsSection = 
-  | 'launch-checklist' | 'language-region' | 'notifications'
+  | 'launch-checklist' | 'language-region' | 'checkout-orders' | 'notifications'
   | 'refund-policy' | 'privacy-policy' | 'terms-of-service' | 'shipping-policy'
   | 'integrations' | 'custom-code' | 'api-webhooks' | 'permissions'
   | 'setup' | 'general' | 'policies' | 'language';
@@ -191,8 +191,8 @@ export const useLandingEditorStore = create<LandingEditorState>((set, get) => ({
   storeBrandSection: 'store-profile',
 
   // Design defaults
-  designSection: 'themes',
-  selectedThemeCategory: 'themes',
+  designSection: 'colors',
+  selectedThemeCategory: 'colors',
 
   // SEO defaults
   seoSection: 'global',
@@ -217,8 +217,8 @@ export const useLandingEditorStore = create<LandingEditorState>((set, get) => ({
     isRightSidebarOpen: false,
   },
   lastDesignMemory: {
-    designSection: 'themes',
-    selectedThemeCategory: 'themes',
+    designSection: 'colors',
+    selectedThemeCategory: 'colors',
     isRightSidebarOpen: true,
   },
   lastSeoMemory: {
@@ -310,6 +310,7 @@ export const useLandingEditorStore = create<LandingEditorState>((set, get) => ({
       // ignore
     }
     useEditorContextStore.getState().selectTarget({ type: 'none' });
+    useEditorContextStore.getState().selectFooterNode(null);
     set({
       isRightSidebarOpen: false,
       selectedSectionId: null,
@@ -392,13 +393,13 @@ export const useLandingEditorStore = create<LandingEditorState>((set, get) => ({
   setBrandSection: (section) => set({
     brandSection: section,
     storeBrandSection: section,
-    isRightSidebarOpen: false,
+    isRightSidebarOpen: true,
   }),
 
   setStoreBrandSection: (section) => set({
     brandSection: section,
     storeBrandSection: section,
-    isRightSidebarOpen: false,
+    isRightSidebarOpen: true,
   }),
 
   setDesignSection: (section) => set((state) => {
@@ -438,6 +439,7 @@ export const useLandingEditorStore = create<LandingEditorState>((set, get) => ({
   setSettingsSection: (section) => set({
     settingsSection: section,
     activeSettingItem: section,
+    isRightSidebarOpen: true,
   }),
 
   setSelectedThemeCategory: (category) => set({
@@ -454,8 +456,8 @@ export const useLandingEditorStore = create<LandingEditorState>((set, get) => ({
     const wasInMobile = (state.activePanel === 'design' || state.activePanel === 'design-experience') && 
       (state.designSection === 'mobile' || state.designSection === 'mobile-web' || state.designSection === 'mobile-app' || state.designSection === 'mobile-nav' || state.designSection === 'mobile-pwa');
     
-    const isGlobalStudio = pageId === 'header-global' || pageId === 'footer-global' || pageId === 'cookie-consent-global' || pageId === 'toaster-global';
-    const isDefaultSubpage = pageId !== 'landing-page' && !isGlobalStudio;
+    const isGlobalStudio = pageId === 'footer-global' || pageId === 'cookie-consent-global' || pageId === 'toaster-global';
+    const isDefaultSubpage = pageId !== 'landing-page' && !isGlobalStudio && pageId !== 'header-global';
     const isSamePage = state.selectedPageId === pageId;
     const targetSectionId = sectionId !== undefined ? sectionId : (isSamePage ? state.selectedSectionId : null);
 
@@ -463,7 +465,7 @@ export const useLandingEditorStore = create<LandingEditorState>((set, get) => ({
       selectedPageId: pageId,
       pagesNavLevel: 'page-detail',
       selectedSectionId: targetSectionId,
-      isRightSidebarOpen: (isSamePage && state.isRightSidebarOpen) ? true : (isGlobalStudio || isDefaultSubpage || Boolean(targetSectionId)),
+      isRightSidebarOpen: (isSamePage && state.isRightSidebarOpen) ? true : (isGlobalStudio || isDefaultSubpage || Boolean(sectionId)),
       device: wasInMobile ? (state.lastUserDevice || 'desktop') : state.device,
     };
   }),
@@ -624,14 +626,14 @@ export const useLandingEditorStore = create<LandingEditorState>((set, get) => ({
           brandSection: currentBrandMemory.brandSection || 'store-profile',
           storeBrandSection: currentBrandMemory.brandSection || 'store-profile',
           selectedSectionId: null,
-          isRightSidebarOpen: false,
+          isRightSidebarOpen: true,
         };
 
       case 'design':
         return {
           ...base,
-          designSection: currentDesignMemory.designSection || 'themes',
-          selectedThemeCategory: currentDesignMemory.selectedThemeCategory || 'themes',
+          designSection: !currentDesignMemory.designSection || currentDesignMemory.designSection === 'themes' ? 'colors' : currentDesignMemory.designSection,
+          selectedThemeCategory: !currentDesignMemory.selectedThemeCategory || currentDesignMemory.selectedThemeCategory === 'themes' ? 'colors' : currentDesignMemory.selectedThemeCategory,
           selectedPageId: 'landing-page',
           selectedSectionId: null,
           isRightSidebarOpen: currentDesignMemory.isRightSidebarOpen,
@@ -643,7 +645,7 @@ export const useLandingEditorStore = create<LandingEditorState>((set, get) => ({
           settingsSection: currentSettingsMemory.settingsSection || 'launch-checklist',
           activeSettingItem: currentSettingsMemory.activeSettingItem || 'launch-checklist',
           selectedSectionId: null,
-          isRightSidebarOpen: false,
+          isRightSidebarOpen: true,
         };
 
       default:

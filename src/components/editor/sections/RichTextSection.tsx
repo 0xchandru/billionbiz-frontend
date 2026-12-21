@@ -6,7 +6,7 @@ const RichTextSection: React.FC<{ props: Record<string, any> }> = ({ props }) =>
 
   const heading = props.heading ?? 'Our Mission';
   const body = props.body ?? 'We believe in creating products that are both beautiful and functional. Our team of designers and engineers work together to push the boundaries of what\'s possible, crafting experiences that delight and inspire.';
-  const alignment = props.alignment ?? 'center';
+  const alignment = props.alignment ?? props.selectedLayout ?? 'center';
   const bgColor = props.bgColor || props.backgroundColor || 'var(--theme-bg-section, var(--theme-background))';
   const headingColor = props.headingColor || 'var(--theme-text-heading)';
   const textColor = props.textColor || 'var(--theme-text-body)';

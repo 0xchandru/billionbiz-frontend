@@ -118,25 +118,43 @@ export type SelectedTarget =
 
 export type HeaderRowType =
   | 'announcement'
-  | 'utility'
   | 'primary-nav'
+  | 'custom-section'
+  | 'utility'
   | 'secondary-nav'
   | 'promo'
   | 'custom-row'
   | 'header-row';
 
 export type HeaderElementType =
+  | 'group'
   | 'announcement-bar'
   | 'utility-bar'
   | 'primary-nav'
   | 'logo'
   | 'navigation-menu'
   | 'menu'
+  | 'menubar'
+  | 'menubar-search'
+  | 'menubar-nav'
+  | 'menubar-promo'
+  | 'menubar-account'
+  | 'menubar-wishlist'
+  | 'menubar-cta'
+  | 'menubar-nav'
   | 'mega-menu'
   | 'secondary-nav'
   | 'action-group'
   | 'cta'
   | 'search'
+  | 'icon-cart'
+  | 'icon-account'
+  | 'icon-wishlist'
+  | 'icon-custom'
+  | 'text'
+  | 'divider'
+  | 'spacer'
+  | 'social-links'
   | 'account'
   | 'cart'
   | 'wishlist'
@@ -145,9 +163,7 @@ export type HeaderElementType =
   | 'custom-row'
   | 'header-row'
   // Backwards compatibility aliases
-  | 'logo'
   | 'navigation'
-  | 'search'
   | 'actions'
   | 'promo-text'
   | 'utility-links'
@@ -157,9 +173,11 @@ export interface HeaderElement {
   id: string;
   type: HeaderElementType;
   name: string;
+  zone?: 'left' | 'center' | 'right';
   isLocked?: boolean;
   isVisible?: boolean;
   props: Record<string, any>;
+  children?: HeaderElement[];
   overrides?: Record<string, any>;
 }
 
@@ -198,13 +216,22 @@ export interface HeaderRowLayout {
   alignment: 'left' | 'center' | 'right' | 'space-between' | 'distributed';
   logoPosition: 'left' | 'center' | 'right' | 'custom';
   navPosition: 'left' | 'center' | 'right' | 'split' | 'none';
+  navPlacement?: 'inline' | 'below';
   searchPosition?: 'center' | 'left' | 'right' | 'disabled';
   actionsPosition: 'left' | 'right' | 'inline' | 'separate';
   paddingX: number;
   paddingY: number;
+  desktopPaddingX?: number;
+  tabletPaddingX?: number;
+  mobilePaddingX?: number;
   gap: number;
+  iconGap?: number;
+  mobileIconGap?: number;
   height: number;
   variantId?: string;
+  desktopVariantId?: string;
+  tabletVariantId?: string;
+  mobileVariantId?: string;
   arrangementId?: string;
   desktopHeight?: number;
   tabletHeight?: number;
@@ -212,9 +239,13 @@ export interface HeaderRowLayout {
   desktopGap?: number;
   tabletGap?: number;
   mobileGap?: number;
+  desktopContainer?: 'full' | 'constrained' | 'boxed' | 'edge-to-edge';
+  tabletContainer?: 'full' | 'constrained' | 'boxed' | 'edge-to-edge';
+  mobileContainer?: 'full' | 'constrained' | 'boxed' | 'edge-to-edge';
   responsivePadding?: any;
   responsiveMargin?: any;
   isCompact?: boolean;
+  overlayHero?: boolean;
   responsiveArrangement?: HeaderResponsiveArrangement;
 }
 
@@ -247,10 +278,16 @@ export interface HeaderRowStyling {
   textGradient?: string;
   textMutedColor?: string;
   borderBottom: boolean;
+  borderBottomWidth?: number;
+  borderBottomStyle?: 'solid' | 'dashed' | 'dotted';
   borderFull?: boolean;
   borderColor: string;
   borderColorMode?: 'inherit' | 'color';
   shadow: 'none' | 'soft' | 'medium' | 'strong' | 'custom';
+  scrolledBorderBottom?: boolean;
+  scrolledBorderColor?: string;
+  scrolledShadow?: 'none' | 'soft' | 'medium' | 'strong';
+  customCss?: string;
   radius: number;
   fontSize: number;
   fontWeight: number;
@@ -260,6 +297,12 @@ export interface HeaderRowStyling {
   textOverride?: any;
   borderOverride?: any;
   overlayHero?: boolean;
+  overlayTextColor?: string;
+  transparentScrollBehavior?: 'blur' | 'solid' | 'transparent';
+  scrolledBgColor?: string;
+  scrolledTextColor?: string;
+  scrolledBlurPx?: number;
+  previewScrolled?: boolean;
   zIndex?: number;
 }
 
@@ -272,8 +315,10 @@ export interface HeaderRow {
   layout: HeaderRowLayout;
   styling: HeaderRowStyling;
   elements: HeaderElement[];
+  props?: Record<string, any>;
   responsive?: {
     showOnDesktop?: boolean;
+    showOnTablet?: boolean;
     showOnMobile?: boolean;
   };
 }

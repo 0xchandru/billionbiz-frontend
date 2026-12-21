@@ -631,6 +631,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
 
     return (
       <div
+        data-footer-node-id={node.id}
         style={{ ...groupStyle, ...editorOutlineStyle }}
         role={groupProps.link && !isEditorInteractive ? 'link' : undefined}
         tabIndex={groupProps.link && !isEditorInteractive ? 0 : undefined}
@@ -1176,10 +1177,11 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
         const linkFontSize = props.fontSize || (props.linkPreset ? presetSize[props.linkPreset] : 14);
         const linkGap = props.gap ?? props.verticalGap ?? 10;
         const linkColor = props.color || 'inherit';
-        const hoverColor = props.hoverColor || '#2563eb';
+        const hoverColor = props.hoverColor || 'var(--theme-brand-primary, #000000)';
 
         const linkList = (
           <ul
+            data-menu-name={props.menuName || 'main'}
             style={{
               listStyle: 'none',
               padding: 0,
@@ -1226,9 +1228,8 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                         style={{
                           fontSize: '9.5px',
                           fontWeight: 700,
-                          backgroundColor: '#eff6ff',
-                          color: '#2563eb',
-                          border: '1px solid #bfdbfe',
+                          backgroundColor: 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #000000))',
+                          color: 'var(--theme-btn-primary-text, #ffffff)',
                           padding: '1px 5px',
                           borderRadius: '4px',
                           textTransform: 'uppercase',
@@ -1453,6 +1454,14 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
           const isLinkStyle = variant === 'link';
           const isSecondary = variant === 'secondary';
           const isCustom = variant === 'custom';
+          const customBtnWidth = isMobile
+            ? (props.mobileWidthMode === 'custom' ? props.mobileCustomWidth || props.customWidth : undefined)
+            : (props.widthMode === 'custom' ? props.customWidth : undefined);
+          const resolvedBtnWidth = customBtnWidth
+            ? `${customBtnWidth}px`
+            : effectiveWidthMode === 'fill'
+            ? '100%'
+            : undefined;
         return (
           <a
             href={props.link || '#'}
@@ -1465,15 +1474,29 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              width: effectiveWidthMode === 'fill' || effectiveWidthMode === 'custom' ? '100%' : undefined,
+              width: resolvedBtnWidth,
+              maxWidth: '100%',
+              boxSizing: 'border-box',
               padding: isLinkStyle ? '2px 0' : '9px 18px',
               borderRadius: `${props.borderRadius ?? 6}px`,
               textDecoration: isLinkStyle ? 'underline' : 'none',
               fontWeight: 600,
               fontSize: '13px',
-              backgroundColor: isLinkStyle ? 'transparent' : isSecondary ? 'transparent' : isCustom ? (props.buttonBackground || props.buttonColor || '#2563eb') : '#2563eb',
-              color: isCustom ? (props.buttonTextColor || '#ffffff') : (isSecondary || isLinkStyle) ? '#0f172a' : '#ffffff',
-              border: isSecondary ? '1px solid #cfd4dc' : 'none',
+              backgroundColor: isLinkStyle
+                ? 'transparent'
+                : isSecondary
+                ? 'var(--theme-btn-secondary-bg, transparent)'
+                : isCustom
+                ? (props.buttonBackground || props.buttonColor || 'var(--theme-btn-primary-bg, #000000)')
+                : 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #000000))',
+              color: isCustom
+                ? (props.buttonTextColor || '#ffffff')
+                : isLinkStyle
+                ? 'var(--theme-brand-link, var(--theme-brand-primary, #000000))'
+                : isSecondary
+                ? 'var(--theme-btn-secondary-text, inherit)'
+                : 'var(--theme-btn-primary-text, #ffffff)',
+              border: isSecondary ? 'var(--theme-btn-secondary-border, 1px solid currentColor)' : 'var(--theme-btn-primary-border, none)',
               cursor: 'pointer',
             }}
           >
@@ -1671,7 +1694,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
             case 'shield':
               return <ShieldCheck size={18} style={{ color: '#10b981', flexShrink: 0 }} />;
             case 'check':
-              return <CheckCircle2 size={18} style={{ color: '#2563eb', flexShrink: 0 }} />;
+              return <CheckCircle2 size={18} style={{ color: 'var(--theme-brand-primary, #000000)', flexShrink: 0 }} />;
             case 'truck':
               return <Truck size={18} style={{ color: '#f59e0b', flexShrink: 0 }} />;
             case 'headphones':
@@ -1934,6 +1957,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
 
   return (
     <div
+      data-footer-node-id={node.id}
       style={leafContainerStyle}
       onClick={handleClick}
       onMouseOver={(e) => {
@@ -2021,7 +2045,16 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
       ? rootRow?.responsive?.showOnTablet !== false && rootResponsive?.visible !== false
       : rootRow?.responsive?.showOnDesktop !== false && rootResponsive?.visible !== false;
 
-  const isRootSelected = isEditorInteractive && selectedFooterNodeId === null;
+  const activePanel = useLandingEditorStore((s) => s.activePanel);
+  const selectedPageId = useLandingEditorStore((s) => s.selectedPageId);
+  const isRightSidebarOpen = useLandingEditorStore((s) => s.isRightSidebarOpen);
+  const isFooterActiveOutline =
+    isEditorInteractive &&
+    activePanel === 'pages' &&
+    selectedPageId === 'footer-global' &&
+    isRightSidebarOpen;
+
+  const isRootSelected = isFooterActiveOutline && selectedFooterNodeId === null;
   const isRootHovered = isEditorInteractive && hoveredId === 'root';
 
   if (!rootRow?.isVisible || !rootVisibleOnDevice) return null;
@@ -2055,13 +2088,29 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
       }}
       onClick={(e) => {
         e.stopPropagation();
-        if (isEditorInteractive) {
+        if (!isEditorInteractive) return;
+        const landingStore = useLandingEditorStore.getState();
+        const executeFooterRootSelect = () => {
           selectFooterNode(null);
-          const landingStore = useLandingEditorStore.getState();
+          if (landingStore.selectedPageId !== 'footer-global') {
+            landingStore.navigateToPage('footer-global', 'footer-main');
+            useEditorContextStore.getState().setEditorType('footer');
+          }
+          landingStore.setSelectedSectionId('footer-main');
           landingStore.setSelectedPageId('footer-global');
           landingStore.setActivePanel('pages');
           landingStore.setRightSidebarOpen(true);
+        };
+        if (landingStore.selectedPageId !== 'footer-global' && landingStore.pagesNavLevel === 'page-detail') {
+          landingStore.requestEditorSwitch({
+            targetPageId: 'footer-global',
+            targetSectionId: 'footer-main',
+            targetName: 'Footer Editor',
+            onConfirm: executeFooterRootSelect,
+          });
+          return;
         }
+        executeFooterRootSelect();
       }}
     >
       {footerImageUrl && (
@@ -2132,14 +2181,31 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
               parentDirection="vertical"
               isEditorInteractive={isEditorInteractive}
               device={device}
-              selectedId={selectedFooterNodeId}
+              selectedId={isFooterActiveOutline ? selectedFooterNodeId : null}
               hoveredId={hoveredId}
               onSelect={(id) => {
-                selectFooterNode(id);
                 const landingStore = useLandingEditorStore.getState();
-                landingStore.setSelectedPageId('footer-global');
-                landingStore.setActivePanel('pages');
-                landingStore.setRightSidebarOpen(true);
+                const executeNodeSelect = () => {
+                  if (landingStore.selectedPageId !== 'footer-global') {
+                    landingStore.navigateToPage('footer-global', 'footer-main');
+                    useEditorContextStore.getState().setEditorType('footer');
+                  }
+                  selectFooterNode(id);
+                  landingStore.setSelectedSectionId('footer-main');
+                  landingStore.setSelectedPageId('footer-global');
+                  landingStore.setActivePanel('pages');
+                  landingStore.setRightSidebarOpen(true);
+                };
+                if (landingStore.selectedPageId !== 'footer-global' && landingStore.pagesNavLevel === 'page-detail') {
+                  landingStore.requestEditorSwitch({
+                    targetPageId: 'footer-global',
+                    targetSectionId: 'footer-main',
+                    targetName: 'Footer Editor',
+                    onConfirm: executeNodeSelect,
+                  });
+                  return;
+                }
+                executeNodeSelect();
               }}
               onHover={setHoveredId}
               onAddChild={(parentId) => openFooterComponentPicker(parentId)}
@@ -2147,6 +2213,9 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
           ))
         )}
       </div>
+      {rootRow?.styling?.customCss ? (
+        <style id="footer-custom-css" dangerouslySetInnerHTML={{ __html: rootRow.styling.customCss }} />
+      ) : null}
     </footer>
   );
 };

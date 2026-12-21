@@ -86,6 +86,17 @@ import { accountConfig } from './accountConfig';
 import { orderHistoryConfig, orderDetailsConfig } from './orderConfigs';
 import { privacyPolicyConfig, termsConditionsConfig, shippingPolicyConfig, returnPolicyConfig } from './legalConfigs';
 import { notFoundConfig } from './notFoundConfig';
+import {
+  maintenanceConfig,
+  bookingConfig,
+  orderConfirmationConfig,
+  thankYouConfig,
+  orderTrackingConfig,
+  forgotPasswordConfig,
+  emailVerificationConfig,
+  resetPasswordConfig,
+  customPageConfig,
+} from './extendedPageConfigs';
 
 [
   // Storefront
@@ -97,17 +108,25 @@ import { notFoundConfig } from './notFoundConfig';
   faqPageConfig,
   reviewsConfig,
   searchResultsConfig,
+  customPageConfig,
   // Commerce
   productDetailsConfig,
   cartConfig,
   wishlistConfig,
   checkoutConfig,
+  bookingConfig,
+  orderConfirmationConfig,
+  thankYouConfig,
+  orderTrackingConfig,
   // Customer
   loginConfig,
   registerConfig,
   accountConfig,
   orderHistoryConfig,
   orderDetailsConfig,
+  forgotPasswordConfig,
+  emailVerificationConfig,
+  resetPasswordConfig,
   // Legal
   privacyPolicyConfig,
   termsConditionsConfig,
@@ -115,6 +134,7 @@ import { notFoundConfig } from './notFoundConfig';
   returnPolicyConfig,
   // System
   notFoundConfig,
+  maintenanceConfig,
 ].forEach(registerPageConfig);
 
 // Re-export types

@@ -34,6 +34,18 @@ import type {
   DesignTokenOverrides,
 } from '../components/editor/engine/types';
 import {
+  createHeaderElement,
+  deleteHeaderElementDeep,
+  duplicateHeaderElementDeep,
+  findHeaderElementById,
+  flattenHeaderElements,
+  insertHeaderElementDeep,
+  moveHeaderElementDeep,
+  normalizeHeaderRows,
+  toggleHeaderElementVisibilityDeep,
+  updateHeaderElementDeep,
+} from '../components/editor/engine/headerBlocks';
+import {
   createDefaultHeaderStack,
   createDefaultGlobalSettings as createDefaultHeaderGlobalSettings,
   STRUCTURE_PRESETS as HEADER_STRUCTURE_PRESETS,
@@ -163,7 +175,27 @@ interface EditorContextState {
   deleteHeaderElement: (rowId: string, elementId: string) => void;
   toggleHeaderElementVisibility: (rowId: string, elementId: string) => void;
   duplicateHeaderElement: (rowId: string, elementId: string) => void;
-  addHeaderElement: (rowId: string, type: HeaderElementType, name: string, defaultProps?: Record<string, any>) => void;
+  addHeaderElement: (
+    rowId: string,
+    type: HeaderElementType,
+    name?: string,
+    defaultProps?: Record<string, any>,
+    zone?: 'left' | 'center' | 'right',
+    parentGroupId?: string,
+  ) => void;
+  moveHeaderElementZone: (
+    rowId: string,
+    elementId: string,
+    zone: 'left' | 'center' | 'right',
+    targetIndex?: number,
+    deviceOverride?: 'desktop' | 'tablet' | 'mobile',
+  ) => void;
+  moveHeaderElementToContainer: (
+    rowId: string,
+    elementId: string,
+    targetContainerId: string,
+    targetIndex?: number,
+  ) => void;
   updateHeaderSettings: (updates: Partial<GlobalHeaderSettings>) => void;
   syncHeaderToSiteStore: () => void;
 
@@ -264,6 +296,24 @@ const initialFooterRows = createDefaultFooterStack();
 const initialFooterSettings = createDefaultFooterGlobalSettings();
 const initialFooterTree = initialFooterRows[0]?.children || createDefaultFooterTree();
 
+const createSeededHistoryState = (
+  headerRows: HeaderRow[],
+  headerSettings: GlobalHeaderSettings,
+  footerRows: FooterRow[],
+  footerSettings: GlobalFooterSettings,
+  footerTree: any[],
+) =>
+  pushHistoryEntry(
+    createInitialHistoryState(50),
+    createSnapshot('header', 'Initial state', {
+      headerRows,
+      headerSettings,
+      footerRows,
+      footerSettings,
+      footerTree,
+    }),
+  );
+
 export const useEditorContextStore = create<EditorContextState>()(
   persist(
     (set, get) => ({
@@ -299,7 +349,13 @@ export const useEditorContextStore = create<EditorContextState>()(
       footerPickerTargetIndex: undefined,
 
       // History & Audit
-      history: createInitialHistoryState(50),
+      history: createSeededHistoryState(
+        initialHeaderRows,
+        initialHeaderSettings,
+        initialFooterRows,
+        initialFooterSettings,
+        initialFooterTree,
+      ),
       auditResult: null,
 
       // Modals
@@ -497,6 +553,25 @@ export const useEditorContextStore = create<EditorContextState>()(
               },
             },
           ];
+        } else if (type === 'custom-section') {
+          defaultBg = '#ffffff';
+          defaultTextColor = '#0f172a';
+          defaultHeight = 40;
+          defaultContainer = 'full';
+          defaultAlignment = 'center';
+          defaultElements = [
+            {
+              id: `el-custom-html-${Date.now().toString(36)}`,
+              type: 'custom-html',
+              name: 'Custom HTML + CSS',
+              zone: 'left',
+              isVisible: true,
+              props: {
+                html: '<div class="bb-custom-header-bar">\n  <span>Custom HTML &amp; CSS Header Section</span>\n</div>',
+                css: '.bb-custom-header-bar {\n  width: 100%;\n  padding: 8px 16px;\n  text-align: center;\n  font-size: 12.5px;\n  font-weight: 600;\n}',
+              },
+            },
+          ];
         } else if (type === 'utility') {
           defaultBg = '#f8fafc';
           defaultTextColor = '#475569';
@@ -616,14 +691,7 @@ export const useEditorContextStore = create<EditorContextState>()(
             if (r.id !== rowId) return r;
             return {
               ...r,
-              elements: r.elements.map((el) => {
-                if (el.id !== elementId) return el;
-                return {
-                  ...el,
-                  ...updates,
-                  props: { ...el.props, ...updates.props },
-                };
-              }),
+              elements: updateHeaderElementDeep(r.elements, elementId, updates),
             };
           });
           return { headerRows: newRows };
@@ -637,6 +705,7 @@ export const useEditorContextStore = create<EditorContextState>()(
             if (r.id !== rowId) return r;
             const newEls = [...r.elements];
             const [moved] = newEls.splice(startIndex, 1);
+            if (!moved) return r;
             newEls.splice(endIndex, 0, moved);
             return { ...r, elements: newEls };
           });
@@ -648,32 +717,27 @@ export const useEditorContextStore = create<EditorContextState>()(
       deleteHeaderElement: (rowId, elementId) => {
         set((state) => {
           const row = state.headerRows.find((r) => r.id === rowId);
-          const el = row?.elements.find((e) => e.id === elementId);
-          if (el?.isLocked || el?.id === 'el-logo' || el?.id === 'el-nav-links') {
+          const el = findHeaderElementById(row?.elements, elementId);
+          if (el?.isLocked) {
             return state; // Locked element cannot be deleted
           }
-          const componentKey = el?.type === 'navigation' || el?.type === 'primary-nav' || el?.type === 'navigation-menu'
-            ? 'navigation'
-            : el?.type === 'actions' || el?.type === 'action-group'
-            ? 'actions'
-            : el?.type;
           const newRows = state.headerRows.map((r) => {
             if (r.id !== rowId) return r;
+            const nextElements = deleteHeaderElementDeep(r.elements, elementId);
             const responsiveArrangement = r.layout?.responsiveArrangement
               ? JSON.parse(JSON.stringify(r.layout.responsiveArrangement))
               : undefined;
-            if (responsiveArrangement && componentKey) {
+            if (responsiveArrangement && el) {
               (['desktop', 'tablet', 'mobile'] as const).forEach((device) => {
                 const slots = responsiveArrangement[device];
                 (['left', 'center', 'right', 'disabled'] as const).forEach((slot) => {
-                  slots[slot] = slots[slot].filter((key: string) => key !== componentKey);
+                  slots[slot] = slots[slot].filter((key: string) => key !== elementId);
                 });
-                slots.disabled.push(componentKey);
               });
             }
             return {
               ...r,
-              elements: r.elements,
+              elements: nextElements,
               layout: responsiveArrangement ? { ...r.layout, responsiveArrangement } : r.layout,
             };
           });
@@ -691,10 +755,7 @@ export const useEditorContextStore = create<EditorContextState>()(
             if (r.id !== rowId) return r;
             return {
               ...r,
-              elements: r.elements.map((el) => {
-                if (el.id !== elementId) return el;
-                return { ...el, isVisible: el.isVisible === false ? true : false };
-              }),
+              elements: toggleHeaderElementVisibilityDeep(r.elements, elementId),
             };
           });
           return { headerRows: newRows };
@@ -703,49 +764,72 @@ export const useEditorContextStore = create<EditorContextState>()(
       },
 
       duplicateHeaderElement: (rowId, elementId) => {
+        let duplicatedEl: HeaderElement | undefined;
         set((state) => {
-          const row = state.headerRows.find((r) => r.id === rowId);
-          if (!row) return state;
-          const el = row.elements.find((e) => e.id === elementId);
-          if (!el) return state;
-          const cloned: HeaderElement = {
-            ...JSON.parse(JSON.stringify(el)),
-            id: `el-${el.type}-${Date.now().toString(36)}`,
-            name: `${el.name} (Copy)`,
-            isLocked: false,
-          };
-          const idx = row.elements.findIndex((e) => e.id === elementId);
-          const newElements = [...row.elements];
-          newElements.splice(idx + 1, 0, cloned);
-          const newRows = state.headerRows.map((r) =>
-            r.id === rowId ? { ...r, elements: newElements } : r
-          );
+          const newRows = state.headerRows.map((r) => {
+            if (r.id !== rowId) return r;
+            const res = duplicateHeaderElementDeep(r.elements, elementId);
+            duplicatedEl = res.duplicated;
+            const responsiveArrangement = r.layout?.responsiveArrangement
+              ? JSON.parse(JSON.stringify(r.layout.responsiveArrangement))
+              : undefined;
+            if (responsiveArrangement && duplicatedEl && r.elements.some((e) => e.id === elementId)) {
+              (['desktop', 'tablet', 'mobile'] as const).forEach((device) => {
+                const slots = responsiveArrangement[device];
+                (['left', 'center', 'right'] as const).forEach((slot) => {
+                  const idx = slots[slot].indexOf(elementId);
+                  if (idx !== -1) {
+                    slots[slot].splice(idx + 1, 0, duplicatedEl!.id);
+                  }
+                });
+              });
+            }
+            return {
+              ...r,
+              elements: res.elements,
+              layout: responsiveArrangement ? { ...r.layout, responsiveArrangement } : r.layout,
+            };
+          });
           return {
             headerRows: newRows,
-            selectedTarget: {
-              type: 'element',
-              editorType: 'header',
-              rowId,
-              elementId: cloned.id,
-              elementType: cloned.type,
-            },
+            selectedTarget: duplicatedEl
+              ? {
+                  type: 'element',
+                  editorType: 'header',
+                  rowId,
+                  elementId: duplicatedEl.id,
+                  elementType: duplicatedEl.type,
+                }
+              : state.selectedTarget,
           };
         });
         get().pushSnapshot('Duplicated header element');
       },
 
-      addHeaderElement: (rowId, type, name, defaultProps = {}) => {
-        const newEl: HeaderElement = {
-          id: `el-${type}-${Date.now().toString(36)}`,
-          type,
-          name,
-          props: defaultProps,
-        };
+      addHeaderElement: (rowId, type, name, defaultProps = {}, zone, parentGroupId) => {
+        const newEl = createHeaderElement(type, name, defaultProps, zone);
 
         set((state) => {
+          const activeDevice = state.viewport || 'desktop';
           const newRows = state.headerRows.map((r) => {
             if (r.id !== rowId) return r;
-            return { ...r, elements: [...r.elements, newEl] };
+            const nextElements = insertHeaderElementDeep(r.elements, newEl, parentGroupId);
+            let nextLayout = r.layout;
+            if (!parentGroupId && r.layout?.responsiveArrangement) {
+              const targetZone = newEl.zone || 'right';
+              const arr = JSON.parse(JSON.stringify(r.layout.responsiveArrangement));
+              (['desktop', 'tablet', 'mobile'] as const).forEach((d) => {
+                if (d === activeDevice || d === 'desktop') {
+                  if (!arr[d][targetZone].includes(newEl.id)) {
+                    arr[d][targetZone].push(newEl.id);
+                  }
+                } else if (!arr[d].disabled.includes(newEl.id) && !arr[d][targetZone].includes(newEl.id)) {
+                  arr[d][targetZone].push(newEl.id);
+                }
+              });
+              nextLayout = { ...r.layout, responsiveArrangement: arr };
+            }
+            return { ...r, elements: nextElements, layout: nextLayout };
           });
           return {
             headerRows: newRows,
@@ -758,7 +842,64 @@ export const useEditorContextStore = create<EditorContextState>()(
             },
           };
         });
-        get().pushSnapshot(`Added header element ${name}`);
+        get().pushSnapshot(`Added header element ${newEl.name}`);
+      },
+
+      moveHeaderElementZone: (rowId, elementId, zone, targetIndex, deviceOverride) => {
+        set((state) => {
+          const device = deviceOverride || state.viewport || 'desktop';
+          const newRows = state.headerRows.map((r) => {
+            if (r.id !== rowId) return r;
+            const updatedElements = updateHeaderElementDeep(r.elements, elementId, { zone });
+            const arr = r.layout?.responsiveArrangement
+              ? JSON.parse(JSON.stringify(r.layout.responsiveArrangement))
+              : undefined;
+            if (arr) {
+              const slots = arr[device] || arr.desktop;
+              const prevZoneIndex = (slots[zone] || []).indexOf(elementId);
+              (['left', 'center', 'right', 'disabled'] as const).forEach((s) => {
+                slots[s] = (slots[s] || []).filter((k: string) => k !== elementId);
+              });
+              if (typeof targetIndex === 'number' && targetIndex >= 0) {
+                const adjusted =
+                  prevZoneIndex !== -1 && prevZoneIndex < targetIndex ? targetIndex - 1 : targetIndex;
+                const clamped = Math.max(0, Math.min(slots[zone].length, adjusted));
+                slots[zone].splice(clamped, 0, elementId);
+              } else {
+                slots[zone].push(elementId);
+              }
+            }
+            return {
+              ...r,
+              elements: updatedElements,
+              layout: arr ? { ...r.layout, responsiveArrangement: arr } : r.layout,
+            };
+          });
+          return { headerRows: newRows };
+        });
+        get().pushSnapshot(`Moved header block to ${zone}`);
+      },
+
+      moveHeaderElementToContainer: (rowId, elementId, targetContainerId, targetIndex) => {
+        set((state) => {
+          const newRows = state.headerRows.map((r) => {
+            if (r.id !== rowId) return r;
+            const nextElements = moveHeaderElementDeep(r.elements, elementId, targetContainerId, targetIndex);
+            let nextLayout = r.layout;
+            if (r.layout?.responsiveArrangement) {
+              const arr = JSON.parse(JSON.stringify(r.layout.responsiveArrangement));
+              (['desktop', 'tablet', 'mobile'] as const).forEach((d) => {
+                (['left', 'center', 'right', 'disabled'] as const).forEach((slot) => {
+                  arr[d][slot] = (arr[d][slot] || []).filter((k: string) => k !== elementId);
+                });
+              });
+              nextLayout = { ...r.layout, responsiveArrangement: arr };
+            }
+            return { ...r, elements: nextElements, layout: nextLayout };
+          });
+          return { headerRows: newRows };
+        });
+        get().pushSnapshot('Reordered block inside container');
       },
 
       updateHeaderSettings: (updates) => {
@@ -776,9 +917,13 @@ export const useEditorContextStore = create<EditorContextState>()(
 
         // Compile header state into landing-page header sections props
         const mainNavRow = headerRows.find((r) => r.type === 'primary-nav');
-        const logoEl = mainNavRow?.elements.find((e) => e.type === 'logo');
-        const navEl = mainNavRow?.elements.find((e) => e.type === 'navigation' || e.type === 'navigation-menu' || e.type === 'primary-nav');
-        const actionsEl = mainNavRow?.elements.find((e) => e.type === 'actions' || e.type === 'action-group');
+        const flatEls = flattenHeaderElements(mainNavRow?.elements);
+        const logoEl = flatEls.find((e) => e.type === 'logo');
+        const navEl = flatEls.find((e) => e.type === 'navigation' || e.type === 'navigation-menu' || e.type === 'primary-nav');
+        const searchEl = flatEls.find((e) => e.type === 'search');
+        const cartEl = flatEls.find((e) => e.type === 'icon-cart' || e.type === 'cart');
+        const accountEl = flatEls.find((e) => e.type === 'icon-account' || e.type === 'account');
+        const wishlistEl = flatEls.find((e) => e.type === 'icon-wishlist' || e.type === 'wishlist');
 
         const headerSection = landingPage.sections.find((s) => s.type === 'Header');
         if (headerSection) {
@@ -788,16 +933,16 @@ export const useEditorContextStore = create<EditorContextState>()(
             logoType: logoEl?.props?.logoType || 'text',
             logoHeight: logoEl?.props?.desktopWidth ? Math.min(95, Math.floor(logoEl.props.desktopWidth / 2)) : 60,
             links: (navEl?.props?.links || []).map((l: any) => l.label || l),
-            showSearch: actionsEl?.props?.showSearch ?? true,
-            showCart: actionsEl?.props?.showCart ?? true,
-            showAccount: actionsEl?.props?.showAccount ?? true,
-            showWishlist: actionsEl?.props?.showWishlist ?? true,
+            showSearch: searchEl ? searchEl.isVisible !== false : false,
+            showCart: cartEl ? cartEl.isVisible !== false : false,
+            showAccount: accountEl ? accountEl.isVisible !== false : false,
+            showWishlist: wishlistEl ? wishlistEl.isVisible !== false : false,
             sticky: headerSettings.scrollBehavior !== 'static',
             selectedLayout:
-              headerSettings.structurePreset === 'centered-split'
-                ? 'logo-center'
-                : headerSettings.structurePreset === 'stacked'
-                  ? 'nav-below'
+              mainNavRow?.layout?.navPlacement === 'below' || navEl?.props?.placement === 'below' || headerSettings.structurePreset === 'stacked'
+                ? 'nav-below'
+                : headerSettings.structurePreset === 'centered-split'
+                  ? 'logo-center'
                   : headerSettings.structurePreset === 'compact'
                     ? 'minimal'
                     : 'logo-left',
@@ -2642,7 +2787,13 @@ export const useEditorContextStore = create<EditorContextState>()(
           headerSettings: createDefaultHeaderGlobalSettings(),
           footerRows: createDefaultFooterStack(),
           footerSettings: createDefaultFooterGlobalSettings(),
-          history: createInitialHistoryState(50),
+          history: createSeededHistoryState(
+            createDefaultHeaderStack(),
+            createDefaultHeaderGlobalSettings(),
+            createDefaultFooterStack(),
+            createDefaultFooterGlobalSettings(),
+            createDefaultFooterTree(),
+          ),
           auditResult: null,
           isCommandPaletteOpen: false,
           isAiDrawerOpen: false,
@@ -2664,6 +2815,20 @@ export const useEditorContextStore = create<EditorContextState>()(
     }),
     {
       name: `billionbiz-editor-context-v${PLATFORM_VERSION.replace(/\./g, '_')}`,
+      onRehydrateStorage: () => (state) => {
+        if (state && Array.isArray(state.headerRows)) {
+          state.headerRows = normalizeHeaderRows(state.headerRows);
+        }
+        if (state && (!state.history || !state.history.present)) {
+          state.history = createSeededHistoryState(
+            state.headerRows || createDefaultHeaderStack(),
+            state.headerSettings || createDefaultHeaderGlobalSettings(),
+            state.footerRows || createDefaultFooterStack(),
+            state.footerSettings || createDefaultFooterGlobalSettings(),
+            state.footerTree || createDefaultFooterTree(),
+          );
+        }
+      },
       partialize: (state) => ({
         headerRows: state.headerRows,
         headerSettings: state.headerSettings,

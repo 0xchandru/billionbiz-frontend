@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { useSiteStore } from '../../store/siteStore';
 import { useLandingEditorStore } from '../../store/landingEditorStore';
 import { 
-  ChevronRight, Trash2, Plus, RotateCcw, Check, Eye, 
+  ChevronRight, Trash2, Plus, Eye, 
   MoveUp, MoveDown, Play
 } from 'lucide-react';
+import { ColorPickerPopover } from './ui/ColorPickerPopover';
+import { StorefrontSkeletonPreview } from './ui/StorefrontSkeletonPreview';
 import styles from '../../pages/editor/EditorLayout.module.css';
 
 interface DesignRightPanelProps {
@@ -18,9 +20,8 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
   const { settings, updateSettings } = useSiteStore();
   const { closeRightSidebar } = useLandingEditorStore();
   const [isSimulating, setIsSimulating] = useState(false);
-  const [resetSuccess, setResetSuccess] = useState(false);
 
-  const loaderStyle = settings.loaderStyle || 'spinner';
+  const loaderStyle = settings.loaderStyle || 'skeleton';
   const loaderSize = settings.loaderSize || 'medium';
   const loaderBg = settings.loaderBg || 'blur';
   const loaderCustomBg = settings.loaderCustomBg || '#ffffff';
@@ -29,25 +30,17 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
   const loaderShowLogo = settings.loaderShowLogo || false;
   const loaderColor = settings.loaderColor || '#2563eb';
   const loaderSpeed = settings.loaderSpeed || 'normal';
+  const skeletonLayout = settings.skeletonLayout || 'storefront';
+  const skeletonAnimation = settings.skeletonAnimation || 'wave';
+  const skeletonBaseColor = settings.skeletonBaseColor || '#e2e8f0';
+  const skeletonHighlightColor = settings.skeletonHighlightColor || '#f8fafc';
+  const skeletonRadius = settings.skeletonRadius ?? 8;
+  const skeletonShowHeader = settings.skeletonShowHeader !== false;
+  const progressHeight = settings.loaderProgressHeight ?? 6;
+  const progressGlow = settings.loaderProgressGlow !== false;
 
   const handleUpdate = (updates: Record<string, any>) => {
     updateSettings(updates);
-  };
-
-  const handleReset = () => {
-    updateSettings({
-      loaderStyle: 'spinner',
-      loaderSize: 'medium',
-      loaderBg: 'blur',
-      loaderCustomBg: '#ffffff',
-      loaderShowText: true,
-      loaderLoadingText: 'Loading...',
-      loaderShowLogo: false,
-      loaderColor: '#2563eb',
-      loaderSpeed: 'normal',
-    });
-    setResetSuccess(true);
-    setTimeout(() => setResetSuccess(false), 2000);
   };
 
   const triggerSimulation = () => {
@@ -70,28 +63,6 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
             Loader Animation
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={handleReset}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '5px',
-            padding: '5px 10px',
-            fontSize: '11px',
-            fontWeight: 600,
-            borderRadius: '6px',
-            border: '1px solid #e2e8f0',
-            background: resetSuccess ? '#ecfdf5' : '#f8fafc',
-            color: resetSuccess ? '#059669' : '#64748b',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-          title="Reset to default loader settings"
-        >
-          {resetSuccess ? <Check size={12} /> : <RotateCcw size={12} />}
-          <span>{resetSuccess ? 'Reset!' : 'Reset'}</span>
-        </button>
       </div>
 
       <div className={styles.propContent} style={{ padding: '16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -145,7 +116,20 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
             position: 'relative',
             overflow: 'hidden',
           }}>
-            {loaderShowLogo && (
+            {loaderStyle === 'skeleton' && (
+              <StorefrontSkeletonPreview
+                layout={skeletonLayout}
+                animation={skeletonAnimation}
+                baseColor={skeletonBaseColor}
+                highlightColor={skeletonHighlightColor}
+                radius={skeletonRadius}
+                showHeader={skeletonShowHeader}
+                speedSec={loaderSpeed === 'fast' ? '0.8s' : loaderSpeed === 'slow' ? '2s' : '1.3s'}
+                compact={true}
+              />
+            )}
+
+            {loaderShowLogo && loaderStyle !== 'skeleton' && (
               <div style={{
                 width: '32px',
                 height: '32px',
@@ -194,12 +178,32 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
             )}
 
             {loaderStyle === 'progress' && (
-              <div style={{ width: '120px', height: '5px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+              <div style={{ width: '140px', height: `${progressHeight}px`, background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden', boxShadow: progressGlow ? `0 0 10px ${loaderColor}55` : 'none' }}>
                 <div style={{ width: '50%', height: '100%', background: loaderColor, borderRadius: '999px', animation: `indeterminate ${speedSec} infinite ease-in-out` }} />
               </div>
             )}
 
-            {loaderShowText && (
+            {loaderStyle === 'bars' && (
+              <div style={{ display: 'flex', gap: '4px', alignItems: 'center', height: '24px' }}>
+                {[0, 0.15, 0.3, 0.45].map((delay, i) => (
+                  <div key={i} style={{ width: '4px', height: '18px', borderRadius: '2px', background: loaderColor, animation: `pulse ${speedSec} infinite ${delay}s` }} />
+                ))}
+              </div>
+            )}
+
+            {loaderStyle === 'ring' && (
+              <div style={{
+                width: spinnerSize,
+                height: spinnerSize,
+                borderRadius: '50%',
+                border: `2px solid ${loaderColor}33`,
+                borderTopColor: loaderColor,
+                borderBottomColor: loaderColor,
+                animation: `spin ${speedSec} linear infinite`,
+              }} />
+            )}
+
+            {loaderShowText && loaderStyle !== 'skeleton' && (
               <span style={{ fontSize: '11.5px', color: '#475569', fontWeight: 600 }}>
                 {loaderText}
               </span>
@@ -213,15 +217,18 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
           `}</style>
         </div>
 
-        {/* Style Presets */}
+        {/* Style Presets (Skeleton first & default + all loader types) */}
         <div>
           <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '8px' }}>
-            Animation Style Preset
+            Loader Style
           </label>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px' }}>
             {[
+              { id: 'skeleton', label: 'Skeleton Loader (Default)' },
               { id: 'spinner', label: 'Circular Spinner' },
+              { id: 'ring', label: 'Dual Ring' },
               { id: 'dots', label: 'Three Dots Wave' },
+              { id: 'bars', label: 'Equalizer Bars' },
               { id: 'pulse', label: 'Pulse Radar' },
               { id: 'progress', label: 'Progress Bar' },
             ].map((s) => (
@@ -230,6 +237,7 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
                 type="button"
                 onClick={() => handleUpdate({ loaderStyle: s.id })}
                 style={{
+                  gridColumn: s.id === 'skeleton' ? '1 / -1' : undefined,
                   padding: '8px 10px',
                   borderRadius: '7px',
                   border: `1.5px solid ${loaderStyle === s.id ? '#2563eb' : '#e2e8f0'}`,
@@ -247,6 +255,119 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
             ))}
           </div>
         </div>
+
+        {/* Loader-Specific Customizations */}
+        {loaderStyle === 'skeleton' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px', background: '#f8fafc', borderRadius: '9px', border: '1px solid #e2e8f0' }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#0f172a' }}>Skeleton Loader Options</span>
+
+            <div>
+              <label style={{ fontSize: '11px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '5px' }}>Skeleton Wireframe</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '5px' }}>
+                {[
+                  { id: 'storefront', label: 'Storefront Home' },
+                  { id: 'product', label: 'Product Detail' },
+                  { id: 'catalog', label: 'Product Grid' },
+                  { id: 'minimal', label: 'Minimal Text' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleUpdate({ skeletonLayout: opt.id })}
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: '6px',
+                      border: `1px solid ${skeletonLayout === opt.id ? '#2563eb' : '#cbd5e1'}`,
+                      background: skeletonLayout === opt.id ? '#eff6ff' : '#ffffff',
+                      color: skeletonLayout === opt.id ? '#1d4ed8' : '#334155',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '11px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '5px' }}>Shimmer Animation</label>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                {[
+                  { id: 'wave', label: 'Shimmer Wave' },
+                  { id: 'pulse', label: 'Soft Pulse' },
+                ].map((anim) => (
+                  <button
+                    key={anim.id}
+                    type="button"
+                    onClick={() => handleUpdate({ skeletonAnimation: anim.id })}
+                    style={{
+                      flex: 1,
+                      padding: '6px',
+                      borderRadius: '6px',
+                      border: `1px solid ${skeletonAnimation === anim.id ? '#2563eb' : '#cbd5e1'}`,
+                      background: skeletonAnimation === anim.id ? '#eff6ff' : '#ffffff',
+                      color: skeletonAnimation === anim.id ? '#1d4ed8' : '#334155',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {anim.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <div>
+                <label style={{ fontSize: '11px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>Base Fill</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <ColorPickerPopover value={skeletonBaseColor} onChange={(v) => handleUpdate({ skeletonBaseColor: v })} size="sm" allowInherit={false} />
+                  <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#475569' }}>{skeletonBaseColor}</span>
+                </div>
+              </div>
+              <div>
+                <label style={{ fontSize: '11px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>Shimmer Tint</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <ColorPickerPopover value={skeletonHighlightColor} onChange={(v) => handleUpdate({ skeletonHighlightColor: v })} size="sm" allowInherit={false} />
+                  <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#475569' }}>{skeletonHighlightColor}</span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: '#475569' }}>Corner Radius</span>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0f172a' }}>{skeletonRadius}px</span>
+              </div>
+              <input type="range" min={0} max={20} value={skeletonRadius} onChange={(e) => handleUpdate({ skeletonRadius: Number(e.target.value) })} style={{ width: '100%', accentColor: '#2563eb' }} />
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#334155' }}>Show Header Placeholder</span>
+              <input type="checkbox" checked={skeletonShowHeader} onChange={(e) => handleUpdate({ skeletonShowHeader: e.target.checked })} style={{ width: '15px', height: '15px' }} />
+            </div>
+          </div>
+        )}
+
+        {loaderStyle === 'progress' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', background: '#f8fafc', borderRadius: '9px', border: '1px solid #e2e8f0' }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#0f172a' }}>Progress Bar Options</span>
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: '#475569' }}>Bar Thickness</span>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#0f172a' }}>{progressHeight}px</span>
+              </div>
+              <input type="range" min={2} max={12} value={progressHeight} onChange={(e) => handleUpdate({ loaderProgressHeight: Number(e.target.value) })} style={{ width: '100%', accentColor: '#2563eb' }} />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#334155' }}>Bar Glow Effect</span>
+              <input type="checkbox" checked={progressGlow} onChange={(e) => handleUpdate({ loaderProgressGlow: e.target.checked })} style={{ width: '15px', height: '15px' }} />
+            </div>
+          </div>
+        )}
 
         {/* Backdrop Background */}
         <div>
@@ -281,13 +402,12 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
           </div>
           {loaderBg === 'solid' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px', padding: '8px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-              <input
-                type="color"
+              <ColorPickerPopover
                 value={loaderCustomBg}
-                onChange={(e) => handleUpdate({ loaderCustomBg: e.target.value })}
-                style={{ width: '28px', height: '26px', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                onChange={(val) => handleUpdate({ loaderCustomBg: val })}
+                size="sm"
               />
-              <span style={{ fontSize: '11.5px', color: '#475569', fontWeight: 500 }}>{loaderCustomBg}</span>
+              <span style={{ fontSize: '11.5px', color: '#475569', fontWeight: 500, fontFamily: 'monospace' }}>{loaderCustomBg}</span>
             </div>
           )}
         </div>
@@ -374,11 +494,11 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
                 }}
               />
             ))}
-            <input
-              type="color"
+            <ColorPickerPopover
               value={loaderColor}
-              onChange={(e) => handleUpdate({ loaderColor: e.target.value })}
-              style={{ width: '26px', height: '26px', padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+              onChange={(val) => handleUpdate({ loaderColor: val })}
+              size="sm"
+              allowTransparent={false}
             />
           </div>
         </div>
@@ -441,7 +561,21 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
           gap: '16px',
           animation: 'fadeIn 0.2s ease',
         }}>
-          {loaderShowLogo && (
+          {loaderStyle === 'skeleton' && (
+            <div style={{ width: '90%', maxWidth: '880px' }}>
+              <StorefrontSkeletonPreview
+                layout={skeletonLayout}
+                animation={skeletonAnimation}
+                baseColor={skeletonBaseColor}
+                highlightColor={skeletonHighlightColor}
+                radius={skeletonRadius}
+                showHeader={skeletonShowHeader}
+                speedSec={loaderSpeed === 'fast' ? '0.8s' : loaderSpeed === 'slow' ? '2s' : '1.3s'}
+              />
+            </div>
+          )}
+
+          {loaderShowLogo && loaderStyle !== 'skeleton' && (
             <div style={{
               width: '46px',
               height: '46px',
@@ -490,12 +624,32 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
           )}
 
           {loaderStyle === 'progress' && (
-            <div style={{ width: '160px', height: '6px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+            <div style={{ width: '180px', height: `${progressHeight}px`, background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden', boxShadow: progressGlow ? `0 0 12px ${loaderColor}55` : 'none' }}>
               <div style={{ width: '50%', height: '100%', background: loaderColor, borderRadius: '999px', animation: `indeterminate ${speedSec} infinite ease-in-out` }} />
             </div>
           )}
 
-          {loaderShowText && (
+          {loaderStyle === 'bars' && (
+            <div style={{ display: 'flex', gap: '5px', alignItems: 'center', height: '30px' }}>
+              {[0, 0.15, 0.3, 0.45].map((delay, i) => (
+                <div key={i} style={{ width: '5px', height: '24px', borderRadius: '3px', background: loaderColor, animation: `pulse ${speedSec} infinite ${delay}s` }} />
+              ))}
+            </div>
+          )}
+
+          {loaderStyle === 'ring' && (
+            <div style={{
+              width: spinnerSize,
+              height: spinnerSize,
+              borderRadius: '50%',
+              border: `2.5px solid ${loaderColor}33`,
+              borderTopColor: loaderColor,
+              borderBottomColor: loaderColor,
+              animation: `spin ${speedSec} linear infinite`,
+            }} />
+          )}
+
+          {loaderShowText && loaderStyle !== 'skeleton' && (
             <span style={{ fontSize: '13px', color: '#475569', fontWeight: 600 }}>
               {loaderText}
             </span>
@@ -513,7 +667,6 @@ export const LoaderSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden =
 export const ScrollBehaviorSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden = false }) => {
   const { settings, updateSettings } = useSiteStore();
   const { closeRightSidebar } = useLandingEditorStore();
-  const [resetSuccess, setResetSuccess] = useState(false);
 
   const scrollbarPreset = settings.scrollbarPreset || 'minimal';
   const scrollbarWidth = settings.scrollbarWidth || '6px';
@@ -574,23 +727,6 @@ export const ScrollBehaviorSidebarPanel: React.FC<DesignRightPanelProps> = ({ is
     }
   };
 
-  const handleReset = () => {
-    updateSettings({
-      scrollbarPreset: 'minimal',
-      scrollbarWidth: '6px',
-      scrollbarThumbColor: '#cbd5e1',
-      scrollbarTrackColor: 'transparent',
-      scrollbarRadius: '999px',
-      smoothScroll: true,
-      showBackToTop: true,
-      backToTopPosition: 'right',
-      backToTopShape: 'circle',
-      showReadingProgressBar: false,
-    });
-    setResetSuccess(true);
-    setTimeout(() => setResetSuccess(false), 2000);
-  };
-
   return (
     <aside className={`${styles.rightPanel} ${isHidden ? styles.rightPanelHidden : ''}`}>
       <div className={styles.panelHeader} style={{ padding: '14px 18px', gap: '14px' }}>
@@ -602,28 +738,6 @@ export const ScrollBehaviorSidebarPanel: React.FC<DesignRightPanelProps> = ({ is
             Scrollbar Behaviour
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={handleReset}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '5px',
-            padding: '5px 10px',
-            fontSize: '11px',
-            fontWeight: 600,
-            borderRadius: '6px',
-            border: '1px solid #e2e8f0',
-            background: resetSuccess ? '#ecfdf5' : '#f8fafc',
-            color: resetSuccess ? '#059669' : '#64748b',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-          title="Reset to default scrollbar settings"
-        >
-          {resetSuccess ? <Check size={12} /> : <RotateCcw size={12} />}
-          <span>{resetSuccess ? 'Reset!' : 'Reset'}</span>
-        </button>
       </div>
 
       <div className={styles.propContent} style={{ padding: '16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -753,24 +867,22 @@ export const ScrollBehaviorSidebarPanel: React.FC<DesignRightPanelProps> = ({ is
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#f8fafc', borderRadius: '7px', border: '1px solid #e2e8f0' }}>
               <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>Thumb Color</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input
-                  type="color"
+                <ColorPickerPopover
                   value={scrollbarThumbColor === 'transparent' ? '#94a3b8' : scrollbarThumbColor}
-                  onChange={(e) => handleUpdate({ scrollbarThumbColor: e.target.value, scrollbarPreset: 'custom' })}
-                  style={{ width: '26px', height: '24px', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                  onChange={(val) => handleUpdate({ scrollbarThumbColor: val, scrollbarPreset: 'custom' })}
+                  size="sm"
                 />
-                <span style={{ fontSize: '11px', color: '#64748b' }}>{scrollbarThumbColor}</span>
+                <span style={{ fontSize: '11px', color: '#64748b', fontFamily: 'monospace' }}>{scrollbarThumbColor}</span>
               </div>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#f8fafc', borderRadius: '7px', border: '1px solid #e2e8f0' }}>
               <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>Track Color</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input
-                  type="color"
+                <ColorPickerPopover
                   value={scrollbarTrackColor === 'transparent' ? '#f1f5f9' : scrollbarTrackColor}
-                  onChange={(e) => handleUpdate({ scrollbarTrackColor: e.target.value, scrollbarPreset: 'custom' })}
-                  style={{ width: '26px', height: '24px', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                  onChange={(val) => handleUpdate({ scrollbarTrackColor: val, scrollbarPreset: 'custom' })}
+                  size="sm"
                 />
                 <button
                   type="button"
@@ -921,7 +1033,6 @@ const DEFAULT_BOTTOM_NAV: BottomNavItem[] = [
 export const MobileNavSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden = false }) => {
   const { settings, updateSettings } = useSiteStore();
   const { closeRightSidebar } = useLandingEditorStore();
-  const [resetSuccess, setResetSuccess] = useState(false);
 
   const bottomNavItems: BottomNavItem[] = settings.bottomNavLinks && settings.bottomNavLinks.length > 0
     ? settings.bottomNavLinks
@@ -960,19 +1071,6 @@ export const MobileNavSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidde
     saveBottomNavItems(items);
   };
 
-  const handleReset = () => {
-    updateSettings({
-      showBottomNav: true,
-      bottomNavStyle: 'pill',
-      bottomNavPosition: 'floating',
-      bottomNavActiveColor: '#2563eb',
-      bottomNavLinks: DEFAULT_BOTTOM_NAV,
-      mobileMenuAnimation: 'slide-left',
-    });
-    setResetSuccess(true);
-    setTimeout(() => setResetSuccess(false), 2000);
-  };
-
   return (
     <aside className={`${styles.rightPanel} ${isHidden ? styles.rightPanelHidden : ''}`}>
       <div className={styles.panelHeader} style={{ padding: '14px 18px', gap: '14px' }}>
@@ -984,28 +1082,6 @@ export const MobileNavSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidde
             Mobile Navigation
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={handleReset}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '5px',
-            padding: '5px 10px',
-            fontSize: '11px',
-            fontWeight: 600,
-            borderRadius: '6px',
-            border: '1px solid #e2e8f0',
-            background: resetSuccess ? '#ecfdf5' : '#f8fafc',
-            color: resetSuccess ? '#059669' : '#64748b',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-          title="Reset to default navigation tabs"
-        >
-          {resetSuccess ? <Check size={12} /> : <RotateCcw size={12} />}
-          <span>{resetSuccess ? 'Reset!' : 'Reset'}</span>
-        </button>
       </div>
 
       <div className={styles.propContent} style={{ padding: '16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -1113,11 +1189,11 @@ export const MobileNavSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidde
                     }}
                   />
                 ))}
-                <input
-                  type="color"
+                <ColorPickerPopover
                   value={bottomNavActiveColor}
-                  onChange={(e) => updateSettings({ bottomNavActiveColor: e.target.value })}
-                  style={{ width: '26px', height: '26px', padding: 0, border: 'none', background: 'none', cursor: 'pointer' }}
+                  onChange={(val) => updateSettings({ bottomNavActiveColor: val })}
+                  size="sm"
+                  allowTransparent={false}
                 />
               </div>
             </div>
@@ -1286,9 +1362,8 @@ export const MobileNavSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidde
 // 4. MOBILE WEB & PWA SIDEBAR PANEL
 // ─────────────────────────────────────────────────────────────
 export const MobilePwaSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden = false }) => {
-  const { settings, updateSettings } = useSiteStore();
+  const { settings, updateSettings, theme } = useSiteStore();
   const { closeRightSidebar } = useLandingEditorStore();
-  const [resetSuccess, setResetSuccess] = useState(false);
 
   const mobileStickyBuy = settings.mobileStickyBuy !== false;
   const mobileSearchMode = settings.mobileSearchMode || 'expandable';
@@ -1296,26 +1371,18 @@ export const MobilePwaSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidde
   const mobileFontScale = settings.mobileFontScale || 100;
   const mobileSectionSpacing = settings.mobileSectionSpacing || 24;
   const appInstallBanner = settings.appInstallBanner !== false;
-  const pwaAppName = settings.pwaAppName || settings.storeName || 'BillionBiz Store';
-  const pwaShortName = settings.pwaShortName || 'BillionBiz';
+  const pwaBannerStyle = settings.pwaBannerStyle || 'floating-card';
+  const pwaAppName = settings.pwaAppName || settings.storeName || 'Shoum Store';
+  const pwaShortName = settings.pwaShortName || 'Shoum';
+  const pwaBannerCta = settings.pwaBannerCta || 'Install';
+  const pwaThemeColor = settings.pwaThemeColor || theme?.palette?.brand?.primary || '#000000';
+  const pwaBgColor = settings.pwaBgColor || '#ffffff';
+  const pwaDisplayMode = settings.pwaDisplayMode || 'standalone';
+  const pwaIconUrl = settings.pwaIconUrl || '';
+  const pwaOfflineSupport = settings.pwaOfflineSupport !== false;
 
   const handleUpdate = (updates: Record<string, any>) => {
     updateSettings(updates);
-  };
-
-  const handleReset = () => {
-    updateSettings({
-      mobileStickyBuy: true,
-      mobileSearchMode: 'expandable',
-      mobileCartBehavior: 'drawer',
-      mobileFontScale: 100,
-      mobileSectionSpacing: 24,
-      appInstallBanner: true,
-      pwaAppName: 'BillionBiz Store',
-      pwaShortName: 'BillionBiz',
-    });
-    setResetSuccess(true);
-    setTimeout(() => setResetSuccess(false), 2000);
   };
 
   return (
@@ -1326,174 +1393,341 @@ export const MobilePwaSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidde
             <ChevronRight size={18} className={styles.backIcon} />
           </button>
           <h3 className={styles.fw600} style={{ margin: 0, fontSize: '15px', whiteSpace: 'nowrap' }}>
-            Mobile Web &amp; PWA
+            Web App (PWA)
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={handleReset}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '5px',
-            padding: '5px 10px',
-            fontSize: '11px',
-            fontWeight: 600,
-            borderRadius: '6px',
-            border: '1px solid #e2e8f0',
-            background: resetSuccess ? '#ecfdf5' : '#f8fafc',
-            color: resetSuccess ? '#059669' : '#64748b',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-          title="Reset to default Mobile Web & PWA settings"
-        >
-          {resetSuccess ? <Check size={12} /> : <RotateCcw size={12} />}
-          <span>{resetSuccess ? 'Reset!' : 'Reset'}</span>
-        </button>
       </div>
 
       <div className={styles.propContent} style={{ padding: '16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {/* Mobile Web Browser Optimizations */}
-        <div>
-          <label style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b', display: 'block', marginBottom: '10px' }}>
-            Mobile Web Optimizations
-          </label>
+        {/* Live PWA Install Card Preview */}
+        <div style={{
+          padding: '12px',
+          borderRadius: '10px',
+          backgroundColor: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Live Smart Install Preview
+            </span>
+            <span style={{
+              fontSize: '10px',
+              fontWeight: 700,
+              color: appInstallBanner ? '#059669' : '#64748b',
+              backgroundColor: appInstallBanner ? '#d1fae5' : '#e2e8f0',
+              padding: '2px 6px',
+              borderRadius: '999px',
+            }}>
+              {appInstallBanner ? 'Active on Preview' : 'Disabled'}
+            </span>
+          </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {/* Sticky Buy Bar */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div>
-                <span style={{ fontSize: '12px', fontWeight: 600, color: '#0f172a', display: 'block' }}>Sticky Mobile Buy Bar</span>
-                <span style={{ fontSize: '10.5px', color: '#64748b' }}>Persistent 1-click checkout bar at bottom of product pages</span>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '10px',
+            borderRadius: '10px',
+            backgroundColor: pwaBgColor,
+            border: '1px solid #e2e8f0',
+            boxShadow: '0 4px 12px rgba(0,0,0,0.06)',
+            opacity: appInstallBanner ? 1 : 0.55,
+          }}>
+            <div style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '9px',
+              backgroundColor: pwaThemeColor,
+              color: '#ffffff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontWeight: 800,
+              fontSize: '15px',
+              overflow: 'hidden',
+              flexShrink: 0,
+            }}>
+              {pwaIconUrl ? (
+                <img src={pwaIconUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                pwaShortName.slice(0, 2).toUpperCase()
+              )}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {pwaAppName}
               </div>
-              <input
-                type="checkbox"
-                checked={mobileStickyBuy}
-                onChange={(e) => handleUpdate({ mobileStickyBuy: e.target.checked })}
-                style={{ width: '16px', height: '16px', cursor: 'pointer' }}
-              />
-            </div>
-
-            {/* Search Presentation */}
-            <div>
-              <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '6px' }}>
-                Mobile Search Presentation
-              </label>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                {[
-                  { id: 'expandable', label: 'Expand Icon' },
-                  { id: 'fixed-bar', label: 'Sticky Bar' },
-                  { id: 'modal', label: 'Overlay' },
-                ].map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => handleUpdate({ mobileSearchMode: s.id })}
-                    style={{
-                      flex: 1,
-                      padding: '6px 4px',
-                      borderRadius: '6px',
-                      border: `1.5px solid ${mobileSearchMode === s.id ? '#2563eb' : '#e2e8f0'}`,
-                      background: mobileSearchMode === s.id ? '#eff6ff' : '#ffffff',
-                      color: mobileSearchMode === s.id ? '#1d4ed8' : '#334155',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {s.label}
-                  </button>
-                ))}
+              <div style={{ fontSize: '10.5px', color: '#64748b' }}>
+                {pwaOfflineSupport ? 'Fast offline-ready storefront' : 'Add to home screen'}
               </div>
             </div>
-
-            {/* Cart Behavior */}
-            <div>
-              <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
-                Mobile Cart Action
-              </label>
-              <select
-                value={mobileCartBehavior}
-                onChange={(e) => handleUpdate({ mobileCartBehavior: e.target.value })}
-                style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11.5px' }}
-              >
-                <option value="drawer">Slide-Over Cart Drawer (Instant)</option>
-                <option value="page">Redirect to Full /cart Page</option>
-                <option value="popup">Toast Notification Pop-up</option>
-              </select>
-            </div>
-
-            {/* Font Scaling */}
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}>Mobile Font Scale</label>
-                <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#2563eb' }}>{mobileFontScale}%</span>
-              </div>
-              <input
-                type="range"
-                min="80"
-                max="125"
-                value={mobileFontScale}
-                onChange={(e) => handleUpdate({ mobileFontScale: parseInt(e.target.value) })}
-                style={{ width: '100%', cursor: 'pointer' }}
-              />
-            </div>
-
-            {/* Section Spacing */}
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}>Section Gap Spacing</label>
-                <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#2563eb' }}>{mobileSectionSpacing}px</span>
-              </div>
-              <input
-                type="range"
-                min="8"
-                max="48"
-                value={mobileSectionSpacing}
-                onChange={(e) => handleUpdate({ mobileSectionSpacing: parseInt(e.target.value) })}
-                style={{ width: '100%', cursor: 'pointer' }}
-              />
-            </div>
+            <span style={{
+              padding: '5px 10px',
+              borderRadius: '6px',
+              backgroundColor: pwaThemeColor,
+              color: '#ffffff',
+              fontSize: '11px',
+              fontWeight: 700,
+              flexShrink: 0,
+            }}>
+              {pwaBannerCta}
+            </span>
           </div>
         </div>
 
         {/* PWA & Installation Banner */}
-        <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <label style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b' }}>PWA Home Screen Setup</label>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <label style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b' }}>Install Prompt &amp; Identity</label>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
             <div>
               <span style={{ fontSize: '12px', fontWeight: 600, color: '#0f172a', display: 'block' }}>Install App Smart Banner</span>
-              <span style={{ fontSize: '10.5px', color: '#64748b' }}>Prompt mobile visitors to add store to home screen</span>
+              <span style={{ fontSize: '10.5px', color: '#64748b' }}>Prompt mobile shoppers to install your store app</span>
             </div>
             <input
               type="checkbox"
               checked={appInstallBanner}
               onChange={(e) => handleUpdate({ appInstallBanner: e.target.checked })}
-              style={{ width: '16px', height: '16px', cursor: 'pointer' }}
+              style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#2563eb' }}
             />
           </div>
 
+          {appInstallBanner && (
+            <div>
+              <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '6px' }}>
+                Banner Position Style
+              </label>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                {[
+                  { id: 'floating-card', label: 'Floating Card' },
+                  { id: 'top-bar', label: 'Top Smart Bar' },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => handleUpdate({ pwaBannerStyle: st.id })}
+                    style={{
+                      flex: 1,
+                      padding: '6px 8px',
+                      borderRadius: '6px',
+                      border: pwaBannerStyle === st.id ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                      backgroundColor: pwaBannerStyle === st.id ? '#eff6ff' : '#ffffff',
+                      color: pwaBannerStyle === st.id ? '#1d4ed8' : '#0f172a',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
-            <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>App Title on Home Screen</label>
+            <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>App Full Name</label>
             <input
               type="text"
               value={pwaAppName}
               onChange={(e) => handleUpdate({ pwaAppName: e.target.value })}
               placeholder="Store Name"
-              style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11.5px', boxSizing: 'border-box' }}
+              style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', boxSizing: 'border-box' }}
+            />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            <div>
+              <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>Short Icon Label</label>
+              <input
+                type="text"
+                value={pwaShortName}
+                onChange={(e) => handleUpdate({ pwaShortName: e.target.value })}
+                placeholder="Short Name"
+                style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>Install Button Text</label>
+              <input
+                type="text"
+                value={pwaBannerCta}
+                onChange={(e) => handleUpdate({ pwaBannerCta: e.target.value })}
+                placeholder="Install"
+                style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', boxSizing: 'border-box' }}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            <div>
+              <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>Theme Tint</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <ColorPickerPopover
+                  value={pwaThemeColor}
+                  onChange={(val) => handleUpdate({ pwaThemeColor: val })}
+                  inheritValue={theme?.palette?.brand?.primary || '#000000'}
+                  size="sm"
+                />
+                <input
+                  type="text"
+                  value={pwaThemeColor}
+                  onChange={(e) => handleUpdate({ pwaThemeColor: e.target.value })}
+                  style={{ flex: 1, minWidth: 0, padding: '5px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px', fontFamily: 'monospace' }}
+                />
+              </div>
+            </div>
+            <div>
+              <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>Splash / Card Bg</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <ColorPickerPopover
+                  value={pwaBgColor}
+                  onChange={(val) => handleUpdate({ pwaBgColor: val })}
+                  inheritValue="#ffffff"
+                  size="sm"
+                />
+                <input
+                  type="text"
+                  value={pwaBgColor}
+                  onChange={(e) => handleUpdate({ pwaBgColor: e.target.value })}
+                  style={{ flex: 1, minWidth: 0, padding: '5px 6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px', fontFamily: 'monospace' }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>App Icon Image URL (Optional)</label>
+            <input
+              type="text"
+              value={pwaIconUrl}
+              onChange={(e) => handleUpdate({ pwaIconUrl: e.target.value })}
+              placeholder="https://.../app-icon-512.png"
+              style={{ width: '100%', padding: '7px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', boxSizing: 'border-box' }}
+            />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', alignItems: 'center' }}>
+            <div>
+              <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>Display Mode</label>
+              <select
+                value={pwaDisplayMode}
+                onChange={(e) => handleUpdate({ pwaDisplayMode: e.target.value })}
+                style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11.5px' }}
+              >
+                <option value="standalone">Standalone App</option>
+                <option value="minimal-ui">Minimal UI</option>
+                <option value="fullscreen">Fullscreen</option>
+              </select>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '14px' }}>
+              <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#0f172a' }}>Offline Caching</span>
+              <input
+                type="checkbox"
+                checked={pwaOfflineSupport}
+                onChange={(e) => handleUpdate({ pwaOfflineSupport: e.target.checked })}
+                style={{ width: '16px', height: '16px', accentColor: '#2563eb', cursor: 'pointer' }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile Web Browser Optimizations */}
+        <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <label style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b' }}>
+            Mobile Storefront Behavior
+          </label>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div>
+              <span style={{ fontSize: '12px', fontWeight: 600, color: '#0f172a', display: 'block' }}>Sticky Mobile Buy Bar</span>
+              <span style={{ fontSize: '10.5px', color: '#64748b' }}>Persistent quick-buy bar on mobile PDPs</span>
+            </div>
+            <input
+              type="checkbox"
+              checked={mobileStickyBuy}
+              onChange={(e) => handleUpdate({ mobileStickyBuy: e.target.checked })}
+              style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#2563eb' }}
             />
           </div>
 
           <div>
-            <label style={{ fontSize: '11px', fontWeight: 600, color: '#64748b', display: 'block', marginBottom: '4px' }}>Icon Short Label</label>
+            <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '6px' }}>
+              Mobile Search Style
+            </label>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              {[
+                { id: 'expandable', label: 'Expand Icon' },
+                { id: 'fixed-bar', label: 'Sticky Bar' },
+                { id: 'modal', label: 'Overlay' },
+              ].map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleUpdate({ mobileSearchMode: s.id })}
+                  style={{
+                    flex: 1,
+                    padding: '6px 4px',
+                    borderRadius: '6px',
+                    border: `1.5px solid ${mobileSearchMode === s.id ? '#2563eb' : '#e2e8f0'}`,
+                    background: mobileSearchMode === s.id ? '#eff6ff' : '#ffffff',
+                    color: mobileSearchMode === s.id ? '#1d4ed8' : '#0f172a',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>
+              Mobile Cart Action
+            </label>
+            <select
+              value={mobileCartBehavior}
+              onChange={(e) => handleUpdate({ mobileCartBehavior: e.target.value })}
+              style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11.5px' }}
+            >
+              <option value="drawer">Slide-Over Cart Drawer (Instant)</option>
+              <option value="page">Redirect to Full /cart Page</option>
+              <option value="popup">Toast Notification Pop-up</option>
+            </select>
+          </div>
+
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+              <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}>Mobile Font Scale</label>
+              <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#0f172a' }}>{mobileFontScale}%</span>
+            </div>
             <input
-              type="text"
-              value={pwaShortName}
-              onChange={(e) => handleUpdate({ pwaShortName: e.target.value })}
-              placeholder="Short Name"
-              style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11.5px', boxSizing: 'border-box' }}
+              type="range"
+              min="85"
+              max="120"
+              value={mobileFontScale}
+              onChange={(e) => handleUpdate({ mobileFontScale: parseInt(e.target.value, 10) })}
+              style={{ width: '100%', cursor: 'pointer', accentColor: '#2563eb' }}
+            />
+          </div>
+
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+              <label style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}>Section Gap Spacing</label>
+              <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#0f172a' }}>{mobileSectionSpacing}px</span>
+            </div>
+            <input
+              type="range"
+              min="8"
+              max="48"
+              value={mobileSectionSpacing}
+              onChange={(e) => handleUpdate({ mobileSectionSpacing: parseInt(e.target.value, 10) })}
+              style={{ width: '100%', cursor: 'pointer', accentColor: '#2563eb' }}
             />
           </div>
         </div>
@@ -1509,7 +1743,6 @@ export const MobilePwaSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidde
 export const MobileAppSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidden = false }) => {
   const { settings, updateSettings } = useSiteStore();
   const { closeRightSidebar } = useLandingEditorStore();
-  const [resetSuccess, setResetSuccess] = useState(false);
 
   const iosSafeArea = settings.iosSafeArea !== false;
   const appSplashScreen = settings.appSplashScreen || false;
@@ -1520,19 +1753,6 @@ export const MobileAppSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidde
 
   const handleUpdate = (updates: Record<string, any>) => {
     updateSettings(updates);
-  };
-
-  const handleReset = () => {
-    updateSettings({
-      iosSafeArea: true,
-      appSplashScreen: false,
-      splashBg: '#0f172a',
-      splashDuration: '2.0s',
-      statusBarMode: 'auto',
-      pullToRefresh: true,
-    });
-    setResetSuccess(true);
-    setTimeout(() => setResetSuccess(false), 2000);
   };
 
   return (
@@ -1546,28 +1766,6 @@ export const MobileAppSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidde
             Mobile App Shell
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={handleReset}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '5px',
-            padding: '5px 10px',
-            fontSize: '11px',
-            fontWeight: 600,
-            borderRadius: '6px',
-            border: '1px solid #e2e8f0',
-            background: resetSuccess ? '#ecfdf5' : '#f8fafc',
-            color: resetSuccess ? '#059669' : '#64748b',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-          title="Reset to default Mobile App Shell settings"
-        >
-          {resetSuccess ? <Check size={12} /> : <RotateCcw size={12} />}
-          <span>{resetSuccess ? 'Reset!' : 'Reset'}</span>
-        </button>
       </div>
 
       <div className={styles.propContent} style={{ padding: '16px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -1652,13 +1850,12 @@ export const MobileAppSidebarPanel: React.FC<DesignRightPanelProps> = ({ isHidde
               <div>
                 <label style={{ fontSize: '11px', fontWeight: 600, color: '#475569', display: 'block', marginBottom: '4px' }}>Splash Background</label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <input
-                    type="color"
+                  <ColorPickerPopover
                     value={splashBg}
-                    onChange={(e) => handleUpdate({ splashBg: e.target.value })}
-                    style={{ width: '28px', height: '26px', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                    onChange={(val) => handleUpdate({ splashBg: val })}
+                    size="sm"
                   />
-                  <span style={{ fontSize: '11.5px', color: '#475569' }}>{splashBg}</span>
+                  <span style={{ fontSize: '11.5px', color: '#475569', fontFamily: 'monospace' }}>{splashBg}</span>
                 </div>
               </div>
 

@@ -141,8 +141,8 @@ export const FooterSeoSection: React.FC<FooterSeoSectionProps> = ({
         {currentLookId === 'faq-accordion' ? (
           <div>
             {heading && (
-              <h4 style={{ fontSize: '16px', fontWeight: 700, color: styling.textColor || '#0f172a', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <HelpCircle size={18} color="#2563eb" /> {heading}
+              <h4 style={{ fontSize: '16px', fontWeight: 700, color: styling.textColor || 'var(--theme-text-heading, #0f172a)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <HelpCircle size={18} color="var(--theme-brand-primary, #000000)" /> {heading}
               </h4>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -215,7 +215,7 @@ export const FooterSeoSection: React.FC<FooterSeoSectionProps> = ({
                     boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
                   }}
                 >
-                  <Tag size={11} color="#6366f1" /> {kw}
+                  <Tag size={11} color="var(--theme-brand-primary, #000000)" /> {kw}
                 </span>
               ))}
             </div>
@@ -302,7 +302,7 @@ export const FooterSeoSection: React.FC<FooterSeoSectionProps> = ({
                   marginTop: '8px',
                   background: 'none',
                   border: 'none',
-                  color: '#2563eb',
+                  color: 'var(--theme-brand-link, var(--theme-brand-primary, #000000))',
                   fontSize: '11.5px',
                   fontWeight: 600,
                   cursor: 'pointer',

@@ -72,7 +72,7 @@ interface CategoryBarSectionProps {
 export const CategoryBarSection: React.FC<CategoryBarSectionProps> = ({
   props: passedProps,
   device: _passedDevice,
-  isEditorInteractive = true,
+  isEditorInteractive = false,
   useEditorModel = false,
 }) => {
   const navigate = useNavigate();

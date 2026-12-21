@@ -6,7 +6,7 @@
 // Provides high-visibility labels, inputs, and comprehensive customizations.
 // ============================================================
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ChevronRight,
   RotateCcw,
@@ -16,11 +16,16 @@ import {
   AlignLeft,
   AlignCenter,
   AlignRight,
+  Monitor,
+  Tablet,
+  Smartphone,
 } from 'lucide-react';
 import { usePdpStore } from './pdpStore';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
 import { PDP_BLOCK_DEFINITIONS, isProductInfoBlock, getPdpBlockDisplayName } from './pdpBlockRegistry';
 import { PdpIcon } from './pdpIcons';
+import { ColorPickerPopover } from '../ui/ColorPickerPopover';
+import { IconPickerControl } from '../ui/IconPickerControl';
 import styles from '../../../pages/editor/EditorLayout.module.css';
 
 export const PdpRightInspector: React.FC = () => {
@@ -29,6 +34,8 @@ export const PdpRightInspector: React.FC = () => {
     getSelectedBlock,
     updateBlockContent,
     updateBlockDesign,
+    updateBlockLayout,
+    updateBlockResponsive,
     updateBlockVisibility,
     getActiveTemplate,
     updateTemplateSettings,
@@ -39,6 +46,9 @@ export const PdpRightInspector: React.FC = () => {
     openComponentLibrary,
     updateBlockName,
   } = usePdpStore();
+
+  const [groupTab, setGroupTab] = useState<'layout' | 'style' | 'spacing' | 'responsive'>('layout');
+  const [respDevice, setRespDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
 
   const activeTemplate = getActiveTemplate();
 
@@ -74,7 +84,7 @@ export const PdpRightInspector: React.FC = () => {
               <ChevronRight size={20} className={styles.backIcon} />
             </button>
             <h3 className={styles.fw600} style={{ margin: 0, fontSize: '15px', color: 'var(--text-main)' }}>
-              Product Section
+              Product Hero
             </h3>
           </div>
         </div>
@@ -104,20 +114,59 @@ export const PdpRightInspector: React.FC = () => {
               </div>
             </div>
 
-            {/* 2. Desktop Gallery Style */}
+            {/* 2. Desktop Gallery Style (Synced with media_gallery thumbnailPosition) */}
             <div style={fieldGroupStyle}>
               <span style={labelStyle}>Desktop Gallery Style</span>
               <select
                 className={styles.inputField}
                 value={mediaLayout}
-                onChange={(e) => updateTemplateSettings(activeTemplate.id, { desktopMediaLayout: e.target.value as any })}
+                onChange={(e) => {
+                  const nextLayout = e.target.value as any;
+                  updateTemplateSettings(activeTemplate.id, { desktopMediaLayout: nextLayout });
+                  const mediaBlock = activeTemplate.blocks.find((b) => b.type === 'media_gallery');
+                  if (mediaBlock) {
+                    const posMap: Record<string, string> = {
+                      'thumbnails-bottom': 'bottom',
+                      'thumbnails-top': 'top',
+                      'thumbnails-left': 'left',
+                      'thumbnails-right': 'right',
+                    };
+                    if (posMap[nextLayout]) {
+                      updateBlockContent(mediaBlock.id, { thumbnailPosition: posMap[nextLayout] });
+                    }
+                  }
+                }}
                 style={selectInputStyle}
               >
                 <option value="thumbnails-bottom">Thumbnails Bottom</option>
+                <option value="thumbnails-top">Thumbnails Top</option>
                 <option value="thumbnails-left">Thumbnails Left</option>
-                <option value="grid-2col">2-Column Grid</option>
+                <option value="thumbnails-right">Thumbnails Right</option>
+                <option value="grid-2">2-Column Grid</option>
+                <option value="stacked">Stacked Full-Height</option>
                 <option value="carousel">Full Carousel Slider</option>
               </select>
+            </div>
+
+            {/* Page Width */}
+            <div style={fieldGroupStyle}>
+              <span style={labelStyle}>Container Width</span>
+              <div style={segmentedContainerStyle}>
+                {[
+                  { label: 'Narrow', val: 'narrow' },
+                  { label: 'Standard', val: 'standard' },
+                  { label: 'Wide', val: 'wide' },
+                ].map((w) => (
+                  <button
+                    key={w.val}
+                    type="button"
+                    onClick={() => updateTemplateSettings(activeTemplate.id, { pageWidth: w.val as any })}
+                    style={getSegmentedButtonStyle((activeTemplate.pageWidth || 'standard') === w.val)}
+                  >
+                    {w.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* 3. Desktop Column Width Ratio */}
@@ -264,14 +313,14 @@ export const PdpRightInspector: React.FC = () => {
                 }}
               >
                 <Plus size={15} strokeWidth={2.5} />
-                <span>Add block to Product Section</span>
+                <span>Add Block</span>
               </button>
             </div>
 
-            {/* 10. List of Blocks in Product Section for quick navigation */}
+            {/* 10. List of Blocks in Product Hero for quick navigation */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={labelStyle}>Blocks in Product Section ({infoBlocks.length})</span>
+                <span style={labelStyle}>Blocks in Product Hero ({infoBlocks.length})</span>
                 <button
                   type="button"
                   onClick={() => openComponentLibrary('inside', 'section-product-info', 'block')}
@@ -353,6 +402,26 @@ export const PdpRightInspector: React.FC = () => {
               </div>
             </div>
 
+            {/* 11. Custom CSS for PDP Template */}
+            <div style={fieldGroupStyle}>
+              <span style={labelStyle}>Custom CSS</span>
+              <textarea
+                rows={4}
+                placeholder={`/* Scope custom styles to this product template */\n.pdp-cta-btn { letter-spacing: 0.04em; }`}
+                value={activeTemplate.customCss || ''}
+                onChange={(e) => updateTemplateSettings(activeTemplate.id, { customCss: e.target.value })}
+                style={{
+                  ...inputStyle,
+                  height: 'auto',
+                  minHeight: '92px',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                  fontSize: '12px',
+                  lineHeight: 1.5,
+                  resize: 'vertical',
+                }}
+              />
+            </div>
+
           </div>
         </div>
       </div>
@@ -377,317 +446,451 @@ export const PdpRightInspector: React.FC = () => {
     const children = block.children || [];
     const c = block.content || {};
     const d = block.design || {};
-    const isHorizontal = c.direction === 'horizontal' || c.direction === 'row';
+    const l = block.layout || {};
+    const direction = l.direction || (c.direction === 'row' ? 'horizontal' : c.direction) || 'vertical';
+    const isHorizontal = direction === 'horizontal';
+    const widthMode = l.widthMode || c.widthMode || 'fill';
+    const heightMode = l.heightMode || c.heightMode || 'fit';
+    const bgType = c.bgType || (c.backgroundColor && c.backgroundColor !== 'transparent' ? 'color' : 'inherit');
+    const respOverride = d.responsive?.[respDevice] || {};
+
+    const updateGroupLayoutProp = (updates: Record<string, any>) => {
+      updateBlockLayout(block.id, updates);
+      updateBlockContent(block.id, updates);
+    };
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%', overflow: 'hidden' }}>
-        {/* ── Top Header ── */}
         <div className={styles.panelHeader}>
           <div className={styles.phLeft}>
-            <button
-              className={styles.iconBtn}
-              onClick={closeInspector}
-              title="Close Inspector"
-            >
+            <button className={styles.iconBtn} onClick={closeInspector} title="Close Inspector">
               <ChevronRight size={20} className={styles.backIcon} />
             </button>
             <h3 className={styles.fw600} style={{ margin: 0, fontSize: '15px', color: 'var(--text-main)' }}>
-              {block.name || 'Group Container'}
+              {block.name || 'Group'}
             </h3>
           </div>
         </div>
 
-        {/* ── Vertical Stream of Group Settings ── */}
-        <div className={styles.propContent} style={{ padding: '20px 18px', overflowY: 'auto' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        {/* Footer-Style 4 Tabs: Layout | Style | Spacing | Responsive */}
+        <div style={{ display: 'flex', borderBottom: '1px solid #e2e8f0', backgroundColor: '#f8fafc', padding: '0 8px' }}>
+          {(['layout', 'style', 'spacing', 'responsive'] as const).map((tab) => {
+            const active = groupTab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setGroupTab(tab)}
+                style={{
+                  flex: 1,
+                  padding: '10px 6px',
+                  fontSize: '12px',
+                  fontWeight: active ? 700 : 500,
+                  color: active ? '#2563eb' : '#64748b',
+                  border: 'none',
+                  borderBottom: active ? '2px solid #2563eb' : '2px solid transparent',
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  textTransform: 'capitalize',
+                }}
+              >
+                {tab}
+              </button>
+            );
+          })}
+        </div>
 
-            {/* 1. Group Label / Name */}
-            <div style={fieldGroupStyle}>
-              <span style={labelStyle}>Group Name</span>
-              <input
-                type="text"
-                className={styles.inputField}
-                value={block.name || ''}
-                onChange={(e) => updateBlockName(block.id, e.target.value)}
-                placeholder="e.g. Action Buttons, Key Highlights"
-                style={inputStyle}
-              />
-            </div>
+        <div className={styles.propContent} style={{ padding: '18px 16px', overflowY: 'auto' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
-            {/* 2. Layout Direction */}
-            <div style={fieldGroupStyle}>
-              <span style={labelStyle}>Layout Direction</span>
-              <div style={segmentedContainerStyle}>
-                <button
-                  type="button"
-                  onClick={() => updateBlockContent(block.id, { direction: 'vertical' })}
-                  style={getSegmentedButtonStyle(!isHorizontal)}
-                >
-                  Vertical (Column)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateBlockContent(block.id, { direction: 'horizontal' })}
-                  style={getSegmentedButtonStyle(isHorizontal)}
-                >
-                  Horizontal (Row)
-                </button>
-              </div>
-            </div>
-
-            {/* 3. Responsive Stacking on Mobile */}
-            <div
-              style={toggleRowStyle}
-              onClick={() => updateBlockContent(block.id, { stackOnMobile: c.stackOnMobile === false ? true : false })}
-            >
-              <div>
-                <span style={{ fontSize: '13px', color: '#1e293b', fontWeight: 500 }}>
-                  Stack on Mobile
-                </span>
-                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '1px' }}>
-                  Auto-convert row to column on phone screens
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={c.stackOnMobile !== false}
-                readOnly
-                style={checkboxStyle}
-              />
-            </div>
-
-            {/* 4. Flex Wrap */}
-            <div
-              style={toggleRowStyle}
-              onClick={() => updateBlockContent(block.id, { wrap: c.wrap === false ? true : false })}
-            >
-              <div>
-                <span style={{ fontSize: '13px', color: '#1e293b', fontWeight: 500 }}>
-                  Wrap Items
-                </span>
-                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '1px' }}>
-                  Wrap onto next line if content exceeds width
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={c.wrap !== false}
-                readOnly
-                style={checkboxStyle}
-              />
-            </div>
-
-            {/* 5. Item Gap */}
-            <div style={fieldGroupStyle}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={labelStyle}>Gap Between Items</span>
-                <span style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 600 }}>
-                  {c.gap ?? d.gap ?? 12}px
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={48}
-                step={4}
-                value={c.gap ?? d.gap ?? 12}
-                onChange={(e) => updateBlockContent(block.id, { gap: parseInt(e.target.value, 10) })}
-                style={{ width: '100%', cursor: 'pointer' }}
-              />
-            </div>
-
-            {/* 6. Align Items & Justify Content */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              <div style={fieldGroupStyle}>
-                <span style={labelStyle}>Cross-Axis Align</span>
-                <select
-                  className={styles.inputField}
-                  value={c.alignItems || (isHorizontal ? 'center' : 'stretch')}
-                  onChange={(e) => updateBlockContent(block.id, { alignItems: e.target.value })}
-                  style={selectInputStyle}
-                >
-                  <option value="stretch">Stretch</option>
-                  <option value="flex-start">Start</option>
-                  <option value="center">Center</option>
-                  <option value="flex-end">End</option>
-                </select>
-              </div>
-
-              <div style={fieldGroupStyle}>
-                <span style={labelStyle}>Main-Axis Justify</span>
-                <select
-                  className={styles.inputField}
-                  value={c.justifyContent || 'flex-start'}
-                  onChange={(e) => updateBlockContent(block.id, { justifyContent: e.target.value })}
-                  style={selectInputStyle}
-                >
-                  <option value="flex-start">Start (Left)</option>
-                  <option value="center">Center</option>
-                  <option value="flex-end">End (Right)</option>
-                  <option value="space-between">Space Between</option>
-                  <option value="space-around">Space Around</option>
-                </select>
-              </div>
-            </div>
-
-            {/* 7. Padding (Vertical & Horizontal) */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              <div style={fieldGroupStyle}>
-                <span style={labelStyle}>Vertical Padding</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={60}
-                  step={4}
-                  className={styles.inputField}
-                  value={c.paddingTop ?? d.padding?.top ?? 0}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value, 10) || 0;
-                    updateBlockContent(block.id, { paddingTop: val, paddingBottom: val });
-                  }}
-                  style={inputStyle}
-                />
-              </div>
-              <div style={fieldGroupStyle}>
-                <span style={labelStyle}>Horizontal Padding</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={60}
-                  step={4}
-                  className={styles.inputField}
-                  value={c.paddingLeft ?? d.padding?.left ?? 0}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value, 10) || 0;
-                    updateBlockContent(block.id, { paddingLeft: val, paddingRight: val });
-                  }}
-                  style={inputStyle}
-                />
-              </div>
-            </div>
-
-            {/* 8. Background Color */}
-            <div style={fieldGroupStyle}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={labelStyle}>Container Background</span>
-                {c.backgroundColor && c.backgroundColor !== 'transparent' && (
-                  <button
-                    type="button"
-                    onClick={() => updateBlockContent(block.id, { backgroundColor: 'transparent' })}
-                    style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: '11px', cursor: 'pointer', fontWeight: 600 }}
-                  >
-                    Set Transparent
-                  </button>
-                )}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input
-                  type="color"
-                  value={c.backgroundColor && c.backgroundColor !== 'transparent' ? c.backgroundColor : '#ffffff'}
-                  onChange={(e) => updateBlockContent(block.id, { backgroundColor: e.target.value })}
-                  style={colorSwatchStyle}
-                />
-                <input
-                  type="text"
-                  className={styles.inputField}
-                  value={c.backgroundColor || 'transparent'}
-                  onChange={(e) => updateBlockContent(block.id, { backgroundColor: e.target.value })}
-                  style={{ ...inputStyle, width: '120px', fontFamily: 'monospace' }}
-                />
-              </div>
-            </div>
-
-            {/* 9. Border & Radius */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              <div style={fieldGroupStyle}>
-                <span style={labelStyle}>Border Style</span>
-                <select
-                  className={styles.inputField}
-                  value={c.borderStyle || 'none'}
-                  onChange={(e) => updateBlockContent(block.id, { borderStyle: e.target.value })}
-                  style={selectInputStyle}
-                >
-                  <option value="none">None</option>
-                  <option value="solid">Solid</option>
-                  <option value="dashed">Dashed</option>
-                </select>
-              </div>
-
-              <div style={fieldGroupStyle}>
-                <span style={labelStyle}>Corner Radius (px)</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={32}
-                  step={2}
-                  className={styles.inputField}
-                  value={c.borderRadius ?? d.borderRadius ?? 8}
-                  onChange={(e) => updateBlockContent(block.id, { borderRadius: parseInt(e.target.value, 10) || 0 })}
-                  style={inputStyle}
-                />
-              </div>
-            </div>
-
-            {c.borderStyle && c.borderStyle !== 'none' && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            {groupTab === 'layout' && (
+              <>
                 <div style={fieldGroupStyle}>
-                  <span style={labelStyle}>Border Width</span>
+                  <span style={labelStyle}>Group Name</span>
                   <input
-                    type="number"
-                    min={1}
-                    max={6}
-                    step={1}
+                    type="text"
                     className={styles.inputField}
-                    value={c.borderWidth ?? 1}
-                    onChange={(e) => updateBlockContent(block.id, { borderWidth: parseInt(e.target.value, 10) || 1 })}
+                    value={block.name || ''}
+                    onChange={(e) => updateBlockName(block.id, e.target.value)}
+                    placeholder="e.g. Action Buttons, Highlights Row"
                     style={inputStyle}
                   />
                 </div>
+
                 <div style={fieldGroupStyle}>
-                  <span style={labelStyle}>Border Color</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={labelStyle}>Direction</span>
+                  <div style={segmentedContainerStyle}>
+                    <button type="button" onClick={() => updateGroupLayoutProp({ direction: 'vertical' })} style={getSegmentedButtonStyle(!isHorizontal)}>
+                      Vertical (Column)
+                    </button>
+                    <button type="button" onClick={() => updateGroupLayoutProp({ direction: 'horizontal' })} style={getSegmentedButtonStyle(isHorizontal)}>
+                      Horizontal (Row)
+                    </button>
+                  </div>
+                </div>
+
+                {/* Width Mode */}
+                <div style={fieldGroupStyle}>
+                  <span style={labelStyle}>Width Mode</span>
+                  <div style={segmentedContainerStyle}>
+                    {(['fit', 'fill', 'custom'] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => updateGroupLayoutProp({ widthMode: m })}
+                        style={getSegmentedButtonStyle(widthMode === m)}
+                      >
+                        {m === 'fit' ? 'Hug' : m === 'fill' ? 'Fill' : 'Custom'}
+                      </button>
+                    ))}
+                  </div>
+                  {widthMode === 'custom' && (
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+                      <input
+                        type="number"
+                        className={styles.inputField}
+                        value={l.customWidth ?? c.customWidth ?? 100}
+                        onChange={(e) => updateGroupLayoutProp({ customWidth: Number(e.target.value) || 100 })}
+                        style={inputStyle}
+                      />
+                      <select
+                        value={l.widthUnit || c.widthUnit || '%'}
+                        onChange={(e) => updateGroupLayoutProp({ widthUnit: e.target.value })}
+                        style={{ ...selectInputStyle, width: '76px' }}
+                      >
+                        <option value="%">%</option>
+                        <option value="px">px</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* Height Mode */}
+                <div style={fieldGroupStyle}>
+                  <span style={labelStyle}>Height Mode</span>
+                  <div style={segmentedContainerStyle}>
+                    {(['fit', 'fill', 'custom'] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => updateGroupLayoutProp({ heightMode: m })}
+                        style={getSegmentedButtonStyle(heightMode === m)}
+                      >
+                        {m === 'fit' ? 'Hug' : m === 'fill' ? 'Fill' : 'Custom'}
+                      </button>
+                    ))}
+                  </div>
+                  {heightMode === 'custom' && (
                     <input
-                      type="color"
-                      value={c.borderColor || '#e2e8f0'}
-                      onChange={(e) => updateBlockContent(block.id, { borderColor: e.target.value })}
-                      style={colorSwatchStyle}
+                      type="number"
+                      className={styles.inputField}
+                      value={l.customHeight ?? c.customHeight ?? 200}
+                      onChange={(e) => updateGroupLayoutProp({ customHeight: Number(e.target.value) || 200 })}
+                      style={{ ...inputStyle, marginTop: '4px' }}
+                    />
+                  )}
+                </div>
+
+                {/* Main & Cross Axis */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div style={fieldGroupStyle}>
+                    <span style={labelStyle}>Main-Axis</span>
+                    <select
+                      className={styles.inputField}
+                      value={c.justifyContent || 'flex-start'}
+                      onChange={(e) => updateGroupLayoutProp({ justifyContent: e.target.value, mainAxisDistribution: e.target.value })}
+                      style={selectInputStyle}
+                    >
+                      <option value="flex-start">Start</option>
+                      <option value="center">Center</option>
+                      <option value="flex-end">End</option>
+                      <option value="space-between">Space Between</option>
+                      <option value="space-around">Space Around</option>
+                      <option value="space-evenly">Space Evenly</option>
+                    </select>
+                  </div>
+
+                  <div style={fieldGroupStyle}>
+                    <span style={labelStyle}>Cross-Axis</span>
+                    <select
+                      className={styles.inputField}
+                      value={c.alignItems || (isHorizontal ? 'center' : 'stretch')}
+                      onChange={(e) => updateGroupLayoutProp({ alignItems: e.target.value, crossAxisAlignment: e.target.value })}
+                      style={selectInputStyle}
+                    >
+                      <option value="stretch">Stretch</option>
+                      <option value="flex-start">Start</option>
+                      <option value="center">Center</option>
+                      <option value="flex-end">End</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div
+                  style={toggleRowStyle}
+                  onClick={() => updateGroupLayoutProp({ wrap: c.wrap === false })}
+                >
+                  <div>
+                    <span style={{ fontSize: '13px', color: '#1e293b', fontWeight: 500 }}>Wrap Children</span>
+                    <div style={{ fontSize: '11px', color: '#64748b' }}>Allow items to wrap onto new lines</div>
+                  </div>
+                  <input type="checkbox" checked={c.wrap !== false} readOnly style={checkboxStyle} />
+                </div>
+              </>
+            )}
+
+            {groupTab === 'style' && (
+              <>
+                <div style={fieldGroupStyle}>
+                  <span style={labelStyle}>Background Fill</span>
+                  <div style={segmentedContainerStyle}>
+                    {(['inherit', 'color', 'gradient'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => updateBlockContent(block.id, { bgType: t, backgroundColor: t === 'inherit' ? 'transparent' : (c.backgroundColor && c.backgroundColor !== 'transparent' ? c.backgroundColor : '#f8fafc') })}
+                        style={getSegmentedButtonStyle(bgType === t)}
+                      >
+                        {t.charAt(0).toUpperCase() + t.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {bgType === 'color' && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <ColorPickerPopover
+                      value={c.backgroundColor && c.backgroundColor !== 'transparent' ? c.backgroundColor : '#f8fafc'}
+                      onChange={(val) => updateBlockContent(block.id, { backgroundColor: val, bgType: 'color' })}
+                      size="md"
                     />
                     <input
                       type="text"
                       className={styles.inputField}
-                      value={c.borderColor || '#e2e8f0'}
-                      onChange={(e) => updateBlockContent(block.id, { borderColor: e.target.value })}
-                      style={{ ...inputStyle, width: '90px', fontFamily: 'monospace' }}
+                      value={c.backgroundColor || '#f8fafc'}
+                      onChange={(e) => updateBlockContent(block.id, { backgroundColor: e.target.value, bgType: 'color' })}
+                      style={{ ...inputStyle, fontFamily: 'monospace' }}
+                    />
+                  </div>
+                )}
+
+                {bgType === 'gradient' && (
+                  <div style={fieldGroupStyle}>
+                    <span style={labelStyle}>Gradient CSS</span>
+                    <input
+                      type="text"
+                      className={styles.inputField}
+                      value={c.bgGradient || 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)'}
+                      onChange={(e) => updateBlockContent(block.id, { bgGradient: e.target.value, bgType: 'gradient' })}
+                      style={{ ...inputStyle, fontFamily: 'monospace', fontSize: '11.5px' }}
+                    />
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div style={fieldGroupStyle}>
+                    <span style={labelStyle}>Border Style</span>
+                    <select
+                      className={styles.inputField}
+                      value={c.borderStyle || 'none'}
+                      onChange={(e) => updateBlockContent(block.id, { borderStyle: e.target.value })}
+                      style={selectInputStyle}
+                    >
+                      <option value="none">None</option>
+                      <option value="solid">Solid</option>
+                      <option value="dashed">Dashed</option>
+                    </select>
+                  </div>
+                  <div style={fieldGroupStyle}>
+                    <span style={labelStyle}>Corner Radius (px)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={40}
+                      className={styles.inputField}
+                      value={c.borderRadius ?? d.borderRadius ?? 8}
+                      onChange={(e) => updateBlockContent(block.id, { borderRadius: parseInt(e.target.value, 10) || 0 })}
+                      style={inputStyle}
                     />
                   </div>
                 </div>
-              </div>
+
+                {c.borderStyle && c.borderStyle !== 'none' && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <div style={fieldGroupStyle}>
+                      <span style={labelStyle}>Border Width</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={8}
+                        className={styles.inputField}
+                        value={c.borderWidth ?? 1}
+                        onChange={(e) => updateBlockContent(block.id, { borderWidth: parseInt(e.target.value, 10) || 1 })}
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div style={fieldGroupStyle}>
+                      <span style={labelStyle}>Border Color</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <ColorPickerPopover
+                          value={c.borderColor || '#e2e8f0'}
+                          onChange={(val) => updateBlockContent(block.id, { borderColor: val })}
+                          allowInherit={true}
+                          inheritValue=""
+                          size="sm"
+                        />
+                        <input
+                          type="text"
+                          className={styles.inputField}
+                          value={c.borderColor || '#e2e8f0'}
+                          onChange={(e) => updateBlockContent(block.id, { borderColor: e.target.value })}
+                          style={{ ...inputStyle, fontFamily: 'monospace', fontSize: '12px' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div style={fieldGroupStyle}>
+                  <span style={labelStyle}>Shadow</span>
+                  <div style={segmentedContainerStyle}>
+                    {(['none', 'subtle', 'soft', 'elevated'] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => updateBlockContent(block.id, { boxShadow: s })}
+                        style={getSegmentedButtonStyle((c.boxShadow || 'none') === s)}
+                      >
+                        {s.charAt(0).toUpperCase() + s.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
             )}
 
-            {/* 10. Container Shadow */}
-            <div style={fieldGroupStyle}>
-              <span style={labelStyle}>Shadow</span>
-              <div style={segmentedContainerStyle}>
-                {(['none', 'subtle', 'soft', 'elevated'] as const).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => updateBlockContent(block.id, { boxShadow: s })}
-                    style={getSegmentedButtonStyle((c.boxShadow || 'none') === s)}
-                  >
-                    {s.charAt(0).toUpperCase() + s.slice(1)}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {groupTab === 'spacing' && (
+              <>
+                <div style={fieldGroupStyle}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={labelStyle}>Children Gap</span>
+                    <span style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 600 }}>{c.gap ?? 12}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={48}
+                    step={2}
+                    value={c.gap ?? 12}
+                    onChange={(e) => updateGroupLayoutProp({ gap: parseInt(e.target.value, 10) })}
+                    style={{ width: '100%', cursor: 'pointer' }}
+                  />
+                </div>
 
-            {/* 11. Child Blocks in Group & Quick Add */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '8px', borderTop: '1px solid #e2e8f0' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div style={fieldGroupStyle}>
+                    <span style={labelStyle}>Top Padding</span>
+                    <input type="number" min={0} max={80} className={styles.inputField} value={c.paddingTop ?? 0} onChange={(e) => updateBlockContent(block.id, { paddingTop: Number(e.target.value) || 0 })} style={inputStyle} />
+                  </div>
+                  <div style={fieldGroupStyle}>
+                    <span style={labelStyle}>Bottom Padding</span>
+                    <input type="number" min={0} max={80} className={styles.inputField} value={c.paddingBottom ?? 0} onChange={(e) => updateBlockContent(block.id, { paddingBottom: Number(e.target.value) || 0 })} style={inputStyle} />
+                  </div>
+                  <div style={fieldGroupStyle}>
+                    <span style={labelStyle}>Left Padding</span>
+                    <input type="number" min={0} max={80} className={styles.inputField} value={c.paddingLeft ?? 0} onChange={(e) => updateBlockContent(block.id, { paddingLeft: Number(e.target.value) || 0 })} style={inputStyle} />
+                  </div>
+                  <div style={fieldGroupStyle}>
+                    <span style={labelStyle}>Right Padding</span>
+                    <input type="number" min={0} max={80} className={styles.inputField} value={c.paddingRight ?? 0} onChange={(e) => updateBlockContent(block.id, { paddingRight: Number(e.target.value) || 0 })} style={inputStyle} />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {groupTab === 'responsive' && (
+              <>
+                <div style={segmentedContainerStyle}>
+                  {([
+                    { id: 'desktop', label: 'Desktop', icon: Monitor },
+                    { id: 'tablet', label: 'Tablet', icon: Tablet },
+                    { id: 'mobile', label: 'Mobile', icon: Smartphone },
+                  ] as const).map((dev) => {
+                    const DevIcon = dev.icon;
+                    return (
+                      <button
+                        key={dev.id}
+                        type="button"
+                        onClick={() => setRespDevice(dev.id)}
+                        style={{ ...getSegmentedButtonStyle(respDevice === dev.id), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                      >
+                        <DevIcon size={12} />
+                        <span>{dev.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  style={toggleRowStyle}
+                  onClick={() => updateBlockVisibility(block.id, { [respDevice]: !block.visibility[respDevice] })}
+                >
+                  <span style={{ fontSize: '13px', fontWeight: 500, color: '#1e293b' }}>
+                    Visible on {respDevice.charAt(0).toUpperCase() + respDevice.slice(1)}
+                  </span>
+                  <input type="checkbox" checked={block.visibility[respDevice]} readOnly style={checkboxStyle} />
+                </div>
+
+                <div style={fieldGroupStyle}>
+                  <span style={labelStyle}>{respDevice.charAt(0).toUpperCase() + respDevice.slice(1)} Direction</span>
+                  <div style={segmentedContainerStyle}>
+                    {(['inherit', 'vertical', 'horizontal'] as const).map((dir) => {
+                      const active = (respOverride.direction || 'inherit') === dir;
+                      return (
+                        <button
+                          key={dir}
+                          type="button"
+                          onClick={() => updateBlockResponsive(block.id, respDevice, { direction: dir === 'inherit' ? undefined : dir })}
+                          style={getSegmentedButtonStyle(active)}
+                        >
+                          {dir === 'inherit' ? 'Auto' : dir === 'vertical' ? 'Column' : 'Row'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div style={fieldGroupStyle}>
+                  <span style={labelStyle}>{respDevice.charAt(0).toUpperCase() + respDevice.slice(1)} Gap (px)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={48}
+                    placeholder={`${c.gap ?? 12} (Inherited)`}
+                    className={styles.inputField}
+                    value={respOverride.gap ?? ''}
+                    onChange={(e) => updateBlockResponsive(block.id, respDevice, { gap: e.target.value === '' ? undefined : Number(e.target.value) })}
+                    style={inputStyle}
+                  />
+                </div>
+
+                <div
+                  style={toggleRowStyle}
+                  onClick={() => updateBlockContent(block.id, { stackOnMobile: c.stackOnMobile === false })}
+                >
+                  <span style={{ fontSize: '12.5px', color: '#1e293b', fontWeight: 500 }}>Auto-stack Row on Mobile</span>
+                  <input type="checkbox" checked={c.stackOnMobile !== false} readOnly style={checkboxStyle} />
+                </div>
+              </>
+            )}
+
+            {/* Child Blocks in Group & Quick Add */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={labelStyle}>Child Blocks in this Group ({children.length})</span>
+                <span style={labelStyle}>Child Blocks ({children.length})</span>
                 <button
                   type="button"
-                  onClick={() => openComponentLibrary('inside', block.id, block.zone === 'buy_box' ? 'block' : 'all')}
+                  onClick={() => openComponentLibrary('inside', block.id, block.zone === 'full_width' ? 'section' : 'block')}
                   style={{
                     background: 'none',
                     border: 'none',
@@ -706,17 +909,7 @@ export const PdpRightInspector: React.FC = () => {
               </div>
 
               {children.length === 0 ? (
-                <div
-                  style={{
-                    padding: '12px',
-                    borderRadius: '6px',
-                    background: '#f8fafc',
-                    border: '1px dashed #cbd5e1',
-                    textAlign: 'center',
-                    fontSize: '12px',
-                    color: '#64748b',
-                  }}
-                >
+                <div style={{ padding: '12px', borderRadius: '6px', background: '#f8fafc', border: '1px dashed #cbd5e1', textAlign: 'center', fontSize: '12px', color: '#64748b' }}>
                   No blocks inside this group yet.
                 </div>
               ) : (
@@ -737,22 +930,13 @@ export const PdpRightInspector: React.FC = () => {
                         color: '#1e293b',
                       }}
                     >
-                      <span
-                        style={{ cursor: 'pointer', textDecoration: 'underline' }}
-                        onClick={() => selectBlock(child.id)}
-                      >
+                      <span style={{ cursor: 'pointer', textDecoration: 'underline' }} onClick={() => selectBlock(child.id)}>
                         {child.name}
                       </span>
                       <button
                         type="button"
                         onClick={() => removeBlock(child.id)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: '#ef4444',
-                          cursor: 'pointer',
-                          padding: '2px',
-                        }}
+                        style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '2px' }}
                         title="Remove from group"
                       >
                         <Trash2 size={13} />
@@ -764,9 +948,9 @@ export const PdpRightInspector: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => openComponentLibrary('inside', block.id, block.zone === 'buy_box' ? 'block' : 'all')}
+                onClick={() => openComponentLibrary('inside', block.id, block.zone === 'full_width' ? 'section' : 'block')}
                 style={{
-                  marginTop: '6px',
+                  marginTop: '4px',
                   width: '100%',
                   padding: '9px',
                   borderRadius: '6px',
@@ -783,26 +967,16 @@ export const PdpRightInspector: React.FC = () => {
                 }}
               >
                 <Plus size={14} strokeWidth={2.5} />
-                <span>+ Add block into this Group</span>
+                <span>Add Block to Group</span>
               </button>
             </div>
 
-            {/* 12. Actions: Duplicate & Delete Group */}
-            <div style={{ display: 'flex', gap: '8px', paddingTop: '10px' }}>
+            {/* Duplicate & Delete Group */}
+            <div style={{ display: 'flex', gap: '8px', paddingTop: '6px' }}>
               <button
                 type="button"
                 onClick={() => duplicateBlock(block.id)}
-                style={{
-                  flex: 1,
-                  padding: '8px',
-                  borderRadius: '6px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: '#334155',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
+                style={{ flex: 1, padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
               >
                 Duplicate Group
               </button>
@@ -812,22 +986,11 @@ export const PdpRightInspector: React.FC = () => {
                   removeBlock(block.id);
                   closeInspector();
                 }}
-                style={{
-                  flex: 1,
-                  padding: '8px',
-                  borderRadius: '6px',
-                  border: '1px solid #fecaca',
-                  background: '#fee2e2',
-                  color: '#dc2626',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
+                style={{ flex: 1, padding: '8px', borderRadius: '6px', border: '1px solid #fecaca', background: '#fee2e2', color: '#dc2626', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
               >
                 Delete Group
               </button>
             </div>
-
           </div>
         </div>
       </div>
@@ -867,7 +1030,9 @@ export const PdpRightInspector: React.FC = () => {
           {/* ── PART A: CONTENT & COMPONENT CUSTOMIZATION OPTIONS ── */}
           {def?.contentFields.map((field) => {
             if (field.showWhen) {
-              const triggerVal = block.content[field.showWhen.field];
+              const triggerVal = block.content[field.showWhen.field] !== undefined
+                ? block.content[field.showWhen.field]
+                : def?.defaultContent?.[field.showWhen.field];
               if ('valueIn' in field.showWhen && Array.isArray(field.showWhen.valueIn)) {
                 if (!field.showWhen.valueIn.includes(triggerVal)) return null;
               } else if ('value' in field.showWhen) {
@@ -876,6 +1041,183 @@ export const PdpRightInspector: React.FC = () => {
             }
 
             const value = block.content[field.key] !== undefined ? block.content[field.key] : field.defaultValue;
+
+            if (field.type === 'icon') {
+              const defaultShowIcon = def?.defaultContent?.showIcon ?? false;
+              const resolvedShowIcon = block.content.showIcon !== undefined
+                ? Boolean(block.content.showIcon)
+                : Boolean(defaultShowIcon);
+              return (
+                <IconPickerControl
+                  key={field.key}
+                  label={field.label}
+                  value={{
+                    showIcon: resolvedShowIcon,
+                    iconType: block.content.iconType || def?.defaultContent?.iconType || 'shopping-bag',
+                    customIconUrl: block.content.customIconUrl || '',
+                    iconPosition: block.content.iconPosition || def?.defaultContent?.iconPosition || 'left',
+                    iconSize: block.content.iconSize ?? def?.defaultContent?.iconSize ?? 16,
+                    iconGap: block.content.iconGap ?? def?.defaultContent?.iconGap ?? 8,
+                    iconAlign: block.content.iconAlign || def?.defaultContent?.iconAlign || 'center',
+                  }}
+                  onChange={(updates) => updateBlockContent(block.id, updates)}
+                />
+              );
+            }
+
+            if (field.type === 'list') {
+              const items: any[] = Array.isArray(value)
+                ? value
+                : Array.isArray(def?.defaultContent?.[field.key])
+                  ? def.defaultContent[field.key]
+                  : [];
+              const schema = field.listFields || [];
+              return (
+                <div key={field.key} style={fieldGroupStyle}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={labelStyle}>{field.label}</span>
+                    <span style={{ fontSize: '11px', color: '#64748b' }}>{items.length} items</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {items.map((item, idx) => (
+                      <div
+                        key={item.id || idx}
+                        style={{
+                          padding: '10px',
+                          borderRadius: '8px',
+                          border: '1px solid #e2e8f0',
+                          backgroundColor: '#f8fafc',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                            Item #{idx + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = items.filter((_, i) => i !== idx);
+                              updateBlockContent(block.id, { [field.key]: next });
+                            }}
+                            style={{
+                              border: 'none',
+                              background: 'transparent',
+                              color: '#ef4444',
+                              cursor: 'pointer',
+                              padding: '2px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                            }}
+                            title="Remove item"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                        {schema.map((sub) => {
+                          if (sub.type === 'text') {
+                            return (
+                              <input
+                                key={sub.key}
+                                type="text"
+                                className={styles.inputField}
+                                placeholder={sub.placeholder || sub.label}
+                                value={item[sub.key] ?? ''}
+                                onChange={(e) => {
+                                  const next = items.map((it, i) =>
+                                    i === idx ? { ...it, [sub.key]: e.target.value } : it
+                                  );
+                                  updateBlockContent(block.id, { [field.key]: next });
+                                }}
+                                style={inputStyle}
+                              />
+                            );
+                          }
+                          if (sub.type === 'textarea') {
+                            return (
+                              <textarea
+                                key={sub.key}
+                                className={styles.inputField}
+                                rows={2}
+                                placeholder={sub.placeholder || sub.label}
+                                value={item[sub.key] ?? ''}
+                                onChange={(e) => {
+                                  const next = items.map((it, i) =>
+                                    i === idx ? { ...it, [sub.key]: e.target.value } : it
+                                  );
+                                  updateBlockContent(block.id, { [field.key]: next });
+                                }}
+                                style={{ ...inputStyle, height: 'auto', padding: '8px 10px' }}
+                              />
+                            );
+                          }
+                          if (sub.type === 'icon') {
+                            return (
+                              <IconPickerControl
+                                key={sub.key}
+                                label={sub.label}
+                                showAlignmentControls={false}
+                                showToggle={false}
+                                value={{
+                                  showIcon: true,
+                                  iconType: item[sub.key] || sub.defaultValue || 'shield-check',
+                                  customIconUrl: item.customIconUrl || '',
+                                }}
+                                onChange={(updates) => {
+                                  const next = items.map((it, i) =>
+                                    i === idx
+                                      ? {
+                                          ...it,
+                                          ...(updates.iconType !== undefined ? { [sub.key]: updates.iconType } : {}),
+                                          ...(updates.customIconUrl !== undefined ? { customIconUrl: updates.customIconUrl } : {}),
+                                        }
+                                      : it
+                                  );
+                                  updateBlockContent(block.id, { [field.key]: next });
+                                }}
+                              />
+                            );
+                          }
+                          return null;
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const newItem: Record<string, any> = {
+                        id: `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+                      };
+                      schema.forEach((sub) => {
+                        newItem[sub.key] = sub.defaultValue ?? '';
+                      });
+                      updateBlockContent(block.id, { [field.key]: [...items, newItem] });
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      width: '100%',
+                      padding: '8px 12px',
+                      borderRadius: '7px',
+                      border: '1px dashed #cbd5e1',
+                      backgroundColor: '#ffffff',
+                      color: '#0f172a',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Plus size={14} />
+                    <span>{field.addLabel || 'Add Item'}</span>
+                  </button>
+                </div>
+              );
+            }
 
             return (
               <div key={field.key} style={fieldGroupStyle}>
@@ -919,6 +1261,23 @@ export const PdpRightInspector: React.FC = () => {
                   />
                 )}
 
+                {(field.type === 'slider' || field.type === 'range') && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input
+                      type="range"
+                      min={field.min ?? 0}
+                      max={field.max ?? 100}
+                      step={field.step ?? 1}
+                      value={value ?? field.min ?? 0}
+                      onChange={(e) => updateBlockContent(block.id, { [field.key]: parseFloat(e.target.value) })}
+                      style={{ flex: 1, accentColor: '#2563eb' }}
+                    />
+                    <span style={{ fontSize: '12px', fontWeight: 600, minWidth: '34px', textAlign: 'right' }}>
+                      {value ?? field.min ?? 0}
+                    </span>
+                  </div>
+                )}
+
                 {field.type === 'select' && (
                   <select
                     className={styles.inputField}
@@ -936,34 +1295,90 @@ export const PdpRightInspector: React.FC = () => {
 
                 {field.type === 'segmented' && (
                   <div style={segmentedContainerStyle}>
-                    {field.options?.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => updateBlockContent(block.id, { [field.key]: opt.value })}
-                        style={getSegmentedButtonStyle(value === opt.value)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+                    {field.options?.map((opt) => {
+                      const isVerticalThumbAlign =
+                        block.type === 'media_gallery' &&
+                        field.key === 'thumbnailAlignment' &&
+                        (block.content?.thumbnailPosition === 'left' || block.content?.thumbnailPosition === 'right');
+                      const dynamicLabel = isVerticalThumbAlign
+                        ? opt.value === 'left'
+                          ? 'Top'
+                          : opt.value === 'right'
+                          ? 'Bottom'
+                          : 'Center'
+                        : opt.label;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            updateBlockContent(block.id, { [field.key]: opt.value });
+                            if (block.type === 'media_gallery' && field.key === 'zoomMode') {
+                              updateBlockContent(block.id, { enableZoom: opt.value !== 'none' });
+                            }
+                            if (block.type === 'media_gallery' && field.key === 'arrowStyle') {
+                              updateBlockContent(block.id, { showNavArrows: opt.value !== 'off' });
+                            }
+                            if (block.type === 'media_gallery' && field.key === 'thumbnailPosition') {
+                              const layoutMap: Record<string, string> = {
+                                left: 'thumbnails-left',
+                                right: 'thumbnails-right',
+                                top: 'thumbnails-top',
+                                bottom: 'thumbnails-bottom',
+                              };
+                              if (layoutMap[opt.value]) {
+                                updateTemplateSettings(activeTemplate.id, {
+                                  desktopMediaLayout: layoutMap[opt.value] as any,
+                                });
+                              }
+                            }
+                          }}
+                          style={getSegmentedButtonStyle(value === opt.value)}
+                        >
+                          {dynamicLabel}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
                 {field.type === 'color' && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input
-                      type="color"
-                      value={value || '#000000'}
-                      onChange={(e) => updateBlockContent(block.id, { [field.key]: e.target.value })}
-                      style={colorSwatchStyle}
+                    <ColorPickerPopover
+                      value={value || ''}
+                      onChange={(val) => updateBlockContent(block.id, { [field.key]: val })}
+                      allowInherit={true}
+                      inheritValue=""
+                      size="md"
                     />
                     <input
                       type="text"
                       className={styles.inputField}
+                      placeholder="Inherit Theme"
                       value={value || ''}
                       onChange={(e) => updateBlockContent(block.id, { [field.key]: e.target.value })}
-                      style={{ ...inputStyle, width: '120px', fontFamily: 'monospace' }}
+                      style={{ ...inputStyle, flex: 1, minWidth: 0, fontFamily: 'monospace' }}
                     />
+                    {value && (
+                      <button
+                        type="button"
+                        onClick={() => updateBlockContent(block.id, { [field.key]: '' })}
+                        title="Reset to Inherit Theme"
+                        style={{
+                          padding: '4px 7px',
+                          fontSize: '10.5px',
+                          fontWeight: 600,
+                          borderRadius: '5px',
+                          border: '1px solid #cbd5e1',
+                          backgroundColor: '#f8fafc',
+                          color: '#475467',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        Inherit
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -999,16 +1414,17 @@ export const PdpRightInspector: React.FC = () => {
             <div style={fieldGroupStyle}>
               <span style={labelStyle}>Text Color</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
-                  type="color"
-                  value={block.design.textColor || '#0f172a'}
-                  onChange={(e) => updateBlockDesign(block.id, { textColor: e.target.value })}
-                  style={colorSwatchStyle}
+                <ColorPickerPopover
+                  value={block.design.textColor || ''}
+                  onChange={(val) => updateBlockDesign(block.id, { textColor: val })}
+                  allowInherit={true}
+                  inheritValue=""
+                  size="sm"
                 />
                 <input
                   type="text"
                   className={styles.inputField}
-                  placeholder="#0f172a"
+                  placeholder="Inherit"
                   value={block.design.textColor || ''}
                   onChange={(e) => updateBlockDesign(block.id, { textColor: e.target.value })}
                   style={{ ...inputStyle, fontSize: '12px', padding: '6px 8px', fontFamily: 'monospace' }}
@@ -1019,22 +1435,59 @@ export const PdpRightInspector: React.FC = () => {
             <div style={fieldGroupStyle}>
               <span style={labelStyle}>Background</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
-                  type="color"
-                  value={block.design.bgColor || '#ffffff'}
-                  onChange={(e) => updateBlockDesign(block.id, { bgColor: e.target.value })}
-                  style={colorSwatchStyle}
+                <ColorPickerPopover
+                  value={block.design.bgColor || ''}
+                  onChange={(val) => updateBlockDesign(block.id, { bgColor: val })}
+                  allowInherit={true}
+                  inheritValue=""
+                  size="sm"
                 />
                 <input
                   type="text"
                   className={styles.inputField}
-                  placeholder="Transparent"
+                  placeholder="Inherit"
                   value={block.design.bgColor || ''}
                   onChange={(e) => updateBlockDesign(block.id, { bgColor: e.target.value })}
                   style={{ ...inputStyle, fontSize: '12px', padding: '6px 8px', fontFamily: 'monospace' }}
                 />
               </div>
             </div>
+          </div>
+
+          {/* Width Mode (Fit / Fill / Custom) */}
+          <div style={fieldGroupStyle}>
+            <span style={labelStyle}>Width Behavior</span>
+            <div style={segmentedContainerStyle}>
+              {(['fill', 'fit', 'custom'] as const).map((wm) => (
+                <button
+                  key={wm}
+                  type="button"
+                  onClick={() => updateBlockDesign(block.id, { widthMode: wm })}
+                  style={getSegmentedButtonStyle((block.design.widthMode || 'fill') === wm)}
+                >
+                  {wm === 'fill' ? 'Fill' : wm === 'fit' ? 'Hug' : 'Custom'}
+                </button>
+              ))}
+            </div>
+            {block.design.widthMode === 'custom' && (
+              <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+                <input
+                  type="number"
+                  className={styles.inputField}
+                  value={block.design.customWidth ?? 100}
+                  onChange={(e) => updateBlockDesign(block.id, { customWidth: Number(e.target.value) || 100 })}
+                  style={inputStyle}
+                />
+                <select
+                  value={block.design.widthUnit || '%'}
+                  onChange={(e) => updateBlockDesign(block.id, { widthUnit: e.target.value })}
+                  style={{ ...selectInputStyle, width: '76px' }}
+                >
+                  <option value="%">%</option>
+                  <option value="px">px</option>
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Typography: Font Size & Weight */}
@@ -1179,6 +1632,84 @@ export const PdpRightInspector: React.FC = () => {
               readOnly
               style={checkboxStyle}
             />
+          </div>
+
+          {/* Responsive Per-Device Overrides (Desktop / Tablet / Mobile) */}
+          <div style={{
+            padding: '12px',
+            borderRadius: '10px',
+            border: '1px solid #e2e8f0',
+            backgroundColor: '#f8fafc',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}>
+            <span style={labelStyle}>Responsive Overrides</span>
+            <div style={segmentedContainerStyle}>
+              {([
+                { id: 'desktop', label: 'Desktop', icon: Monitor },
+                { id: 'tablet', label: 'Tablet', icon: Tablet },
+                { id: 'mobile', label: 'Mobile', icon: Smartphone },
+              ] as const).map((dev) => {
+                const DevIcon = dev.icon;
+                return (
+                  <button
+                    key={dev.id}
+                    type="button"
+                    onClick={() => setRespDevice(dev.id)}
+                    style={{ ...getSegmentedButtonStyle(respDevice === dev.id), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
+                  >
+                    <DevIcon size={12} />
+                    <span>{dev.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {(() => {
+              const rOv = block.design.responsive?.[respDevice] || {};
+              return (
+                <>
+                  <div
+                    style={toggleRowStyle}
+                    onClick={() => updateBlockVisibility(block.id, { [respDevice]: !block.visibility[respDevice] })}
+                  >
+                    <span style={{ fontSize: '12.5px', color: '#1e293b', fontWeight: 500 }}>
+                      Visible on {respDevice.charAt(0).toUpperCase() + respDevice.slice(1)}
+                    </span>
+                    <input type="checkbox" checked={block.visibility[respDevice]} readOnly style={checkboxStyle} />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                    <div>
+                      <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Font Size (px)</span>
+                      <input
+                        type="number"
+                        min={10}
+                        max={72}
+                        placeholder="Auto"
+                        value={rOv.fontSize ?? ''}
+                        onChange={(e) => updateBlockResponsive(block.id, respDevice, { fontSize: e.target.value === '' ? undefined : Number(e.target.value) })}
+                        style={{ ...inputStyle, height: '32px', fontSize: '12px', marginTop: '3px' }}
+                      />
+                    </div>
+                    <div>
+                      <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Align</span>
+                      <select
+                        value={rOv.textAlign || ''}
+                        onChange={(e) => updateBlockResponsive(block.id, respDevice, { textAlign: (e.target.value || undefined) as any })}
+                        style={{ ...selectInputStyle, height: '32px', fontSize: '12px', marginTop: '3px' }}
+                      >
+                        <option value="">Inherit</option>
+                        <option value="left">Left</option>
+                        <option value="center">Center</option>
+                        <option value="right">Right</option>
+                      </select>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           {/* Device Visibility */}
@@ -1361,13 +1892,4 @@ const checkboxStyle: React.CSSProperties = {
   accentColor: '#2563eb',
   width: '18px',
   height: '18px',
-};
-
-const colorSwatchStyle: React.CSSProperties = {
-  width: '36px',
-  height: '36px',
-  padding: 0,
-  border: '1px solid #cbd5e1',
-  borderRadius: '6px',
-  cursor: 'pointer',
 };

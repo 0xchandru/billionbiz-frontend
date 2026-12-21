@@ -1,1369 +1,1164 @@
 // ============================================================
-// MASTER EDITOR ENGINE — SHARED COMPONENT TREE PANEL
-// Unified left sidebar tree panel powering Header and Footer editors
-// with full DnD, expand/collapse, visibility,
-// cloning, deleting, and component addition (spec §3, §22, §23).
+// HEADER LEFT RAIL — BLOCK TREE PANEL (FOOTER EDITOR PARITY)
+// Clean borderless expandable tree UI matching Footer Left Rail:
+// - At rest: Chevron / Folder / Block Icon + Label only
+// - Hover reveals Grip handle & contextual actions (NO dual arrow icon)
+// - Drag-and-drop reordering within zones, across zones, and into slots
+// - Inline "+ Add block" inside Left, Center, Right zones and Groups
+// - Clean anchored inline "+ Add section" popover below items
 // ============================================================
 
-import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useMemo, useState } from 'react';
 import {
-  Eye,
-  EyeOff,
-  MoreVertical,
-  Plus,
-  GripVertical,
-  Trash2,
-  Copy,
-  Box,
-  Megaphone,
-  Phone,
-  Navigation,
-  Sparkles,
-  Layers,
-  ShieldCheck,
-  CreditCard,
-  Mail,
-  Share2,
-  FileText,
-  SlidersHorizontal,
-  Search,
-  Code,
-  ShoppingBag,
-  MousePointerClick,
-  Lock,
-  ChevronUp,
   ChevronDown,
   ChevronRight,
-  Clock,
-  Smartphone,
-  Monitor,
-  Bookmark,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
+  Folder,
+  Layers,
+  Megaphone,
+  Sparkles,
+  Image,
   Menu,
-  ArrowUp,
-  ArrowDown,
-  X,
+  Search,
+  ShoppingBag,
+  User,
+  Heart,
+  MousePointerClick,
+  Type,
+  Globe,
+  Share2,
+  SeparatorVertical,
+  MoveHorizontal,
+  PanelLeftOpen,
+  Eye,
+  EyeOff,
+  Copy,
+  Trash2,
+  Lock,
+  MoreVertical,
+  Plus,
+  Code,
 } from 'lucide-react';
-import styles from '../../../pages/editor/EditorLayout.module.css';
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-  useSortable,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import { useEditorContextStore } from '../../../store/editorContextStore';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
+import type { HeaderElement, HeaderRow, HeaderRowType } from './types';
+import {
+  HEADER_BLOCK_CATALOG,
+  HEADER_SECTION_CATALOG,
+  migrateHeaderRowBlocks,
+} from './headerBlocks';
+import {
+  FloatingAddPicker,
+  type FloatingAddPickerItem,
+} from '../ui/FloatingAddPicker';
+import {
+  EDITOR_CHROME_COLORS,
+  RailBlockRow,
+  RailDashedAddButton,
+} from '../ui/EditorRailPrimitives';
 import { scrollPreviewToHeaderSection } from '../utils/previewScroll';
 
-// ─── Shared Sortable Row Component ──────────────────────────
+const getElementIcon = (type: string) => {
+  switch (type) {
+    case 'group':
+      return Folder;
+    case 'logo':
+      return Image;
+    case 'navigation':
+    case 'navigation-menu':
+    case 'primary-nav':
+    case 'menubar-nav':
+      return Menu;
+    case 'search':
+    case 'menubar-search':
+      return Search;
+    case 'icon-cart':
+    case 'cart':
+      return ShoppingBag;
+    case 'icon-account':
+    case 'account':
+    case 'menubar-account':
+      return User;
+    case 'icon-wishlist':
+    case 'wishlist':
+    case 'menubar-wishlist':
+      return Heart;
+    case 'icon-custom':
+    case 'menubar-promo':
+      return Sparkles;
+    case 'cta':
+    case 'menubar-cta':
+      return MousePointerClick;
+    case 'menu':
+      return PanelLeftOpen;
+    case 'text':
+    case 'promo-text':
+      return Type;
+    case 'localization':
+      return Globe;
+    case 'social-links':
+      return Share2;
+    case 'divider':
+      return SeparatorVertical;
+    case 'spacer':
+      return MoveHorizontal;
+    case 'custom-html':
+      return Code;
+    default:
+      return Layers;
+  }
+};
 
-// ─── Shared Sortable Row Component ──────────────────────────
+const getRowIcon = (type: HeaderRowType) => {
+  if (type === 'announcement') return Megaphone;
+  if (type === 'primary-nav') return Folder;
+  if (type === 'custom-section' || type === 'custom-row') return Code;
+  return Layers;
+};
 
-interface SortableRowProps {
-  id: string;
-  name: string;
-  type: string;
-  isVisible: boolean;
-  isSelected: boolean;
-  isLocked?: boolean;
-  onSelect: () => void;
-  onToggleVisibility: (e: React.MouseEvent) => void;
-  onDuplicate: () => void;
-  onDelete: () => void;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
-  children?: React.ReactNode;
+interface DropSlotLineProps {
+  visible: boolean;
+  isDragOver: boolean;
+  indentPx?: number;
+  onDragOver: (e: React.DragEvent) => void;
+  onDragLeave: () => void;
+  onDrop: (e: React.DragEvent) => void;
+  onInsertClick?: () => void;
 }
 
-const SortableRow: React.FC<SortableRowProps> = ({
-  id,
-  name,
-  type,
-  isVisible,
-  isSelected,
-  isLocked,
-  onSelect,
-  onToggleVisibility,
-  onDuplicate,
-  onDelete,
-  onMoveUp,
-  onMoveDown,
-  children,
+const HeaderDropLine: React.FC<DropSlotLineProps> = ({
+  visible,
+  isDragOver,
+  indentPx = 22,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onInsertClick,
 }) => {
-  const isDraggable = true;
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id,
-    disabled: !isDraggable,
-  });
-  const [isRowHovered, setIsRowHovered] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const isEffectivelyCollapsed = isCollapsed || isDragging;
-  const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; left: number; maxHeight: number }>({
-    left: 0,
-    maxHeight: 360,
-  });
-
-  const style: React.CSSProperties = {
-    transform: isDraggable ? CSS.Transform.toString(transform) : undefined,
-    transition: isDraggable ? transition : undefined,
-    opacity: isDragging ? 0.35 : 1,
-    marginBottom: '4px',
-    borderRadius: '6px',
-    border: isSelected ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
-    borderLeft: isSelected ? '3px solid #2563eb' : '3px solid transparent',
-    backgroundColor: isSelected ? '#eff6ff' : isRowHovered ? '#f8fafc' : '#ffffff',
-    boxShadow: isSelected ? '0 1px 3px rgba(37, 99, 235, 0.1)' : '0 1px 2px rgba(0, 0, 0, 0.02)',
-    position: 'relative',
-  };
-
-  const getRowIcon = () => {
-    switch (type) {
-      // Header
-      case 'announcement':
-        return <Megaphone size={16} color="#f59e0b" />;
-      case 'utility':
-        return <Phone size={16} color="#0ea5e9" />;
-      case 'primary-nav':
-        return <Navigation size={16} color="#10b981" />;
-      case 'secondary-nav':
-        return <Layers size={16} color="#8b5cf6" />;
-      case 'promo':
-        return <Sparkles size={16} color="#ec4899" />;
-
-      // Footer
-      case 'brand':
-        return <Box size={16} color="#3b82f6" />;
-      case 'navigation':
-        return <Navigation size={16} color="#10b981" />;
-      case 'newsletter':
-        return <Mail size={16} color="#ec4899" />;
-      case 'trust':
-        return <ShieldCheck size={16} color="#6366f1" />;
-      case 'payment':
-        return <CreditCard size={16} color="#0ea5e9" />;
-      case 'social':
-        return <Share2 size={16} color="#f59e0b" />;
-      case 'legal':
-        return <FileText size={16} color="#64748b" />;
-      default:
-        return <SlidersHorizontal size={16} color="#64748b" />;
-    }
-  };
-
-  const hasExpandedChildren = Boolean(children) && !isEffectivelyCollapsed;
+  const [hovered, setHovered] = useState(false);
+  const active = isDragOver || hovered;
 
   return (
-    <div ref={setNodeRef} style={{ ...style, width: '100%', boxSizing: 'border-box' }}>
+    <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      onClick={(e) => {
+        if (onInsertClick) {
+          e.stopPropagation();
+          onInsertClick();
+        }
+      }}
+      style={{
+        height: active ? '14px' : visible ? '10px' : '6px',
+        margin: '-2px 0',
+        paddingLeft: `${indentPx}px`,
+        paddingRight: '8px',
+        display: 'flex',
+        alignItems: 'center',
+        cursor: isDragOver ? 'copy' : onInsertClick ? 'pointer' : 'default',
+        position: 'relative',
+        transition: 'all 0.1s ease',
+      }}
+    >
       <div
-        onClick={onSelect}
-        onMouseEnter={() => setIsRowHovered(true)}
-        onMouseLeave={() => setIsRowHovered(false)}
         style={{
-          backgroundColor: 'transparent',
-          borderBottom: hasExpandedChildren ? '1px solid #f1f5f9' : 'none',
-          borderTopLeftRadius: '6px',
-          borderTopRightRadius: '6px',
-          borderBottomLeftRadius: hasExpandedChildren ? 0 : '6px',
-          borderBottomRightRadius: hasExpandedChildren ? 0 : '6px',
-          padding: '8px 12px',
-          minHeight: '40px',
+          width: '100%',
+          height: active ? '2px' : '0px',
+          backgroundColor: active ? '#2563eb' : 'transparent',
+          borderRadius: '2px',
+          position: 'relative',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          cursor: 'pointer',
-          transition: 'background-color 0.12s ease',
-          boxSizing: 'border-box',
+          justifyContent: 'center',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
-          <div
-            {...attributes}
-            {...listeners}
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '20px',
-              height: '20px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: isRowHovered ? 'grab' : 'default',
-              color: isSelected ? '#2563eb' : isRowHovered ? '#2563eb' : '#64748b',
-              flexShrink: 0,
-              transition: 'color 0.12s ease',
-            }}
-            title={isRowHovered ? 'Drag to reorder section' : name}
-          >
-            {isRowHovered ? <GripVertical size={16} /> : getRowIcon()}
-          </div>
-
+        {isDragOver && (
           <span
             style={{
-              fontSize: '14px',
-              fontWeight: isSelected ? 600 : 500,
-              color: isSelected ? '#1d4ed8' : '#0f172a',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
+              position: 'absolute',
+              backgroundColor: '#2563eb',
+              color: '#ffffff',
+              fontSize: '9.5px',
+              fontWeight: 700,
+              padding: '1px 7px',
+              borderRadius: '999px',
+              pointerEvents: 'none',
             }}
           >
-            {name}
+            Drop here
           </span>
-        </div>
-
-        {/* Right Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-          {isLocked ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span title="Default core section (always visible, cannot be deleted)" style={{ display: 'inline-flex', alignItems: 'center', color: '#94a3b8', padding: '4px' }}>
-                <Lock size={14} />
-              </span>
-              {children && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsCollapsed(!isCollapsed);
-                  }}
-                  title={isEffectivelyCollapsed ? 'Expand child components' : 'Collapse child components'}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    padding: '4px',
-                    borderRadius: '4px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    color: '#64748b',
-                  }}
-                >
-                  {isEffectivelyCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
-                </button>
-              )}
-            </div>
-          ) : (
-            <>
-              {/* Visibility toggle button */}
-              <button
-                type="button"
-                onClick={onToggleVisibility}
-                title={isVisible ? 'Hide row' : 'Show row'}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '4px',
-                  borderRadius: '4px',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                {isVisible ? <Eye size={14} color="#64748b" /> : <EyeOff size={14} color="#ef4444" />}
-              </button>
-
-              {/* 3-dot More Options Button */}
-              <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (!menuOpen) {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const spaceBelow = window.innerHeight - rect.bottom;
-                      const openUpward = spaceBelow < 250;
-
-                      if (openUpward) {
-                        setMenuPos({
-                          top: undefined,
-                          bottom: window.innerHeight - rect.bottom,
-                          left: rect.right + 8,
-                          maxHeight: rect.top - 20,
-                        });
-                      } else {
-                        setMenuPos({
-                          top: rect.top,
-                          bottom: undefined,
-                          left: rect.right + 8,
-                          maxHeight: spaceBelow - 20,
-                        });
-                      }
-                    }
-                    setMenuOpen(!menuOpen);
-                  }}
-                  title="More options"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    padding: '4px',
-                    borderRadius: '4px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    color: '#64748b',
-                  }}
-                >
-                  <MoreVertical size={14} />
-                </button>
-
-                {menuOpen && createPortal(
-                  <>
-                    <div
-                      style={{ position: 'fixed', inset: 0, zIndex: 999998 }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMenuOpen(false);
-                      }}
-                    />
-                    <div
-                      className={styles.dropdownMenu}
-                      style={{
-                        position: 'fixed',
-                        top: menuPos.top !== undefined ? `${menuPos.top}px` : 'auto',
-                        bottom: menuPos.bottom !== undefined ? `${menuPos.bottom}px` : 'auto',
-                        left: `${menuPos.left}px`,
-                        right: 'auto',
-                        margin: 0,
-                        zIndex: 999999,
-                        maxHeight: `${menuPos.maxHeight}px`,
-                        overflowY: 'auto',
-                        width: '200px',
-                        minWidth: '200px',
-                        backgroundColor: '#ffffff',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '8px',
-                        boxShadow: '0 12px 32px rgba(15, 23, 42, 0.22)',
-                        padding: '4px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        boxSizing: 'border-box',
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        className={styles.dropdownItem}
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onMoveUp?.();
-                        }}
-                        disabled={!onMoveUp}
-                        style={!onMoveUp ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                      >
-                        <ChevronUp size={15} /> Move Up
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.dropdownItem}
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onMoveDown?.();
-                        }}
-                        disabled={!onMoveDown}
-                        style={!onMoveDown ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                      >
-                        <ChevronDown size={15} /> Move Down
-                      </button>
-
-                      <div className={styles.dropdownDivider} />
-
-                      <button
-                        type="button"
-                        className={styles.dropdownItem}
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onDuplicate();
-                        }}
-                        disabled={isLocked}
-                        title={isLocked ? 'Core section cannot be duplicated' : undefined}
-                        style={isLocked ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                      >
-                        <Copy size={15} /> Duplicate {isLocked ? '(Locked)' : ''}
-                      </button>
-
-                      <button
-                        type="button"
-                        className={styles.dropdownItem}
-                        onClick={() => setMenuOpen(false)}
-                        disabled={isLocked}
-                        style={isLocked ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                      >
-                        <Clock size={15} /> Schedule visibility
-                      </button>
-
-                      <button
-                        type="button"
-                        className={styles.dropdownItem}
-                        onClick={(e) => {
-                          setMenuOpen(false);
-                          onToggleVisibility(e);
-                        }}
-                        disabled={isLocked}
-                        title={isLocked ? 'Core section is always visible' : undefined}
-                        style={isLocked ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                      >
-                        {isVisible ? <EyeOff size={15} /> : <Eye size={15} />}
-                        {isVisible ? 'Hide' : 'Show'}
-                      </button>
-
-                      <button
-                        type="button"
-                        className={styles.dropdownItem}
-                        onClick={() => setMenuOpen(false)}
-                      >
-                        <Smartphone size={15} /> Hide on mobile
-                      </button>
-
-                      <button
-                        type="button"
-                        className={styles.dropdownItem}
-                        onClick={() => setMenuOpen(false)}
-                      >
-                        <Monitor size={15} /> Hide on desktop
-                      </button>
-
-                      <button
-                        type="button"
-                        className={styles.dropdownItem}
-                        onClick={() => setMenuOpen(false)}
-                      >
-                        <Code size={15} /> Copy as code
-                      </button>
-
-                      <button
-                        type="button"
-                        className={styles.dropdownItem}
-                        onClick={() => setMenuOpen(false)}
-                      >
-                        <Bookmark size={15} /> Save as snippet
-                      </button>
-
-                      <div className={styles.dropdownDivider} />
-
-                      <button
-                        type="button"
-                        className={`${styles.dropdownItem} ${styles.dangerText}`}
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onDelete();
-                        }}
-                        disabled={isLocked}
-                        title={isLocked ? 'Core section cannot be deleted' : undefined}
-                        style={isLocked ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                      >
-                        <Trash2 size={15} /> Delete {isLocked ? '(Locked)' : ''}
-                      </button>
-                    </div>
-                  </>,
-                  document.body
-                )}
-              </div>
-            </>
-          )}
-        </div>
+        )}
+        {!isDragOver && hovered && onInsertClick && (
+          <span
+            style={{
+              position: 'absolute',
+              backgroundColor: '#2563eb',
+              color: '#ffffff',
+              fontSize: '9.5px',
+              fontWeight: 700,
+              padding: '1px 7px',
+              borderRadius: '999px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '3px',
+              pointerEvents: 'none',
+            }}
+          >
+            <Plus size={9} /> Add
+          </span>
+        )}
       </div>
-
-      {/* Children container */}
-      {hasExpandedChildren && (
-        <div
-          style={{
-            backgroundColor: '#fafbfc',
-            padding: '4px 6px 6px 6px',
-            borderBottomLeftRadius: '6px',
-            borderBottomRightRadius: '6px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '2px',
-            width: '100%',
-            boxSizing: 'border-box',
-            overflow: 'hidden',
-          }}
-        >
-          {children}
-        </div>
-      )}
     </div>
   );
 };
 
-// ─── Header Navbar Zones Tree & Definitions ─────────────────
+export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> = () => {
+  const {
+    headerRows,
+    selectedTarget,
+    selectTarget,
+    toggleHeaderRowVisibility,
+    duplicateHeaderRow,
+    deleteHeaderRow,
+    addHeaderRow,
+    addHeaderElement,
+    updateHeaderElement,
+    toggleHeaderElementVisibility,
+    duplicateHeaderElement,
+    deleteHeaderElement,
+    moveHeaderElementZone,
+  } = useEditorContextStore();
 
-const matchElementKey = (el: any, key: string) => {
-  if (!el) return false;
-  if (key === 'logo') return el.type === 'logo' || el.id === 'el-logo' || el.name === 'Logo';
-  if (key === 'navigation' || key === 'navigation-left' || key === 'navigation-right') {
-    return (
-      el.type === 'navigation' ||
-      el.type === 'navigation-menu' ||
-      el.type === 'primary-nav' ||
-      el.id === 'el-nav-links'
-    );
-  }
-  if (key === 'search') return el.type === 'search' || el.id === 'el-search';
-  if (key === 'actions') return el.type === 'actions' || el.type === 'action-group' || el.id === 'el-actions';
-  if (key === 'cta') return el.type === 'cta' || el.id === 'el-cta';
-  if (key === 'menu') return el.type === 'menu' || el.id === 'el-menu';
-  return el.type === key || el.id === key;
-};
+  const { device, isRightSidebarOpen, setRightSidebarOpen } = useLandingEditorStore();
+  const activeDevice = (device === 'tablet' || device === 'mobile' ? device : 'desktop') as 'desktop' | 'tablet' | 'mobile';
 
-interface HeaderBlockDef {
-  key: string;
-  name: string;
-  icon: React.FC<{ size?: number; color?: string; style?: React.CSSProperties }>;
-  color: string;
-  elementType: string;
-  defaultProps?: Record<string, any>;
-}
-
-const HEADER_BLOCK_DEFS: Record<string, HeaderBlockDef> = {
-  logo: {
-    key: 'logo',
-    name: 'Logo & Brandname',
-    icon: Sparkles,
-    color: '#f59e0b',
-    elementType: 'logo',
-    defaultProps: {
-      brandName: 'BillionBiz',
-      logoType: 'both',
-      logoWidth: 140,
-      logoHeight: 36,
-      upperText: 'Billion',
-      lowerText: 'Biz',
-      shape: 'rounded',
-    },
-  },
-  navigation: {
-    key: 'navigation',
-    name: 'Navigation Menu',
-    icon: Navigation,
-    color: '#10b981',
-    elementType: 'navigation',
-    defaultProps: {
-      links: [
-        { label: 'Home', href: '/' },
-        { label: 'Shop', href: '/shop' },
-        { label: 'Collections', href: '/collections' },
-        { label: 'About Us', href: '/about' },
-        { label: 'Contact', href: '/contact' },
-      ],
-      hoverEffect: 'underline',
-      navAlign: 'center',
-    },
-  },
-  search: {
-    key: 'search',
-    name: 'Search Bar',
-    icon: Search,
-    color: '#6366f1',
-    elementType: 'search',
-    defaultProps: {
-      placeholder: 'Search products, collections...',
-      mode: 'inline',
-      variant: 'inline',
-    },
-  },
-  actions: {
-    key: 'actions',
-    name: 'Actions',
-    icon: ShoppingBag,
-    color: '#ec4899',
-    elementType: 'actions',
-    defaultProps: {
-      showSearch: true,
-      showWishlist: true,
-      showAccount: true,
-      showCart: true,
-    },
-  },
-  cta: {
-    key: 'cta',
-    name: 'Call to Action',
-    icon: MousePointerClick,
-    color: '#f97316',
-    elementType: 'cta',
-    defaultProps: {
-      text: 'Shop Now',
-      url: '/shop',
-      variant: 'primary',
-      size: 'sm',
-    },
-  },
-  menu: {
-    key: 'menu',
-    name: 'Menu Trigger',
-    icon: Menu,
-    color: '#0ea5e9',
-    elementType: 'menu',
-    defaultProps: {
-      label: 'Menu',
-    },
-  },
-};
-
-const getBlockDef = (key: string): HeaderBlockDef => {
-  if (key === 'navigation-left' || key === 'navigation-right') {
-    return HEADER_BLOCK_DEFS.navigation;
-  }
-  return (
-    HEADER_BLOCK_DEFS[key] || {
-      key,
-      name: key.charAt(0).toUpperCase() + key.slice(1),
-      icon: Box,
-      color: '#64748b',
-      elementType: key,
-    }
+  const normalizedRows = useMemo(
+    () =>
+      (headerRows || [])
+        .filter(
+          (r) =>
+            r.type === 'announcement' ||
+            r.type === 'primary-nav' ||
+            r.type === 'custom-section' ||
+            r.type === 'custom-row' ||
+            r.type === 'header-row' ||
+            r.isVisible !== false,
+        )
+        .map(migrateHeaderRowBlocks),
+    [headerRows],
   );
-};
 
-const AVAILABLE_BLOCKS = [
-  { key: 'logo', name: 'Logo & Brandname', icon: Sparkles, color: '#f59e0b', elementType: 'logo' },
-  { key: 'navigation', name: 'Navigation Menu', icon: Navigation, color: '#10b981', elementType: 'navigation' },
-  { key: 'search', name: 'Search Bar', icon: Search, color: '#6366f1', elementType: 'search' },
-  { key: 'actions', name: 'Actions', icon: ShoppingBag, color: '#ec4899', elementType: 'actions' },
-  { key: 'cta', name: 'Call to Action', icon: MousePointerClick, color: '#f97316', elementType: 'cta' },
-  { key: 'menu', name: 'Menu Trigger', icon: Menu, color: '#0ea5e9', elementType: 'menu' },
-];
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({
+    'row-primary-nav': true,
+    'row-announcement': true,
+  });
+  const [expandedZoneIds, setExpandedZoneIds] = useState<Record<string, boolean>>({
+    left: true,
+    center: true,
+    right: true,
+    menubar: true,
+    extras: true,
+  });
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Record<string, boolean>>({});
+  const [hoveredRowId, setHoveredRowId] = useState<string | null>(null);
+  const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
+  const [floatingPicker, setFloatingPicker] = useState<{
+    isOpen: boolean;
+    mode: 'section' | 'block';
+    scope: 'section' | 'zone' | 'group' | 'row' | 'menubar';
+    rowId?: string;
+    rowType?: HeaderRowType;
+    zone?: 'left' | 'center' | 'right';
+    parentGroupId?: string;
+    targetLabel: string;
+    anchorRect: DOMRect | null;
+  }>({
+    isOpen: false,
+    mode: 'section',
+    scope: 'section',
+    targetLabel: 'Header',
+    anchorRect: null,
+  });
+  const [dragState, setDragState] = useState<{ rowId: string; elementId: string } | null>(null);
+  const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
 
-interface HeaderNavbarZonesTreeProps {
-  row: any;
-}
-
-const HeaderNavbarZonesTree: React.FC<HeaderNavbarZonesTreeProps> = ({ row }) => {
-  const store = useEditorContextStore();
-  const currentDevice = (
-    store.viewport === 'mobile' ? 'mobile' : store.viewport === 'tablet' ? 'tablet' : 'desktop'
-  ) as 'desktop' | 'tablet' | 'mobile';
-
-  const [openAddSlot, setOpenAddSlot] = useState<'left' | 'center' | 'right' | null>(null);
-  const [hoveredItemKey, setHoveredItemKey] = useState<string | null>(null);
-  const [dragOverInfo, setDragOverInfo] = useState<{
-    slot: 'left' | 'center' | 'right';
-    index: number;
-    position: 'before' | 'after';
-  } | null>(null);
-  const [dragOverZone, setDragOverZone] = useState<'left' | 'center' | 'right' | null>(null);
-
-  const fallbackArrangement = {
-    desktop: { left: ['logo'], center: ['navigation'], right: ['actions'], disabled: ['search', 'cta', 'menu'] },
-    tablet: { left: ['logo'], center: ['navigation'], right: ['actions'], disabled: ['search', 'cta', 'menu'] },
-    mobile: { left: ['menu'], center: ['logo'], right: ['actions'], disabled: ['search', 'cta'] },
+  const toggleRowExpand = (rowId: string) => {
+    setExpandedRowIds((prev) => ({ ...prev, [rowId]: !(prev[rowId] ?? true) }));
   };
 
-  const responsiveArrangement = {
-    desktop: {
-      left: [...(row.layout?.responsiveArrangement?.desktop?.left ?? fallbackArrangement.desktop.left)],
-      center: [...(row.layout?.responsiveArrangement?.desktop?.center ?? fallbackArrangement.desktop.center)],
-      right: [...(row.layout?.responsiveArrangement?.desktop?.right ?? fallbackArrangement.desktop.right)],
-      disabled: [...(row.layout?.responsiveArrangement?.desktop?.disabled ?? fallbackArrangement.desktop.disabled)],
-    },
-    tablet: {
-      left: [...(row.layout?.responsiveArrangement?.tablet?.left ?? fallbackArrangement.tablet.left)],
-      center: [...(row.layout?.responsiveArrangement?.tablet?.center ?? fallbackArrangement.tablet.center)],
-      right: [...(row.layout?.responsiveArrangement?.tablet?.right ?? fallbackArrangement.tablet.right)],
-      disabled: [...(row.layout?.responsiveArrangement?.tablet?.disabled ?? fallbackArrangement.tablet.disabled)],
-    },
-    mobile: {
-      left: [...(row.layout?.responsiveArrangement?.mobile?.left ?? fallbackArrangement.mobile.left)],
-      center: [...(row.layout?.responsiveArrangement?.mobile?.center ?? fallbackArrangement.mobile.center)],
-      right: [...(row.layout?.responsiveArrangement?.mobile?.right ?? fallbackArrangement.mobile.right)],
-      disabled: [...(row.layout?.responsiveArrangement?.mobile?.disabled ?? fallbackArrangement.mobile.disabled)],
-    },
+  const toggleZoneExpand = (zoneKey: string) => {
+    setExpandedZoneIds((prev) => ({ ...prev, [zoneKey]: !(prev[zoneKey] ?? true) }));
   };
 
-  const deviceSlots = responsiveArrangement[currentDevice];
+  const toggleGroupExpand = (groupId: string) => {
+    setExpandedGroupIds((prev) => ({ ...prev, [groupId]: !(prev[groupId] ?? true) }));
+  };
 
-  const ZONES: Array<{
-    slot: 'left' | 'center' | 'right';
-    label: string;
-    icon: React.FC<{ size?: number; color?: string }>;
-  }> = [
-    { slot: 'left', label: 'Start', icon: AlignLeft },
-    { slot: 'center', label: 'Center', icon: AlignCenter },
-    { slot: 'right', label: 'End', icon: AlignRight },
-  ];
+  const openRowSettings = (rowId: string) => {
+    selectTarget({ type: 'row', editorType: 'header', rowId });
+    setRightSidebarOpen(true);
+  };
 
-  const handleAddBlock = (slot: 'left' | 'center' | 'right', key: string) => {
-    setOpenAddSlot(null);
-    const nextArrangement = JSON.parse(JSON.stringify(responsiveArrangement));
-    (['left', 'center', 'right', 'disabled'] as const).forEach((s) => {
-      nextArrangement[currentDevice][s] = nextArrangement[currentDevice][s].filter((k: string) => k !== key);
-    });
-    nextArrangement[currentDevice][slot].push(key);
-
-    let nextElements = [...(row.elements || [])];
-    let matchedEl = nextElements.find((e: any) => matchElementKey(e, key));
-    if (!matchedEl) {
-      const def = getBlockDef(key);
-      matchedEl = {
-        id: `el-${def.elementType}-${Date.now().toString(36)}`,
-        type: def.elementType,
-        name: def.name,
-        props: def.defaultProps || {},
-      };
-      nextElements.push(matchedEl);
-    } else {
-      nextElements = nextElements.map((e: any) => (e.id === matchedEl.id ? { ...e, isVisible: true } : e));
-    }
-
-    store.updateHeaderRow(row.id, {
-      elements: nextElements,
-      layout: { ...row.layout, responsiveArrangement: nextArrangement },
-    });
-
-    store.selectTarget({
+  const openElementSettings = (rowId: string, el: HeaderElement) => {
+    selectTarget({
       type: 'element',
       editorType: 'header',
-      rowId: row.id,
-      elementId: matchedEl.id,
-      elementType: matchedEl.type,
+      rowId,
+      elementId: el.id,
+      elementType: el.type,
     });
-    useLandingEditorStore.getState().setSelectedPageId('header-global');
-    useLandingEditorStore.getState().setSelectedSectionId('header-main');
-    useLandingEditorStore.getState().setRightSidebarOpen(true);
-    scrollPreviewToHeaderSection('row-primary-nav');
+    setRightSidebarOpen(true);
   };
 
-  const handleSelectItem = (key: string) => {
-    let nextElements = [...(row.elements || [])];
-    let matchedEl = nextElements.find((e: any) => matchElementKey(e, key));
-    if (!matchedEl) {
-      const def = getBlockDef(key);
-      matchedEl = {
-        id: `el-${def.elementType}-${Date.now().toString(36)}`,
-        type: def.elementType,
-        name: def.name,
-        props: def.defaultProps || {},
-      };
-      nextElements.push(matchedEl);
-      store.updateHeaderRow(row.id, { elements: nextElements });
+  const getSlotElements = (row: HeaderRow, slot: 'left' | 'center' | 'right') => {
+    const arr = row.layout?.responsiveArrangement?.[activeDevice];
+    const flat = row.elements || [];
+    if (!arr) {
+      return flat.filter((el) => (el.zone || 'right') === slot);
     }
-    store.selectTarget({
-      type: 'element',
-      editorType: 'header',
-      rowId: row.id,
-      elementId: matchedEl.id,
-      elementType: matchedEl.type,
-    });
-    useLandingEditorStore.getState().setSelectedPageId('header-global');
-    useLandingEditorStore.getState().setSelectedSectionId('header-main');
-    useLandingEditorStore.getState().setRightSidebarOpen(true);
-    scrollPreviewToHeaderSection('row-primary-nav');
-  };
-
-  const handleMoveUp = (slot: 'left' | 'center' | 'right', index: number) => {
-    const nextArrangement = JSON.parse(JSON.stringify(responsiveArrangement));
-    const currentList = nextArrangement[currentDevice][slot];
-    if (index > 0) {
-      [currentList[index - 1], currentList[index]] = [currentList[index], currentList[index - 1]];
-    } else {
-      const prevSlot = slot === 'right' ? 'center' : slot === 'center' ? 'left' : null;
-      if (prevSlot) {
-        const [item] = currentList.splice(0, 1);
-        nextArrangement[currentDevice][prevSlot].push(item);
+    const keys = arr[slot] || [];
+    const matched: HeaderElement[] = [];
+    for (const key of keys) {
+      const found =
+        flat.find((e) => e.id === key) ||
+        flat.find((e) => e.type === key || (key === 'navigation' && e.type === 'navigation'));
+      if (found && !matched.some((m) => m.id === found.id)) {
+        matched.push(found);
       }
     }
-    store.updateHeaderRow(row.id, {
-      layout: { ...row.layout, responsiveArrangement: nextArrangement },
-    });
+    return matched;
   };
 
-  const handleMoveDown = (slot: 'left' | 'center' | 'right', index: number) => {
-    const nextArrangement = JSON.parse(JSON.stringify(responsiveArrangement));
-    const currentList = nextArrangement[currentDevice][slot];
-    if (index < currentList.length - 1) {
-      [currentList[index], currentList[index + 1]] = [currentList[index + 1], currentList[index]];
-    } else {
-      const nextSlot = slot === 'left' ? 'center' : slot === 'center' ? 'right' : null;
-      if (nextSlot) {
-        const [item] = currentList.splice(index, 1);
-        nextArrangement[currentDevice][nextSlot].unshift(item);
-      }
-    }
-    store.updateHeaderRow(row.id, {
-      layout: { ...row.layout, responsiveArrangement: nextArrangement },
-    });
-  };
+  const renderElementNode = (row: HeaderRow, el: HeaderElement, depth = 1): React.ReactNode => {
+    const isSelected =
+      isRightSidebarOpen &&
+      selectedTarget.type === 'element' &&
+      selectedTarget.rowId === row.id &&
+      selectedTarget.elementId === el.id;
+    const isGroup = el.type === 'group';
+    const isExpanded = expandedGroupIds[el.id] ?? true;
+    const IconComp = getElementIcon(el.type);
+    const isHidden = el.isVisible === false;
+    const isLockedEl = Boolean(el.isLocked);
 
-  const handleDeleteItem = (slot: 'left' | 'center' | 'right', key: string) => {
-    const nextArrangement = JSON.parse(JSON.stringify(responsiveArrangement));
-    nextArrangement[currentDevice][slot] = nextArrangement[currentDevice][slot].filter((k: string) => k !== key);
-    if (!nextArrangement[currentDevice].disabled.includes(key)) {
-      nextArrangement[currentDevice].disabled.push(key);
-    }
-    store.updateHeaderRow(row.id, {
-      layout: { ...row.layout, responsiveArrangement: nextArrangement },
-    });
-  };
+    const badgeText =
+      el.type === 'navigation' &&
+      (row.layout?.navPlacement === 'below' || el.props?.placement === 'below') &&
+      activeDevice !== 'mobile'
+        ? 'Below'
+        : undefined;
 
-  const isItemSelected = (key: string) => {
-    const target = store.selectedTarget;
-    if (
-      target.type !== 'element' ||
-      target.editorType !== 'header' ||
-      target.rowId !== row.id
-    ) {
-      return false;
-    }
-    const targetElementId = target.elementId;
-    const el = row.elements?.find((e: any) => e.id === targetElementId);
-    return el ? matchElementKey(el, key) : false;
-  };
+    return (
+      <div key={el.id}>
+        <RailBlockRow
+          label={el.name}
+          icon={<IconComp size={15} />}
+          badge={badgeText}
+          isSelected={isSelected}
+          isHidden={isHidden}
+          isLocked={isLockedEl}
+          isGroup={isGroup}
+          isExpanded={isExpanded}
+          depth={depth}
+          draggable={depth <= 2 && !isLockedEl}
+          onDragStart={(e) => {
+            if (depth > 2 || isLockedEl) return;
+            e.stopPropagation();
+            e.dataTransfer.setData('text/plain', el.id);
+            e.dataTransfer.effectAllowed = 'move';
+            setDragState({ rowId: row.id, elementId: el.id });
+          }}
+          onDragEnd={() => {
+            setDragState(null);
+            setDragOverSlot(null);
+          }}
+          onClick={() => {
+            openElementSettings(row.id, el);
+            scrollPreviewToHeaderSection(row.id);
+          }}
+          onToggleExpand={() => toggleGroupExpand(el.id)}
+          onToggleVisibility={() => toggleHeaderElementVisibility(row.id, el.id)}
+          onDuplicate={() => duplicateHeaderElement(row.id, el.id)}
+          onDelete={!isLockedEl ? () => deleteHeaderElement(row.id, el.id) : undefined}
+        />
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%', boxSizing: 'border-box' }}>
-      {ZONES.map((zone) => {
-        const keys: string[] = deviceSlots[zone.slot] || [];
-        const isAddOpen = openAddSlot === zone.slot;
-        const isZoneDragOver = dragOverZone === zone.slot;
-
-        return (
-          <div
-            key={zone.slot}
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setDragOverZone(zone.slot);
-            }}
-            onDragLeave={() => {
-              setDragOverZone(null);
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              const dragData = (window as any).__bb_dragged_navbar_item;
-              if (dragData) {
-                const { slot: fromSlot, key: fromKey } = dragData;
-                (window as any).__bb_dragged_navbar_item = null;
-                setDragOverZone(null);
-                setDragOverInfo(null);
-                if (fromSlot !== zone.slot) {
-                  const nextArrangement = JSON.parse(JSON.stringify(responsiveArrangement));
-                  nextArrangement[currentDevice][fromSlot] = nextArrangement[currentDevice][fromSlot].filter((k: string) => k !== fromKey);
-                  nextArrangement[currentDevice][zone.slot].push(fromKey);
-                  store.updateHeaderRow(row.id, {
-                    layout: { ...row.layout, responsiveArrangement: nextArrangement },
-                  });
-                }
-              }
-            }}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              backgroundColor: isZoneDragOver ? '#eff6ff' : '#ffffff',
-              border: isZoneDragOver ? '1.5px dashed #2563eb' : '1px solid #e2e8f0',
-              borderRadius: '6px',
-              padding: '4px',
-              transition: 'all 0.12s ease',
-              boxSizing: 'border-box',
-            }}
-          >
-            {/* Zone Header with + Add block */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '5px 8px',
-                backgroundColor: '#f8fafc',
-                borderRadius: '4px',
-                fontSize: '12px',
-                fontWeight: 700,
-                color: '#475569',
+        {/* Nested Children inside Group Container (matching Footer Image 2 tree) */}
+        {isGroup && isExpanded && (
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {(el.children || []).map((child) => renderElementNode(row, child, depth + 1))}
+            <RailDashedAddButton
+              compact
+              variant="inline"
+              indentPx={12 + (depth + 1) * 14}
+              label="Add block"
+              onClick={(e) => {
+                e.stopPropagation();
+                setFloatingPicker({
+                  isOpen: true,
+                  mode: 'block',
+                  scope: 'group',
+                  rowId: row.id,
+                  rowType: row.type,
+                  parentGroupId: el.id,
+                  targetLabel: el.name,
+                  anchorRect: (e.currentTarget as HTMLElement).getBoundingClientRect(),
+                });
               }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <zone.icon size={14} color="#64748b" />
-                <span style={{ textTransform: 'uppercase', letterSpacing: '0.04em' }}>{zone.label}</span>
-                <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>({keys.length})</span>
-              </div>
+            />
+          </div>
+        )}
+      </div>
+    );
+  };
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setOpenAddSlot(isAddOpen ? null : zone.slot);
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  padding: '3px 8px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: '#2563eb',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #bfdbfe',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  transition: 'all 0.12s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#eff6ff';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#ffffff';
-                }}
-                title={`Add block into ${zone.label} zone`}
-              >
-                <Plus size={12} />
-                <span>Add block</span>
-              </button>
-            </div>
+  const renderPrimaryZones = (row: HeaderRow) => {
+    const zones: Array<{ key: 'left' | 'center' | 'right'; label: string }> = [
+      { key: 'left', label: 'Left' },
+      { key: 'center', label: 'Center' },
+      { key: 'right', label: 'Right' },
+    ];
+    const menubarEl = (row.elements || []).find((e) => e.type === 'menubar');
+    const zoneLists = zones.map((z) => {
+      const list = getSlotElements(row, z.key).filter((e) => e.type !== 'menubar');
+      return { ...z, items: list };
+    });
 
-            {/* Inline Add Block Picker Dropdown */}
-            {isAddOpen && (
+    const menubarSelected =
+      Boolean(
+        menubarEl &&
+          isRightSidebarOpen &&
+          selectedTarget.type === 'element' &&
+          selectedTarget.rowId === row.id &&
+          selectedTarget.elementId === menubarEl.id,
+      );
+    const menubarOpen = expandedZoneIds.menubar ?? true;
+    const mp = menubarEl?.props || {};
+    const removedDrawerItems: string[] = Array.isArray(mp.removedDrawerItems) ? mp.removedDrawerItems : [];
+    // Dedicated independent Menubar items (completely decoupled from Header Navbar blocks!)
+    const allMenubarChildItems: Array<HeaderElement & { toggleKey: string }> = menubarEl
+      ? [
+          {
+            id: 'el-menubar-search',
+            type: 'menubar-search',
+            name: 'Search Bar',
+            isVisible: mp.showSearchInDrawer !== false,
+            isLocked: false,
+            props: mp,
+            toggleKey: 'showSearchInDrawer',
+          },
+          {
+            id: 'el-menubar-nav',
+            type: 'menubar-nav',
+            name: 'Navigation',
+            isVisible: mp.showNavInDrawer !== false,
+            isLocked: false,
+            props: mp,
+            toggleKey: 'showNavInDrawer',
+          },
+          {
+            id: 'el-menubar-promo',
+            type: 'menubar-promo',
+            name: 'Promo Banner',
+            isVisible: Boolean(mp.showPromoInDrawer),
+            isLocked: false,
+            props: mp,
+            toggleKey: 'showPromoInDrawer',
+          },
+          {
+            id: 'el-menubar-account',
+            type: 'menubar-account',
+            name: 'Account',
+            isVisible: mp.showAccountInDrawer !== false,
+            isLocked: false,
+            props: mp,
+            toggleKey: 'showAccountInDrawer',
+          },
+          {
+            id: 'el-menubar-wishlist',
+            type: 'menubar-wishlist',
+            name: 'Wishlist',
+            isVisible: mp.showWishlistInDrawer !== false,
+            isLocked: false,
+            props: mp,
+            toggleKey: 'showWishlistInDrawer',
+          },
+          {
+            id: 'el-menubar-cta',
+            type: 'menubar-cta',
+            name: 'Button',
+            isVisible: mp.showCtaInDrawer !== false,
+            isLocked: false,
+            props: mp,
+            toggleKey: 'showCtaInDrawer',
+          },
+        ]
+      : [];
+    const menubarChildItems = allMenubarChildItems.filter((item) => !removedDrawerItems.includes(item.id));
+    const deletedMenubarChildItems = allMenubarChildItems.filter((item) => removedDrawerItems.includes(item.id));
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        {zoneLists.map((z) => {
+          const zoneOpen = expandedZoneIds[z.key] ?? true;
+          const zoneDropKey = `${row.id}:${z.key}:header`;
+
+          return (
+            <div key={z.key} style={{ display: 'flex', flexDirection: 'column' }}>
+              {/* Zone Folder Row matching Footer Group item */}
               <div
-                style={{
-                  marginTop: '4px',
-                  marginBottom: '4px',
-                  padding: '4px',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '6px',
-                  boxShadow: '0 6px 16px rgba(15,23,42,0.12)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '2px',
-                  zIndex: 30,
+                onClick={() => toggleZoneExpand(z.key)}
+                onDragOver={(e) => {
+                  if (!dragState || dragState.rowId !== row.id) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDragOverSlot(zoneDropKey);
                 }}
-                onClick={(e) => e.stopPropagation()}
+                onDragLeave={() => setDragOverSlot(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (dragState && dragState.rowId === row.id) {
+                    moveHeaderElementZone(row.id, dragState.elementId, z.key, z.items.length, activeDevice);
+                  }
+                  setDragState(null);
+                  setDragOverSlot(null);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  padding: '6px 10px 6px 22px',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  backgroundColor: dragOverSlot === zoneDropKey ? '#eff6ff' : 'transparent',
+                  outline: dragOverSlot === zoneDropKey ? '1.5px dashed #2563eb' : 'none',
+                }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 6px', borderBottom: '1px solid #f1f5f9', marginBottom: '2px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>Add to {zone.label}</span>
-                  <button
-                    type="button"
-                    onClick={() => setOpenAddSlot(null)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: '#94a3b8' }}
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-                {AVAILABLE_BLOCKS.map((blk) => (
-                  <button
-                    key={blk.key}
-                    type="button"
-                    onClick={() => handleAddBlock(zone.slot, blk.key)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '6px 10px',
-                      border: 'none',
-                      borderRadius: '4px',
-                      backgroundColor: 'transparent',
-                      color: '#0f172a',
-                      fontSize: '13px',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      width: '100%',
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f1f5f9')}
-                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-                  >
-                    <blk.icon size={14} color={blk.color} />
-                    <span style={{ flex: 1, fontWeight: 500 }}>{blk.name}</span>
-                    <Plus size={12} color="#94a3b8" />
-                  </button>
-                ))}
+                {zoneOpen ? (
+                  <ChevronDown size={14} color="#64748b" />
+                ) : (
+                  <ChevronRight size={14} color="#64748b" />
+                )}
+                <Folder size={15} color="#64748b" />
+                <span style={{ fontSize: '13px', fontWeight: 500, color: '#0f172a', flex: 1 }}>
+                  {z.label}
+                </span>
               </div>
-            )}
 
-            {/* Zone Items Tree */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '3px' }}>
-              {keys.length === 0 ? (
-                <div
-                  style={{
-                    padding: '6px 8px',
-                    textAlign: 'center',
-                    fontSize: '12px',
-                    color: '#94a3b8',
-                    fontStyle: 'italic',
-                    borderRadius: '4px',
-                  }}
-                >
-                  Empty — click + Add block
-                </div>
-              ) : (
-                keys.map((key, idx) => {
-                  const def = getBlockDef(key);
-                  const selected = isItemSelected(key);
-                  const isHovered = hoveredItemKey === `${zone.slot}-${key}`;
-                  const isLast = idx === keys.length - 1;
-                  const isDragTarget =
-                    dragOverInfo?.slot === zone.slot && dragOverInfo?.index === idx;
+              {zoneOpen && (
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <HeaderDropLine
+                    visible={Boolean(dragState)}
+                    isDragOver={dragOverSlot === `${row.id}:${z.key}:0`}
+                    indentPx={38}
+                    onDragOver={(e) => {
+                      if (!dragState || dragState.rowId !== row.id) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setDragOverSlot(`${row.id}:${z.key}:0`);
+                    }}
+                    onDragLeave={() => setDragOverSlot(null)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (dragState && dragState.rowId === row.id) {
+                        moveHeaderElementZone(row.id, dragState.elementId, z.key, 0, activeDevice);
+                      }
+                      setDragState(null);
+                      setDragOverSlot(null);
+                    }}
+                  />
 
-                  return (
-                    <div
-                      key={`${zone.slot}-${key}-${idx}`}
-                      style={{
-                        position: 'relative',
-                        display: 'flex',
-                        alignItems: 'center',
-                        minHeight: '32px',
-                        paddingLeft: '18px',
-                        margin: '1px 0',
-                        boxSizing: 'border-box',
-                      }}
-                    >
-                      {/* Tree Branch Vertical Line */}
-                      <div
-                        style={{
-                          position: 'absolute',
-                          left: '7px',
-                          top: 0,
-                          bottom: isLast ? '50%' : 0,
-                          width: '1.5px',
-                          backgroundColor: '#cbd5e1',
-                        }}
-                      />
-                      {/* Tree Branch Elbow */}
-                      <div
-                        style={{
-                          position: 'absolute',
-                          left: '7px',
-                          top: '50%',
-                          width: '9px',
-                          height: '1.5px',
-                          backgroundColor: '#cbd5e1',
-                          borderBottomLeftRadius: isLast ? '3px' : 0,
-                        }}
-                      />
-
-                      {/* Item Capsule */}
-                      <div
-                        draggable
-                        onDragStart={(e) => {
-                          e.stopPropagation();
-                          (window as any).__bb_dragged_navbar_item = { slot: zone.slot, key, index: idx };
-                          e.dataTransfer.setData('text/plain', key);
-                          e.dataTransfer.effectAllowed = 'move';
-                        }}
+                  {z.items.map((el, idx) => (
+                    <React.Fragment key={el.id}>
+                      {renderElementNode(row, el, 2)}
+                      <HeaderDropLine
+                        visible={Boolean(dragState)}
+                        isDragOver={dragOverSlot === `${row.id}:${z.key}:${idx + 1}`}
+                        indentPx={38}
                         onDragOver={(e) => {
+                          if (!dragState || dragState.rowId !== row.id) return;
                           e.preventDefault();
                           e.stopPropagation();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const pos = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
-                          setDragOverInfo({ slot: zone.slot, index: idx, position: pos });
+                          setDragOverSlot(`${row.id}:${z.key}:${idx + 1}`);
                         }}
-                        onDragLeave={() => {
-                          setDragOverInfo(null);
-                        }}
+                        onDragLeave={() => setDragOverSlot(null)}
                         onDrop={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          const dragData = (window as any).__bb_dragged_navbar_item;
-                          if (dragData) {
-                            const { slot: fromSlot, key: fromKey } = dragData;
-                            (window as any).__bb_dragged_navbar_item = null;
-                            const pos = dragOverInfo?.position || 'after';
-                            setDragOverInfo(null);
-                            setDragOverZone(null);
-
-                            const nextArrangement = JSON.parse(JSON.stringify(responsiveArrangement));
-                            nextArrangement[currentDevice][fromSlot] = nextArrangement[currentDevice][fromSlot].filter((k: string) => k !== fromKey);
-                            const targetList = nextArrangement[currentDevice][zone.slot];
-                            const insertIdx = pos === 'after' ? idx + 1 : idx;
-                            targetList.splice(insertIdx, 0, fromKey);
-
-                            store.updateHeaderRow(row.id, {
-                              layout: { ...row.layout, responsiveArrangement: nextArrangement },
-                            });
+                          if (dragState && dragState.rowId === row.id) {
+                            moveHeaderElementZone(row.id, dragState.elementId, z.key, idx + 1, activeDevice);
                           }
+                          setDragState(null);
+                          setDragOverSlot(null);
                         }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleSelectItem(key);
-                        }}
-                        onMouseEnter={() => setHoveredItemKey(`${zone.slot}-${key}`)}
-                        onMouseLeave={() => setHoveredItemKey(null)}
-                        style={{
-                          flex: 1,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          padding: '5px 8px',
-                          borderRadius: '5px',
-                          backgroundColor: selected ? '#eff6ff' : isHovered ? '#f1f5f9' : 'transparent',
-                          color: selected ? '#1d4ed8' : '#334155',
-                          cursor: 'pointer',
-                          fontSize: '13px',
-                          fontWeight: selected ? 600 : 500,
-                          transition: 'all 0.12s ease',
-                          border: selected ? '1px solid #bfdbfe' : '1px solid transparent',
-                          borderTop: isDragTarget && dragOverInfo?.position === 'before' ? '2px solid #2563eb' : undefined,
-                          borderBottom: isDragTarget && dragOverInfo?.position === 'after' ? '2px solid #2563eb' : undefined,
-                          boxSizing: 'border-box',
-                        }}
-                      >
-                        {/* Icon & Name — swap to Grip on hover */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
-                          <div
-                            style={{
-                              width: '16px',
-                              height: '16px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                              cursor: isHovered ? 'grab' : 'default',
-                            }}
-                            title={isHovered ? 'Drag to reorder within or between zones' : def.name}
-                          >
-                            {isHovered ? <GripVertical size={14} color="#2563eb" /> : <def.icon size={14} color={def.color} />}
-                          </div>
-                          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {def.name}
-                          </span>
-                        </div>
+                      />
+                    </React.Fragment>
+                  ))}
 
-                        {/* Reorder and Delete Actions */}
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '2px',
-                            opacity: isHovered || selected ? 1 : 0,
-                            transition: 'opacity 0.12s ease',
-                          }}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleMoveUp(zone.slot, idx)}
-                            title="Move up"
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              padding: '2px',
-                              cursor: 'pointer',
-                              color: '#64748b',
-                              borderRadius: '3px',
-                              display: 'flex',
-                              alignItems: 'center',
-                            }}
-                          >
-                            <ArrowUp size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleMoveDown(zone.slot, idx)}
-                            title="Move down"
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              padding: '2px',
-                              cursor: 'pointer',
-                              color: '#64748b',
-                              borderRadius: '3px',
-                              display: 'flex',
-                              alignItems: 'center',
-                            }}
-                          >
-                            <ArrowDown size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteItem(zone.slot, key)}
-                            title="Remove block"
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              padding: '2px',
-                              cursor: 'pointer',
-                              color: '#ef4444',
-                              borderRadius: '3px',
-                              display: 'flex',
-                              alignItems: 'center',
-                            }}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
+                  {/* Clean inline "+ Add block" matching Footer Reference */}
+                  <RailDashedAddButton
+                    compact
+                    variant="inline"
+                    indentPx={38}
+                    label="Add block"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setFloatingPicker({
+                        isOpen: true,
+                        mode: 'block',
+                        scope: 'zone',
+                        rowId: row.id,
+                        rowType: row.type,
+                        zone: z.key,
+                        targetLabel: z.label,
+                        anchorRect: (e.currentTarget as HTMLElement).getBoundingClientRect(),
+                      });
+                    }}
+                  />
+                </div>
               )}
             </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-};
+          );
+        })}
 
-
-
-
-export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> = ({
-  editorType: overrideEditorType,
-}) => {
-  const store = useEditorContextStore();
-  const editorType = overrideEditorType || (store.editorType === 'page' ? 'header' : store.editorType);
-
-  if (editorType === 'footer') {
-    return null;
-  }
-
-  const isHeaderPreviewActive = Boolean(store.presetPreview?.isActive && store.presetPreview?.editorType === 'header');
-  const headerRows = isHeaderPreviewActive && store.presetPreview?.previewRows
-    ? (store.presetPreview.previewRows as any[])
-    : store.headerRows;
-  const [addHeaderMenuOpen, setAddHeaderMenuOpen] = useState(false);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  );
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-
-    const oldIndex = store.headerRows.findIndex((r) => r.id === active.id);
-    const newIndex = store.headerRows.findIndex((r) => r.id === over.id);
-    if (oldIndex !== -1 && newIndex !== -1) {
-      store.reorderHeaderRows(oldIndex, newIndex);
-    }
-  };
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, width: '100%', overflowX: 'hidden' }}>
-
-      {/* Stack Header Title */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '12px 16px 8px 16px',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b' }}>
-          Header Stack
-        </div>
-        <div style={{ fontSize: '12px', color: '#94a3b8' }}>
-          {`${headerRows.length} sections`}
-        </div>
-      </div>
-
-      {/* Header and Footer Stack List */}
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: '0 16px', width: '100%', boxSizing: 'border-box' }}>
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <SortableContext
-              items={headerRows.map((r) => r.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              {headerRows.map((row, rIdx) => {
-                const isLockedRow = row.type === 'primary-nav';
-                const rowDisplayName =
-                  row.type === 'announcement'
-                    ? 'Announcement Bar'
-                    : row.type === 'utility'
-                    ? 'Utility Bar'
-                    : row.type === 'primary-nav'
-                    ? 'Header Navbar'
-                    : row.type === 'secondary-nav'
-                    ? 'Secondary Navigation'
-                    : row.name;
-
-                const isSelected =
-                  store.selectedTarget.type === 'row' &&
-                  store.selectedTarget.editorType === 'header' &&
-                  (store.selectedTarget.rowId === row.id ||
-                   (store.selectedTarget.rowId === 'announcement-bar' && (row.type === 'announcement' || row.id.includes('announcement'))) ||
-                   (store.selectedTarget.rowId === 'utility-bar' && (row.type === 'utility' || row.id.includes('utility'))) ||
-                   ((store.selectedTarget.rowId === 'category-bar' || store.selectedTarget.rowId === 'secondary-nav') && (row.type === 'secondary-nav' || row.id.includes('secondary') || row.id.includes('category'))) ||
-                   (store.selectedTarget.rowId === 'header-main' && (row.type === 'primary-nav' || row.id.includes('primary'))));
-
-                const handleSelect = () => {
-                  store.selectTarget({ type: 'row', editorType: 'header', rowId: row.id });
-                  useLandingEditorStore.getState().setRightSidebarOpen(true);
-                  const secId = row.type === 'announcement'
-                    ? 'announcement-bar'
-                    : row.type === 'utility'
-                    ? 'utility-bar'
-                    : row.type === 'secondary-nav'
-                    ? 'category-bar'
-                    : 'header-main';
-                  useLandingEditorStore.getState().setSelectedSectionId(secId);
-                  scrollPreviewToHeaderSection(row.id);
-                };
-
-                return (
-                  <SortableRow
-                    key={row.id}
-                    id={row.id}
-                    name={rowDisplayName}
-                    type={row.type}
-                    isVisible={row.isVisible}
-                    isSelected={isSelected}
-                    isLocked={isLockedRow}
-                    onSelect={handleSelect}
-                    onToggleVisibility={(e) => {
+        {/* Dedicated Expandable Menubar Drawer Tree Node */}
+        {menubarEl && (
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: '2px' }}>
+            <RailBlockRow
+              label={menubarEl.name || 'Menubar'}
+              icon={<PanelLeftOpen size={15} />}
+              isSelected={menubarSelected}
+              isHidden={menubarEl.isVisible === false}
+              isGroup
+              isExpanded={menubarOpen}
+              depth={1}
+              isLocked={false}
+              onClick={() => openElementSettings(row.id, menubarEl)}
+              onToggleExpand={() => toggleZoneExpand('menubar')}
+              onToggleVisibility={() => toggleHeaderElementVisibility(row.id, menubarEl.id)}
+              onDuplicate={() => duplicateHeaderElement(row.id, menubarEl.id)}
+              onDelete={() => deleteHeaderElement(row.id, menubarEl.id)}
+            />
+            {menubarOpen && (
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {menubarChildItems.map((child) => {
+                  const IconComp = getElementIcon(child.type);
+                  const isChildSelected =
+                    isRightSidebarOpen &&
+                    selectedTarget.type === 'element' &&
+                    selectedTarget.rowId === row.id &&
+                    selectedTarget.elementId === child.id;
+                  return (
+                    <RailBlockRow
+                      key={`menubar-child-${child.id}`}
+                      label={child.name}
+                      icon={<IconComp size={15} />}
+                      isSelected={isChildSelected}
+                      isHidden={child.isVisible === false}
+                      depth={2}
+                      onClick={() => openElementSettings(row.id, child)}
+                      onToggleVisibility={() => {
+                        if (menubarEl) {
+                          updateHeaderElement(row.id, menubarEl.id, {
+                            props: { ...mp, [child.toggleKey]: !child.isVisible },
+                          });
+                        }
+                      }}
+                      onDelete={() => {
+                        if (menubarEl) {
+                          const nextRemoved = removedDrawerItems.includes(child.id)
+                            ? removedDrawerItems
+                            : [...removedDrawerItems, child.id];
+                          updateHeaderElement(row.id, menubarEl.id, {
+                            props: {
+                              ...mp,
+                              [child.toggleKey]: false,
+                              removedDrawerItems: nextRemoved,
+                            },
+                          });
+                          if (isChildSelected) {
+                            selectTarget({
+                              type: 'element',
+                              editorType: 'header',
+                              rowId: row.id,
+                              elementId: menubarEl.id,
+                              elementType: 'menubar',
+                            });
+                          }
+                        }
+                      }}
+                    />
+                  );
+                })}
+                {deletedMenubarChildItems.length > 0 && (
+                  <RailDashedAddButton
+                    compact
+                    variant="inline"
+                    indentPx={38}
+                    label="Add block"
+                    onClick={(e) => {
                       e.stopPropagation();
-                      store.toggleHeaderRowVisibility(row.id);
+                      setFloatingPicker({
+                        isOpen: true,
+                        mode: 'block',
+                        scope: 'menubar',
+                        rowId: row.id,
+                        rowType: row.type,
+                        targetLabel: 'Menubar',
+                        anchorRect: (e.currentTarget as HTMLElement).getBoundingClientRect(),
+                      });
                     }}
-                    onDuplicate={() => store.duplicateHeaderRow(row.id)}
-                    onDelete={() => store.deleteHeaderRow(row.id)}
-                    onMoveUp={rIdx > 0 ? () => store.reorderHeaderRows(rIdx, rIdx - 1) : undefined}
-                    onMoveDown={rIdx < headerRows.length - 1 ? () => store.reorderHeaderRows(rIdx, rIdx + 1) : undefined}
-                  >
-                    {row.type === 'primary-nav' ? (
-                      <HeaderNavbarZonesTree row={row} />
-                    ) : null}
-                  </SortableRow>
-                );
-              })}
-            </SortableContext>
-          </DndContext>
-      </div>
-
-      {/* Sticky section/component actions */}
-      <div
-        style={{
-          position: 'relative',
-          padding: '12px 16px 16px',
-          borderTop: '1px solid #e2e8f0',
-          backgroundColor: '#ffffff',
-          flexShrink: 0,
-        }}
-      >
-        {addHeaderMenuOpen && (
-          <div style={{ position: 'absolute', bottom: '68px', left: '16px', right: '16px', padding: '6px', background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', boxShadow: '0 10px 24px rgba(15,23,42,0.14)', zIndex: 20 }}>
-            {[
-              { type: 'announcement', name: 'Announcement Bar' },
-              { type: 'utility', name: 'Utility Bar' },
-              { type: 'primary-nav', name: 'Header Navbar' },
-              { type: 'secondary-nav', name: 'Secondary Navigation' },
-            ].map((option) => {
-              const exists = headerRows.some((row) => row.type === option.type);
-              const unavailable = exists || option.type === 'primary-nav';
-              return (
-                <button key={option.type} type="button" disabled={unavailable} onClick={() => { store.addHeaderRow(option.type as any, option.name); setAddHeaderMenuOpen(false); }} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', padding: '8px 10px', border: 0, borderRadius: '5px', background: unavailable ? '#f8fafc' : '#ffffff', color: unavailable ? '#94a3b8' : '#0f172a', cursor: unavailable ? 'not-allowed' : 'pointer', fontSize: '13px', textAlign: 'left' }}>
-                  <span>{option.name}</span><span>{unavailable ? 'Unavailable' : 'Add'}</span>
-                </button>
-              );
-            })}
+                  />
+                )}
+              </div>
+            )}
           </div>
         )}
-        <button type="button" onClick={() => setAddHeaderMenuOpen((open) => !open)} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '10px 14px', background: '#eff6ff', border: '1.5px dashed #93c5fd', borderRadius: '8px', color: '#1d4ed8', fontSize: '13.5px', fontWeight: 700, cursor: 'pointer' }}>
-          <Plus size={16} /> Add Header Section
-        </button>
       </div>
+    );
+  };
+
+  const hasPrimaryNavbar = normalizedRows.some((r) => r.type === 'primary-nav');
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: '#ffffff', position: 'relative' }}>
+      {/* Clean Scrollable Tree Matching Footer Image 2 */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '10px 6px 24px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        {normalizedRows.map((row) => {
+          const isExpanded = expandedRowIds[row.id] ?? true;
+          const isRowSelected =
+            isRightSidebarOpen &&
+            selectedTarget.type === 'row' &&
+            selectedTarget.editorType === 'header' &&
+            selectedTarget.rowId === row.id;
+          const isRowHovered = hoveredRowId === row.id;
+          const isRowMenuOpen = openRowMenuId === row.id;
+          const RowIcon = getRowIcon(row.type);
+          const isRowLocked = row.type === 'primary-nav' || Boolean(row.isLocked);
+
+          return (
+            <div key={row.id} style={{ display: 'flex', flexDirection: 'column' }}>
+              {/* Root Section Item Matching Footer Root Node */}
+              <div
+                onMouseEnter={() => setHoveredRowId(row.id)}
+                onMouseLeave={() => setHoveredRowId(null)}
+                onClick={() => {
+                  openRowSettings(row.id);
+                  scrollPreviewToHeaderSection(row.id);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '8px 10px',
+                  borderRadius: '6px',
+                  backgroundColor: isRowSelected
+                    ? EDITOR_CHROME_COLORS.accentTint
+                    : isRowHovered
+                    ? EDITOR_CHROME_COLORS.surfaceSubtle
+                    : 'transparent',
+                  borderLeft: isRowSelected
+                    ? `3px solid ${EDITOR_CHROME_COLORS.accent}`
+                    : '3px solid transparent',
+                  color: isRowSelected ? EDITOR_CHROME_COLORS.accentDark : EDITOR_CHROME_COLORS.textPrimary,
+                  cursor: 'pointer',
+                  transition: 'all 0.12s ease',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleRowExpand(row.id);
+                    }}
+                    style={{
+                      border: 'none',
+                      background: 'none',
+                      padding: 0,
+                      color: EDITOR_CHROME_COLORS.textMuted,
+                      display: 'flex',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                  </button>
+                  <RowIcon
+                    size={16}
+                    style={{
+                      flexShrink: 0,
+                      color: isRowSelected || isRowHovered ? EDITOR_CHROME_COLORS.accent : EDITOR_CHROME_COLORS.textMuted,
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontSize: '13.5px',
+                      fontWeight: 600,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      opacity: row.isVisible === false ? 0.5 : 1,
+                    }}
+                  >
+                    {row.name}
+                  </span>
+                </div>
+
+                {/* Locked row (Header Navbar): show ONLY Lock icon on hover */}
+                {isRowLocked ? (
+                  isRowHovered ? (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      title="Header Navbar is locked"
+                      style={{ display: 'flex', alignItems: 'center', color: '#94a3b8', padding: '2px', flexShrink: 0 }}
+                    >
+                      <Lock size={13} />
+                    </div>
+                  ) : null
+                ) : (
+                  /* Unlocked rows: show ONLY Eye, Delete, and Three-dot More menu on hover */
+                  <div
+                    style={{
+                      display: isRowHovered || isRowMenuOpen || row.isVisible === false ? 'flex' : 'none',
+                      alignItems: 'center',
+                      gap: '2px',
+                      flexShrink: 0,
+                      position: 'relative',
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      title={row.isVisible === false ? 'Show section' : 'Hide section'}
+                      onClick={() => toggleHeaderRowVisibility(row.id)}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: row.isVisible === false ? '#94a3b8' : EDITOR_CHROME_COLORS.textMuted,
+                        padding: '4px',
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                      }}
+                    >
+                      {row.isVisible === false ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                    {(isRowHovered || isRowMenuOpen) && (
+                      <button
+                        type="button"
+                        title="Delete section"
+                        onClick={() => deleteHeaderRow(row.id)}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: EDITOR_CHROME_COLORS.danger,
+                          padding: '4px',
+                          borderRadius: '4px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                    {(isRowHovered || isRowMenuOpen) && (
+                      <div style={{ position: 'relative' }}>
+                        <button
+                          type="button"
+                          title="More actions"
+                          onClick={() => setOpenRowMenuId(isRowMenuOpen ? null : row.id)}
+                          style={{
+                            border: 'none',
+                            background: isRowMenuOpen ? '#e2e8f0' : 'transparent',
+                            color: EDITOR_CHROME_COLORS.textMuted,
+                            padding: '4px',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            display: 'flex',
+                          }}
+                        >
+                          <MoreVertical size={14} />
+                        </button>
+                        {isRowMenuOpen && (
+                          <div
+                            onMouseLeave={() => setOpenRowMenuId(null)}
+                            style={{
+                              position: 'absolute',
+                              top: '100%',
+                              right: 0,
+                              marginTop: '4px',
+                              backgroundColor: '#ffffff',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '8px',
+                              boxShadow: '0 6px 18px rgba(15, 23, 42, 0.14)',
+                              zIndex: 80,
+                              width: '150px',
+                              padding: '4px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '2px',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenRowMenuId(null);
+                                duplicateHeaderRow(row.id);
+                              }}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                width: '100%',
+                                padding: '6px 8px',
+                                border: 'none',
+                                borderRadius: '5px',
+                                background: 'transparent',
+                                color: '#334155',
+                                fontSize: '12.5px',
+                                fontWeight: 500,
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                              }}
+                            >
+                              <Copy size={13} /> <span>Duplicate</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Section Body */}
+              {isExpanded && (
+                <div style={{ marginTop: '2px' }}>
+                  {row.type === 'primary-nav' ? (
+                    renderPrimaryZones(row)
+                  ) : row.type === 'announcement' ? (
+                    <RailBlockRow
+                      label="Announcement Content"
+                      icon={<Megaphone size={15} />}
+                      depth={1}
+                      isSelected={isRowSelected}
+                      onClick={() => {
+                  openRowSettings(row.id);
+                  scrollPreviewToHeaderSection(row.id);
+                }}
+                    />
+                  ) : row.type === 'custom-section' ? (
+                    <RailBlockRow
+                      label="Custom HTML & CSS"
+                      icon={<Code size={15} />}
+                      depth={1}
+                      isSelected={isRowSelected}
+                      onClick={() => {
+                  openRowSettings(row.id);
+                  scrollPreviewToHeaderSection(row.id);
+                }}
+                    />
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      {(row.elements || []).map((el) => renderElementNode(row, el, 1))}
+                      <RailDashedAddButton
+                        compact
+                        variant="inline"
+                        indentPx={24}
+                        label="Add block"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFloatingPicker({
+                            isOpen: true,
+                            mode: 'block',
+                            scope: 'row',
+                            rowId: row.id,
+                            rowType: row.type,
+                            zone: 'left',
+                            targetLabel: row.name,
+                            anchorRect: (e.currentTarget as HTMLElement).getBoundingClientRect(),
+                          });
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Clean Single Inline Add Section Trigger -> Shopify-Style Floating Picker */}
+        <div style={{ marginTop: '4px', paddingLeft: '4px' }}>
+          <RailDashedAddButton
+            variant="inline"
+            indentPx={10}
+            label="Add section"
+            onClick={(e) => {
+              e.stopPropagation();
+              setFloatingPicker({
+                isOpen: true,
+                mode: 'section',
+                scope: 'section',
+                targetLabel: 'Header',
+                anchorRect: (e.currentTarget as HTMLElement).getBoundingClientRect(),
+              });
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Reusable Shopify-Style Floating Add Section / Add Block Widget */}
+      <FloatingAddPicker
+        isOpen={floatingPicker.isOpen}
+        mode={floatingPicker.mode}
+        title={floatingPicker.mode === 'section' ? 'Add Header Section' : 'Add Block'}
+        contextLabel={floatingPicker.targetLabel}
+        anchorRect={floatingPicker.anchorRect}
+        onClose={() => setFloatingPicker((prev) => ({ ...prev, isOpen: false }))}
+        items={(() => {
+          if (floatingPicker.mode === 'section') {
+            return HEADER_SECTION_CATALOG.map((sec) => {
+              const disabled = Boolean(sec.singleton && hasPrimaryNavbar);
+              const Icon = getRowIcon(sec.type);
+              return {
+                id: sec.type,
+                label: sec.name,
+                description: sec.description,
+                disabled,
+                badge: disabled ? 'Added' : 'Add',
+                icon: <Icon size={16} />,
+              } satisfies FloatingAddPickerItem;
+            });
+          }
+
+          if (floatingPicker.scope === 'menubar') {
+            const primaryRow = normalizedRows.find((r) => r.id === floatingPicker.rowId);
+            const mbEl = primaryRow?.elements.find((el) => el.type === 'menubar');
+            const mp = mbEl?.props || {};
+            const removed: string[] = Array.isArray(mp.removedDrawerItems) ? mp.removedDrawerItems : [];
+            const catalog = [
+              { id: 'el-menubar-search', type: 'menubar-search', label: 'Search Bar', description: 'Live search input inside the drawer.' },
+              { id: 'el-menubar-nav', type: 'menubar-nav', label: 'Navigation', description: 'Synced or custom menu links inside the drawer.' },
+              { id: 'el-menubar-promo', type: 'menubar-promo', label: 'Promo Banner', description: 'Highlight strip for offers or announcements.' },
+              { id: 'el-menubar-account', type: 'menubar-account', label: 'Account', description: 'Quick link to customer account.' },
+              { id: 'el-menubar-wishlist', type: 'menubar-wishlist', label: 'Wishlist', description: 'Quick link to saved wishlist.' },
+              { id: 'el-menubar-cta', type: 'menubar-cta', label: 'Button', description: 'Primary call-to-action button at bottom.' },
+            ];
+            return catalog
+              .filter((c) => removed.includes(c.id))
+              .map((c) => {
+                const Icon = getElementIcon(c.type);
+                return {
+                  id: c.id,
+                  label: c.label,
+                  description: c.description,
+                  icon: <Icon size={16} />,
+                } satisfies FloatingAddPickerItem;
+              });
+          }
+
+          const ANNOUNCEMENT_ALLOWED = new Set([
+            'text',
+            'cta',
+            'icon-custom',
+            'social-links',
+            'localization',
+            'divider',
+            'spacer',
+            'group',
+          ]);
+
+          return HEADER_BLOCK_CATALOG.filter((b) => {
+            if (floatingPicker.scope === 'group' && b.type === 'group') return false;
+            if (
+              floatingPicker.scope === 'row' &&
+              floatingPicker.rowType === 'announcement' &&
+              !ANNOUNCEMENT_ALLOWED.has(b.type)
+            ) {
+              return false;
+            }
+            return true;
+          }).map((b) => {
+            const Icon = getElementIcon(b.type);
+            return {
+              id: b.type,
+              label: b.label,
+              description: b.description,
+              category: b.category,
+              icon: <Icon size={16} />,
+            } satisfies FloatingAddPickerItem;
+          });
+        })()}
+        onSelect={(item) => {
+          if (floatingPicker.mode === 'section') {
+            const sec = HEADER_SECTION_CATALOG.find((s) => s.type === item.id);
+            if (!sec) return;
+            addHeaderRow(sec.type, sec.name);
+            setRightSidebarOpen(true);
+            return;
+          }
+
+          if (floatingPicker.scope === 'menubar' && floatingPicker.rowId) {
+            const primaryRow = normalizedRows.find((r) => r.id === floatingPicker.rowId);
+            const mbEl = primaryRow?.elements.find((el) => el.type === 'menubar');
+            if (!mbEl) return;
+            const mp = mbEl.props || {};
+            const removed: string[] = Array.isArray(mp.removedDrawerItems) ? mp.removedDrawerItems : [];
+            const toggleMap: Record<string, string> = {
+              'el-menubar-search': 'showSearchInDrawer',
+              'el-menubar-nav': 'showNavInDrawer',
+              'el-menubar-promo': 'showPromoInDrawer',
+              'el-menubar-account': 'showAccountInDrawer',
+              'el-menubar-wishlist': 'showWishlistInDrawer',
+              'el-menubar-cta': 'showCtaInDrawer',
+            };
+            const typeMap: Record<string, string> = {
+              'el-menubar-search': 'menubar-search',
+              'el-menubar-nav': 'menubar-nav',
+              'el-menubar-promo': 'menubar-promo',
+              'el-menubar-account': 'menubar-account',
+              'el-menubar-wishlist': 'menubar-wishlist',
+              'el-menubar-cta': 'menubar-cta',
+            };
+            const toggleKey = toggleMap[item.id];
+            updateHeaderElement(floatingPicker.rowId, mbEl.id, {
+              props: {
+                ...mp,
+                ...(toggleKey ? { [toggleKey]: true } : {}),
+                removedDrawerItems: removed.filter((id) => id !== item.id),
+              },
+            });
+            selectTarget({
+              type: 'element',
+              editorType: 'header',
+              rowId: floatingPicker.rowId,
+              elementId: item.id,
+              elementType: typeMap[item.id] as any,
+            });
+            setRightSidebarOpen(true);
+            return;
+          }
+
+          if (!floatingPicker.rowId) return;
+          const block = HEADER_BLOCK_CATALOG.find((b) => b.type === item.id);
+          if (!block) return;
+          addHeaderElement(
+            floatingPicker.rowId,
+            block.type,
+            block.label,
+            JSON.parse(JSON.stringify(block.defaultProps)),
+            floatingPicker.zone || block.defaultZone,
+            floatingPicker.parentGroupId,
+          );
+          setRightSidebarOpen(true);
+        }}
+      />
     </div>
   );
 };
+
+export default ComponentTreePanel;

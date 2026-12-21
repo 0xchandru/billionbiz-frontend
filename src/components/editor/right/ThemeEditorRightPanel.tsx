@@ -1,17 +1,15 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ChevronRight } from 'lucide-react';
+import { Download, Upload } from 'lucide-react';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
-import { useSiteStore } from '../../../store/siteStore';
-import { ThemesPanel } from '../theme/panels/ThemesPanel';
+import type { ThemeCategoryType } from '../../../store/landingEditorStore';
 import { ColorPalettePanel } from '../theme/panels/ColorPalettePanel';
 import { TypographyPanel } from '../theme/panels/TypographyPanel';
 import { ButtonsPanel } from '../theme/panels/ButtonsPanel';
+import { LayoutPanel } from '../theme/panels/LayoutPanel';
 import { EffectsPanel } from '../theme/panels/EffectsPanel';
 import { CustomCssPanel } from '../theme/panels/CustomCssPanel';
-import type { ThemeCategoryType } from '../../../store/landingEditorStore';
-import { ThemeResetButton } from '../theme/ui/ThemeResetButton';
-import { isCategoryDefault } from '../theme/themeDefaultChecker';
+import { DesignJsonModal } from '../theme/ui/DesignJsonModal';
+import type { DesignJsonScope } from '../theme/designJsonEngine';
 import {
   LoaderSidebarPanel,
   ScrollBehaviorSidebarPanel,
@@ -19,239 +17,159 @@ import {
   MobilePwaSidebarPanel,
   MobileAppSidebarPanel,
 } from '../DesignRightPanels';
+import { RailPanelHeader } from '../ui/EditorRailPrimitives';
 import styles from '../../../pages/editor/EditorLayout.module.css';
 
 interface ThemeEditorRightPanelProps {
   isHidden?: boolean;
 }
 
-// Subcomponent for Theme Design System categories (Themes, Colors, Typography, Buttons, Effects, Custom CSS)
 const ThemeCategoryRightPanel: React.FC<{ isHidden?: boolean }> = ({ isHidden = false }) => {
   const { closeRightSidebar, selectedThemeCategory } = useLandingEditorStore();
-  const { 
-    theme, resetAllThemeSettings, resetColorPalette, resetTypography, 
-    resetButtons, resetEffects, resetCustomCss 
-  } = useSiteStore();
-  const [confirmResetCategory, setConfirmResetCategory] = useState<ThemeCategoryType | null>(null);
+  const [jsonModalState, setJsonModalState] = useState<{ scope: DesignJsonScope; mode: 'export' | 'import' } | null>(null);
 
   const categoryTitles: Record<ThemeCategoryType, string> = {
-    themes: 'Themes',
-    colors: 'Color Palette',
+    themes: 'Theme Kits',
+    colors: 'Colors & Schemes',
     typography: 'Typography',
-    buttons: 'Buttons',
-    effects: 'Effects',
+    buttons: 'Buttons & Inputs',
+    layout: 'Layout & Spacing',
+    effects: 'Effects & Motion',
     'custom-css': 'Custom CSS',
   };
-  const activeCategory = selectedThemeCategory || 'themes';
-  const title = categoryTitles[activeCategory] || 'Theme';
 
-  const categoryResetLabels: Record<ThemeCategoryType, string> = {
-    themes: 'Reset All',
-    colors: 'Reset Colors',
-    typography: 'Reset Typography',
-    buttons: 'Reset Buttons',
-    effects: 'Reset Effects',
-    'custom-css': 'Clear CSS',
-  };
-  const resetLabel = categoryResetLabels[activeCategory] || 'Reset to default';
-  const isCurrentDefault = isCategoryDefault(activeCategory, theme);
-
-  const handleConfirmReset = () => {
-    if (!confirmResetCategory) return;
-    if (confirmResetCategory === 'themes') {
-      resetAllThemeSettings();
-    } else if (confirmResetCategory === 'colors') {
-      resetColorPalette();
-    } else if (confirmResetCategory === 'typography') {
-      resetTypography();
-    } else if (confirmResetCategory === 'buttons') {
-      resetButtons();
-    } else if (confirmResetCategory === 'effects') {
-      resetEffects();
-    } else if (confirmResetCategory === 'custom-css') {
-      resetCustomCss();
-    }
-    setConfirmResetCategory(null);
-  };
-
-  const getResetModalContent = (cat: ThemeCategoryType) => {
-    const presetName = theme.presetName || 'Modern';
-    switch (cat) {
-      case 'themes':
-        return {
-          title: 'Reset All Theme Settings?',
-          description: `Are you sure you want to reset all theme customizations back to the "${presetName}" preset defaults? All custom colors, typography, buttons, and effects will be discarded.`,
-          confirmLabel: 'Reset All',
-        };
-      case 'colors':
-        return {
-          title: 'Reset Color Palette?',
-          description: `Are you sure you want to reset the color palette back to the "${presetName}" preset defaults? Your customized brand, background, and text colors will be discarded.`,
-          confirmLabel: 'Reset Colors',
-        };
-      case 'typography':
-        return {
-          title: 'Reset Typography?',
-          description: `Are you sure you want to reset typography back to the "${presetName}" preset defaults? Your font family choices and scale settings will be discarded.`,
-          confirmLabel: 'Reset Typography',
-        };
-      case 'buttons':
-        return {
-          title: 'Reset Buttons?',
-          description: `Are you sure you want to reset button styles back to the "${presetName}" preset defaults? Your button shape and style customizations will be discarded.`,
-          confirmLabel: 'Reset Buttons',
-        };
-      case 'effects':
-        return {
-          title: 'Reset Effects?',
-          description: `Are you sure you want to reset effects back to the "${presetName}" preset defaults? Your radius, shadow, and animation customizations will be discarded.`,
-          confirmLabel: 'Reset Effects',
-        };
-      case 'custom-css':
-        return {
-          title: 'Clear Custom CSS?',
-          description: 'Are you sure you want to clear all custom CSS rules? This will remove all custom stylesheets applied to your store.',
-          confirmLabel: 'Clear CSS',
-        };
-      default:
-        return {
-          title: 'Reset to Default?',
-          description: 'Are you sure you want to reset these settings back to their default values?',
-          confirmLabel: 'Reset',
-        };
-    }
-  };
+  const activeCategory: ThemeCategoryType =
+    !selectedThemeCategory || selectedThemeCategory === 'themes' ? 'colors' : selectedThemeCategory;
+  const activeJsonScope: DesignJsonScope = activeCategory;
+  const title = categoryTitles[activeCategory] || 'Design';
 
   return (
     <>
       <aside className={`${styles.rightPanel} ${isHidden ? styles.rightPanelHidden : ''}`}>
-        <div className={styles.panelHeader} style={{ padding: '14px 18px', gap: '14px' }}>
-          <div className={styles.phLeft} style={{ gap: '8px', minWidth: 0, flexShrink: 1 }}>
-            <button className={styles.iconBtn} onClick={() => closeRightSidebar()} style={{ flexShrink: 0 }}>
-              <ChevronRight size={18} className={styles.backIcon} />
-            </button>
-            <h3 className={styles.fw600} style={{ margin: 0, fontSize: '15px', whiteSpace: 'nowrap' }}>
-              {title}
-            </h3>
-          </div>
-          <ThemeResetButton
-            size="sm"
-            onClick={() => {
-              if (!isCurrentDefault) {
-                setConfirmResetCategory(activeCategory);
-              }
-            }}
-            isDefault={isCurrentDefault}
-            label={resetLabel}
-            title={isCurrentDefault ? 'Already default' : resetLabel}
-          />
-        </div>
-        <div className={styles.propContent} style={{ padding: '16px', overflowY: 'auto' }}>
-          {activeCategory === 'themes' && <ThemesPanel />}
+        <RailPanelHeader
+          title={title}
+          onClose={() => closeRightSidebar()}
+        />
+
+        <div
+          className={styles.propContent}
+          style={{
+            padding: '18px',
+            overflowY: 'auto',
+            flex: 1,
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '16px',
+          }}
+        >
           {activeCategory === 'colors' && <ColorPalettePanel />}
           {activeCategory === 'typography' && <TypographyPanel />}
           {activeCategory === 'buttons' && <ButtonsPanel />}
+          {activeCategory === 'layout' && <LayoutPanel />}
           {activeCategory === 'effects' && <EffectsPanel />}
           {activeCategory === 'custom-css' && <CustomCssPanel />}
         </div>
-      </aside>
 
-      {confirmResetCategory && createPortal(
-        <div 
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.45)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 99999,
-            padding: '16px',
-          }}
-          onClick={() => setConfirmResetCategory(null)}
-        >
-          <div 
+        {/* Sticky Bottom Export / Import Bar for Individual Design Tabs (hidden on Custom CSS) */}
+        {activeCategory !== 'custom-css' && (
+          <div
             style={{
+              flexShrink: 0,
+              padding: '10px 16px 12px',
+              borderTop: '1px solid #e2e8f0',
               backgroundColor: '#ffffff',
-              borderRadius: '16px',
-              padding: '24px',
-              width: '100%',
-              maxWidth: '420px',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-              border: '1px solid #e2e8f0',
+              boxShadow: '0 -4px 12px rgba(15, 23, 42, 0.04)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+              zIndex: 5,
             }}
-            onClick={(e) => e.stopPropagation()}
           >
-            <h3 style={{
-              margin: '0 0 8px 0',
-              fontSize: '18px',
-              fontWeight: 600,
-              color: '#0f172a',
-            }}>
-              {getResetModalContent(confirmResetCategory).title}
-            </h3>
-
-            <p style={{
-              margin: '0 0 24px 0',
-              fontSize: '13px',
-              lineHeight: 1.5,
-              color: '#64748b',
-            }}>
-              {getResetModalContent(confirmResetCategory).description}
-            </p>
-
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#64748b' }}>
+                {title} JSON
+              </span>
               <button
                 type="button"
-                onClick={() => setConfirmResetCategory(null)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setJsonModalState({ scope: 'full', mode: 'export' });
+                }}
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#ffffff',
-                  color: '#334155',
-                  fontSize: '13px',
-                  fontWeight: 500,
+                  border: 'none',
+                  background: 'transparent',
+                  padding: 0,
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  color: '#2563eb',
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#f8fafc';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#ffffff';
                 }}
               >
-                Cancel
+                Entire Design →
+              </button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setJsonModalState({ scope: activeJsonScope, mode: 'export' });
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  padding: '8px 10px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <Download size={13} /> Export JSON
               </button>
               <button
                 type="button"
-                onClick={handleConfirmReset}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setJsonModalState({ scope: activeJsonScope, mode: 'import' });
+                }}
                 style={{
-                  padding: '8px 18px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  backgroundColor: '#dc2626',
-                  color: '#ffffff',
-                  fontSize: '13px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  padding: '8px 10px',
+                  borderRadius: '6px',
+                  border: '1px solid #2563eb',
+                  background: '#eff6ff',
+                  color: '#1d4ed8',
+                  fontSize: '12px',
                   fontWeight: 600,
                   cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = '#b91c1c';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = '#dc2626';
                 }}
               >
-                {getResetModalContent(confirmResetCategory).confirmLabel}
+                <Upload size={13} /> Import JSON
               </button>
             </div>
           </div>
-        </div>,
-        document.body
+        )}
+      </aside>
+
+      {jsonModalState && (
+        <DesignJsonModal
+          initialScope={jsonModalState.scope}
+          initialMode={jsonModalState.mode}
+          onClose={() => setJsonModalState(null)}
+        />
       )}
     </>
   );
@@ -261,7 +179,6 @@ const ThemeCategoryRightPanel: React.FC<{ isHidden?: boolean }> = ({ isHidden = 
 export const ThemeEditorRightPanel: React.FC<ThemeEditorRightPanelProps> = ({ isHidden = false }) => {
   const designSection = useLandingEditorStore((s) => s.designSection);
 
-  // Route to dedicated design panels when selected in left sidebar
   if (designSection === 'loader') {
     return <LoaderSidebarPanel key="loader" isHidden={isHidden} />;
   }

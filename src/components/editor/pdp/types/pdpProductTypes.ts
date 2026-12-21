@@ -2,10 +2,16 @@
 // PDP BUILDER — PRODUCT DATA TYPES & SAMPLE CATALOGUE
 // ============================================================
 
+export type VariantPresentationStyle = 'buttons' | 'dropdown' | 'swatches' | 'pills';
+
 export interface ProductVariant {
   id: string;
   name: string; // e.g. "Size", "Color"
   options: string[]; // e.g. ["S", "M", "L", "XL"] or ["Space Gray", "Silver"]
+  presentation?: VariantPresentationStyle; // Managed per product, NOT hardcoded in PDP template
+  swatchColors?: Record<string, string>; // Optional explicit hex map per option
+  optionAvailability?: Record<string, boolean>; // Optional per-option stock flag
+  optionPriceDeltas?: Record<string, number>; // Optional per-option price adjustment
   selectedOption?: string;
   inStock?: boolean;
   priceDelta?: number;
@@ -138,8 +144,8 @@ With aerospace-grade aluminum construction, sound-dampening silicone foam, and 2
       'Warranty': '2-Year International Manufacturer Warranty',
     },
     variants: [
-      { id: 'v-switch', name: 'Switch Type', options: ['Tactile Brown', 'Linear Red', 'Clicky Blue'], selectedOption: 'Linear Red', inStock: true },
-      { id: 'v-layout', name: 'Layout', options: ['ANSI (US)', 'ISO (UK)', 'Nordic'], selectedOption: 'ANSI (US)', inStock: true },
+      { id: 'v-switch', name: 'Switch Type', presentation: 'buttons', options: ['Tactile Brown', 'Linear Red', 'Clicky Blue'], selectedOption: 'Linear Red', inStock: true, optionPriceDeltas: { 'Tactile Brown': 0, 'Linear Red': 0, 'Clicky Blue': 10 } },
+      { id: 'v-layout', name: 'Layout', presentation: 'dropdown', options: ['ANSI (US)', 'ISO (UK)', 'Nordic'], selectedOption: 'ANSI (US)', inStock: true },
     ],
     faqs: [
       { question: 'Is this keyboard compatible with macOS and Windows?', answer: 'Yes! It features a dedicated hardware toggle switch for instant switching between macOS and Windows layouts, with Mac-specific modifier keys included in the box.' },
@@ -263,8 +269,8 @@ Featuring pre-shrunk organic cotton yarn, an oversized double-layered hood witho
     },
     careInstructions: 'Machine wash cold with like colors inside out. Hang dry or tumble dry low. Do not bleach. Cool iron if needed.',
     variants: [
-      { id: 'v-color', name: 'Color', options: ['Washed Black', 'Oatmeal Heather', 'Deep Forest'], selectedOption: 'Washed Black', inStock: true },
-      { id: 'v-size', name: 'Size', options: ['S', 'M', 'L', 'XL'], selectedOption: 'M', inStock: true },
+      { id: 'v-color', name: 'Color', presentation: 'swatches', options: ['Washed Black', 'Oatmeal Heather', 'Deep Forest'], selectedOption: 'Washed Black', inStock: true, swatchColors: { 'Washed Black': '#18181b', 'Oatmeal Heather': '#d6d3d1', 'Deep Forest': '#14532d' } },
+      { id: 'v-size', name: 'Size', presentation: 'buttons', options: ['S', 'M', 'L', 'XL'], selectedOption: 'M', inStock: true, optionAvailability: { S: true, M: true, L: true, XL: false } },
     ],
     shippingInfo: {
       time: '2-3 Business Days',
@@ -415,8 +421,8 @@ Constructed upon a kiln-dried FSC-certified solid European beech frame with stee
       'Frame Guarantee': '10-Year Structural Frame Warranty',
     },
     variants: [
-      { id: 'v-fabric', name: 'Fabric Color', options: ['Emerald Moss Velvet', 'Cognac Gold Velvet', 'Midnight Navy Velvet'], selectedOption: 'Emerald Moss Velvet', inStock: true },
-      { id: 'v-orient', name: 'Chaise Orientation', options: ['Right-Facing Chaise', 'Left-Facing Chaise'], selectedOption: 'Right-Facing Chaise', inStock: true },
+      { id: 'v-fabric', name: 'Fabric Color', presentation: 'swatches', options: ['Emerald Moss Velvet', 'Cognac Gold Velvet', 'Midnight Navy Velvet'], selectedOption: 'Emerald Moss Velvet', inStock: true, swatchColors: { 'Emerald Moss Velvet': '#065f46', 'Cognac Gold Velvet': '#b45309', 'Midnight Navy Velvet': '#1e3a8a' } },
+      { id: 'v-orient', name: 'Chaise Orientation', presentation: 'dropdown', options: ['Right-Facing Chaise', 'Left-Facing Chaise'], selectedOption: 'Right-Facing Chaise', inStock: true },
     ],
     measurementConfig: {
       unit: 'Seat Modules',

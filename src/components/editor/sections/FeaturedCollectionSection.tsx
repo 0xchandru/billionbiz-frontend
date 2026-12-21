@@ -98,7 +98,10 @@ const FeaturedCollectionSection: React.FC<{ props: Record<string, any> }> = ({ p
              else if (i === 1) { itemStyle.gridColumn = 'span 2'; itemStyle.gridRow = 'span 1'; }
           }
 
+          const canOpenProductEditor = useLandingEditorStore.getState().activePanel === 'pages';
+
           const handleProductClick = (e: React.MouseEvent) => {
+            if (!canOpenProductEditor) return;
             e.stopPropagation();
             const storeState = useLandingEditorStore.getState();
             const executeSwitch = () => {
@@ -118,7 +121,7 @@ const FeaturedCollectionSection: React.FC<{ props: Record<string, any> }> = ({ p
           };
 
           return (
-            <div key={i} style={itemStyle} onClick={handleProductClick} title="Click to view & edit in Product Detail Page Builder">
+            <div key={i} style={{ ...itemStyle, cursor: canOpenProductEditor ? 'pointer' : 'default' }} onClick={handleProductClick} title={canOpenProductEditor ? 'Click to view & edit in Product Detail Page Builder' : undefined}>
               <div style={{
                 width: '100%',
                 height: (layout === 'mosaic' && !isMobile && i === 0) ? '100%' : 'auto',

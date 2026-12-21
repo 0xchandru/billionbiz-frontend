@@ -21,7 +21,6 @@ import { ComponentTreePanel } from './engine/ComponentTreePanel';
 import { FooterTreePanel } from './engine/FooterTreePanel';
 import { PdpLeftRail } from './pdp/PdpLeftRail';
 import { useEditorContextStore } from '../../store/editorContextStore';
-import { scrollPreviewToHeaderSection } from './utils/previewScroll';
 
 import { useLandingEditorStore } from '../../store/landingEditorStore';
 import { useSiteStore, type SectionData } from '../../store/siteStore';
@@ -29,6 +28,7 @@ import { getPageConfig } from './pageConfigs';
 import styles from '../../pages/editor/EditorLayout.module.css';
 import type { EditorPanelType } from '../../store/landingEditorStore';
 import { getEditorPath, resolveHeaderRowId } from './utils/editorNavigation';
+import { scrollPreviewToSection } from './utils/previewScroll';
 
 // ─── Icon mapping for pages matching user specification ───
 const pageIconMap: Record<string, React.FC<{ size?: number }>> = {
@@ -159,6 +159,8 @@ const SECTION_ICON_MAP: Record<string, React.FC<{ size?: number; className?: str
   HeroCarousel: Layers,
   FeaturedCollection: ShoppingBag,
   CategoryList: LayoutGrid,
+  ValueProposition: ShieldCheck,
+  PromoBanner: Sparkles,
   ImageWithText: Image,
   RichText: AlignLeft,
   Newsletter: Mail,
@@ -248,6 +250,27 @@ function getSectionInnerBlocks(section: SectionData): SectionInnerBlock[] {
           canDuplicate: true,
         });
       });
+      break;
+    }
+    case 'ValueProposition': {
+      const items = Array.isArray(p.items) ? p.items : [];
+      items.forEach((item: any, idx: number) => {
+        blocks.push({
+          id: `${section.id}-vp-${idx}`,
+          label: item.title || `Pillar ${idx + 1}`,
+          icon: ShieldCheck,
+          listKey: 'items',
+          itemIndex: idx,
+          canDelete: true,
+          canDuplicate: true,
+        });
+      });
+      break;
+    }
+    case 'PromoBanner': {
+      if (p.eyebrow) blocks.push({ id: `${section.id}-eyebrow`, label: `Badge: ${p.eyebrow}`, icon: Tag, fieldKey: 'eyebrow' });
+      if (p.heading) blocks.push({ id: `${section.id}-heading`, label: `Heading: ${p.heading.slice(0, 26)}`, icon: Heading, fieldKey: 'heading' });
+      if (p.buttonText) blocks.push({ id: `${section.id}-btn`, label: `CTA: ${p.buttonText}`, icon: SquareCheck, fieldKey: 'buttonText' });
       break;
     }
     case 'FeaturedCollection': {
@@ -1201,13 +1224,13 @@ export const EditorLeftSidebar: React.FC = () => {
     selectedSectionId, setSelectedSectionId,
     setAddSectionWidgetOpen, selectedPageId,
     isLeftSidebarCollapsed, setLeftSidebarCollapsed,
-    pagesNavLevel, navigateToPage,
+    pagesNavLevel, navigateToPage, requestEditorSwitch,
     isRightSidebarOpen, setRightSidebarOpen,
   } = useLandingEditorStore();
-  const { pages, toggleSectionVisibility, removeSection, updatePageProps, updateSectionProps, duplicateSection } = useSiteStore();
+  const { pages, toggleSectionVisibility, removeSection, updatePageProps, updateSectionProps, duplicateSection, addPage, removePage } = useSiteStore();
   const activePage = pages.find(p => p.id === selectedPageId) || pages[0];
 
-  const headerBarTypes = ['AnnouncementBar', 'UtilityBar'];
+  const headerBarTypes = ['AnnouncementBar', 'UtilityBar', 'CategoryBar'];
   const footerBarTypes = ['FooterTrust', 'FooterNewsletter', 'FooterSocial', 'FooterBottom', 'FooterMenu', 'FooterText'];
   const isFooterMain = (t?: string) => t === 'Footer' || t === 'FooterMain';
 
@@ -1315,8 +1338,12 @@ export const EditorLeftSidebar: React.FC = () => {
     }
   }, [activePage?.id]);
 
-  // Search state in Pages tab
+  // Search & Custom Page Creation state in Pages tab
   const [pageSearch, setPageSearch] = useState('');
+  const [isCreatePageModalOpen, setIsCreatePageModalOpen] = useState(false);
+  const [newPageName, setNewPageName] = useState('');
+  const [newPagePath, setNewPagePath] = useState('');
+  const [newPageTemplate, setNewPageTemplate] = useState<'blank' | 'about' | 'promo' | 'lookbook' | 'faq'>('blank');
 
   const moveTemplateSection = (sectionId: string, direction: 'up' | 'down') => {
     if (!activePage) return;
@@ -1461,8 +1488,15 @@ export const EditorLeftSidebar: React.FC = () => {
     // 1. HOME 2 (Landing page, Maintenance)
     const homePages = getOrderedPages(['landing-page', 'maintenance-page']);
 
-    // 2. BROWSE 3 (Product Detail, Product Listing, Wishlist)
-    const browsePages = getOrderedPages(['product-details-page', 'shop-page', 'wishlist-page']);
+    // 2. BROWSE (Product Detail, Product Listing, Collections, Collection Detail, Search, Wishlist)
+    const browsePages = getOrderedPages([
+      'product-details-page',
+      'shop-page',
+      'collections-page',
+      'collection-details-page',
+      'search-results-page',
+      'wishlist-page',
+    ]);
 
     // 3. BUY 3 (Cart, Checkout, Booking)
     const buyPages = getOrderedPages(['cart-page', 'checkout-page', 'booking-page']);
@@ -1476,17 +1510,18 @@ export const EditorLeftSidebar: React.FC = () => {
       'order-tracking-page'
     ]);
 
-    // 5. ACCOUNT 5 (Login, Sign Up, Forgot Password, Email Verification, Profile)
+    // 5. ACCOUNT 6 (Login, Sign Up, Forgot Password, Reset Password, Email Verification, Profile)
     const accountPages = getOrderedPages([
       'login-page',
       'register-page',
       'forgot-password-page',
+      'reset-password-page',
       'email-verification-page',
       'account-page'
     ]);
 
-    // 6. CONTENT 3 (About Us, Contact Us, 404 / Not Found)
-    const contentPages = getOrderedPages(['about-page', 'contact-page', 'not-found-page']);
+    // 6. CONTENT 5 (About Us, Contact Us, FAQ, Reviews, 404 / Not Found)
+    const contentPages = getOrderedPages(['about-page', 'contact-page', 'faq-page', 'reviews-page', 'not-found-page']);
 
     // 7. CHROME 4 (Header, Footer, Toaster, Cookie / Consent)
     const chromeComponentsFiltered = CHROME_COMPONENTS.filter(gc =>
@@ -1503,6 +1538,32 @@ export const EditorLeftSidebar: React.FC = () => {
       pages.find(p => ['shipping-policy-page', 'shipping-page'].includes(p.id)),
     ].filter((p): p is typeof pages[0] => Boolean(p && filterFn(p)));
 
+    // 9. CUSTOM PAGES (Only explicitly user-created custom pages; all built-in pages belong in default groups)
+    const isUserCustomPage = (p: typeof pages[0]) =>
+      p.isCustom === true || p.id.startsWith('custom-page-');
+
+    const knownPageIds = new Set([
+      ...homePages.map(p => p.id),
+      ...browsePages.map(p => p.id),
+      ...buyPages.map(p => p.id),
+      ...completePages.map(p => p.id),
+      ...accountPages.map(p => p.id),
+      ...contentPages.map(p => p.id),
+      ...legalPages.map(p => p.id),
+      'landing-page', 'maintenance-page', 'product-details-page', 'shop-page', 'collections-page', 'collection-details-page',
+      'search-results-page', 'wishlist-page', 'cart-page', 'checkout-page', 'booking-page', 'order-confirmation-page',
+      'thank-you-page', 'order-history-page', 'order-details-page', 'order-tracking-page', 'login-page', 'register-page',
+      'forgot-password-page', 'reset-password-page', 'email-verification-page', 'account-page', 'about-page', 'contact-page',
+      'faq-page', 'reviews-page', 'not-found-page', 'privacy-policy-page', 'privacy-page', 'terms-conditions-page',
+      'terms-page', 'return-policy-page', 'returns-refunds-page', 'refund-policy-page', 'shipping-policy-page', 'shipping-page',
+      'custom-page',
+    ]);
+    const otherDefaultPages = pages.filter(
+      (p) => !knownPageIds.has(p.id) && !isUserCustomPage(p) && filterFn(p)
+    );
+    const allContentDefaultPages = [...contentPages, ...otherDefaultPages];
+    const customPages = pages.filter((p) => isUserCustomPage(p) && filterFn(p));
+
     return (
       <div className={styles.contextPanelInner}>
         <div className={styles.contextPanelHeader}>
@@ -1510,13 +1571,24 @@ export const EditorLeftSidebar: React.FC = () => {
             <h3 className={styles.contextPanelTitle}>Pages &amp; Layout</h3>
             <p className={styles.contextPanelDesc}>All editable storefront pages &amp; templates</p>
           </div>
-          <button
-            onClick={() => setLeftSidebarCollapsed(!isLeftSidebarCollapsed)}
-            className={styles.collapseBtn}
-            title={isLeftSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {isLeftSidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <button
+              type="button"
+              onClick={() => setIsCreatePageModalOpen(true)}
+              className={styles.collapseBtn}
+              title="Create Custom Page"
+              style={{ color: '#2563eb' }}
+            >
+              <Plus size={16} />
+            </button>
+            <button
+              onClick={() => setLeftSidebarCollapsed(!isLeftSidebarCollapsed)}
+              className={styles.collapseBtn}
+              title={isLeftSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {isLeftSidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            </button>
+          </div>
         </div>
 
         {/* Quick Search */}
@@ -1596,13 +1668,13 @@ export const EditorLeftSidebar: React.FC = () => {
           )}
 
           {/* Group 6: CONTENT */}
-          {contentPages.length > 0 && (
+          {allContentDefaultPages.length > 0 && (
             <div className={styles.navGroup} style={{ marginBottom: '14px' }}>
               <div className={styles.referenceGroupHeader}>
                 <span>CONTENT</span>
-                <span className={styles.referenceGroupCount}>{contentPages.length}</span>
+                <span className={styles.referenceGroupCount}>{allContentDefaultPages.length}</span>
               </div>
-              {contentPages.map(page => renderPageListItem(page))}
+              {allContentDefaultPages.map(page => renderPageListItem(page))}
             </div>
           )}
 
@@ -1626,21 +1698,13 @@ export const EditorLeftSidebar: React.FC = () => {
 
                       const isHeaderFamily = gc.id === 'header-global';
                       if (isHeaderFamily) {
-                        let targetRowId = 'row-primary-nav';
-                        let targetSectionId = 'header-main';
-
-                        navigateToPage('header-global', targetSectionId);
-                        navigate(getEditorPath('header-global', targetSectionId));
+                        navigateToPage('header-global');
+                        navigate(getEditorPath('header-global'));
                         useEditorContextStore.getState().setEditorType('header');
 
-                        setSelectedSectionId(targetSectionId);
-                        useEditorContextStore.getState().selectTarget({
-                          type: 'row',
-                          editorType: 'header',
-                          rowId: targetRowId,
-                        });
-                        setRightSidebarOpen(true);
-                        scrollPreviewToHeaderSection(targetRowId);
+                        setSelectedSectionId(null);
+                        useEditorContextStore.getState().selectTarget({ type: 'none' });
+                        setRightSidebarOpen(false);
                         return;
                       }
 
@@ -1652,8 +1716,23 @@ export const EditorLeftSidebar: React.FC = () => {
                         useEditorContextStore.getState().setEditorType('footer');
 
                         setSelectedSectionId(targetSectionId);
+                        useEditorContextStore.getState().selectFooterNode(null);
+                        useEditorContextStore.getState().selectTarget({
+                          type: 'row',
+                          editorType: 'footer',
+                          rowId: targetSectionId,
+                        });
+                        setRightSidebarOpen(true);
+                        return;
+                      }
+
+                      if (gc.id === 'cookie-consent-global' || gc.id === 'toaster-global') {
+                        navigateToPage(gc.id);
+                        navigate(getEditorPath(gc.id));
+                        useEditorContextStore.getState().setEditorType('page');
+                        setSelectedSectionId(null);
                         useEditorContextStore.getState().selectTarget({ type: 'none' });
-                        setRightSidebarOpen(false);
+                        setRightSidebarOpen(true);
                         return;
                       }
                     }}
@@ -1668,6 +1747,46 @@ export const EditorLeftSidebar: React.FC = () => {
               })}
             </div>
           )}
+
+          {/* Divider Line above Custom Pages */}
+          <div style={{ height: '1px', backgroundColor: 'var(--border-color, #e2e8f0)', margin: '14px 4px 14px' }} />
+
+          {/* Group 7B: CUSTOM PAGES */}
+          <div className={styles.navGroup} style={{ marginBottom: '14px' }}>
+            <div className={styles.referenceGroupHeader} style={{ justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span>CUSTOM PAGES</span>
+                <span className={styles.referenceGroupCount}>{customPages.length}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreatePageModalOpen(true)}
+                style={{
+                  border: 'none',
+                  background: '#eff6ff',
+                  color: '#2563eb',
+                  fontSize: '11px',
+                  fontWeight: 600,
+                  padding: '2px 7px',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '3px',
+                }}
+              >
+                <Plus size={11} />
+                New
+              </button>
+            </div>
+            {customPages.length === 0 ? (
+              <div style={{ padding: '6px 10px', fontSize: '12px', color: '#94a3b8' }}>
+                No custom pages yet. Click + New to create one.
+              </div>
+            ) : (
+              customPages.map((page) => renderPageListItem(page, true))
+            )}
+          </div>
 
           {/* Divider Line above Legal */}
           {legalPages.length > 0 && (
@@ -1689,7 +1808,7 @@ export const EditorLeftSidebar: React.FC = () => {
     );
   };
 
-  const renderPageListItem = (page: typeof pages[0]) => {
+  const renderPageListItem = (page: typeof pages[0], isCustom = false) => {
     const isSelected = page.id === selectedPageId && pagesNavLevel === 'page-detail' && isRightSidebarOpen;
     const Icon = pageIconMap[page.type] || pageIconMap[page.id] || (getPageConfig(page.type)?.icon) || FileText;
 
@@ -1711,9 +1830,26 @@ export const EditorLeftSidebar: React.FC = () => {
         <div className={`${styles.navItemIcon} ${isSelected ? styles.navItemIconActive : ''}`}>
           <Icon size={16} />
         </div>
-        <span className={`${styles.navItemLabel} ${isSelected ? styles.navItemLabelActive : ''}`}>
+        <span className={`${styles.navItemLabel} ${isSelected ? styles.navItemLabelActive : ''}`} style={{ flex: 1 }}>
           {page.name}
         </span>
+        {isCustom && (
+          <button
+            type="button"
+            title="Delete custom page"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (selectedPageId === page.id) {
+                navigateToPage('landing-page');
+                navigate(getEditorPath('landing-page'));
+              }
+              removePage(page.id);
+            }}
+            style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '2px', display: 'inline-flex', alignItems: 'center' }}
+          >
+            <Trash2 size={13} />
+          </button>
+        )}
       </div>
     );
   };
@@ -1794,6 +1930,7 @@ export const EditorLeftSidebar: React.FC = () => {
     const handleSelectInnerBlock = (section: SectionData, _block: SectionInnerBlock) => {
       useEditorContextStore.getState().selectTarget({ type: 'none' });
       setSelectedSectionId(section.id);
+      scrollPreviewToSection(section.id);
       setRightSidebarOpen(true);
       navigate(getEditorPath(activePage.id, section.id), { replace: true });
     };
@@ -1875,8 +2012,15 @@ export const EditorLeftSidebar: React.FC = () => {
           updateSectionProps(activePage.id, section.id, { posts });
           break;
         }
+        case 'ValueProposition': {
+          const items = Array.isArray(p.items) ? [...p.items] : [];
+          items.push({ title: 'Verified Quality', description: 'Crafted and tested to last.', icon: { name: 'ShieldCheck', size: 20 } });
+          updateSectionProps(activePage.id, section.id, { items });
+          break;
+        }
         default: {
           setSelectedSectionId(section.id);
+      scrollPreviewToSection(section.id);
           setRightSidebarOpen(true);
           break;
         }
@@ -1886,6 +2030,7 @@ export const EditorLeftSidebar: React.FC = () => {
         setExpandedSectionIds(prev => [...prev, section.id]);
       }
       setSelectedSectionId(section.id);
+      scrollPreviewToSection(section.id);
       setRightSidebarOpen(true);
     };
 
@@ -1919,7 +2064,22 @@ export const EditorLeftSidebar: React.FC = () => {
         <div className={styles.contextPanelScroll} style={{ flex: 1, overflowY: 'auto' }}>
           {/* 1. Global Header Bar Navigation */}
           <div
-            onClick={() => navigateToPage('header-global')}
+            onClick={() => {
+              const executeHeaderSwitch = () => {
+                navigateToPage('header-global');
+                navigate(getEditorPath('header-global'));
+                useEditorContextStore.getState().setEditorType('header');
+                setSelectedSectionId(null);
+                useEditorContextStore.getState().selectTarget({ type: 'none' });
+                setRightSidebarOpen(false);
+              };
+              requestEditorSwitch({
+                targetPageId: 'header-global',
+                targetSectionId: 'header-main',
+                targetName: 'Header Editor',
+                onConfirm: executeHeaderSwitch,
+              });
+            }}
             style={{
               margin: '8px 12px 6px',
               padding: '9px 12px',
@@ -2054,7 +2214,27 @@ export const EditorLeftSidebar: React.FC = () => {
 
           {/* 4. Global Footer Bar Navigation */}
           <div
-            onClick={() => navigateToPage('footer-global')}
+            onClick={() => {
+              const executeFooterSwitch = () => {
+                navigateToPage('footer-global', 'footer-main');
+                navigate(getEditorPath('footer-global', 'footer-main'));
+                useEditorContextStore.getState().setEditorType('footer');
+                setSelectedSectionId('footer-main');
+                useEditorContextStore.getState().selectFooterNode(null);
+                useEditorContextStore.getState().selectTarget({
+                  type: 'row',
+                  editorType: 'footer',
+                  rowId: 'footer-main',
+                });
+                setRightSidebarOpen(true);
+              };
+              requestEditorSwitch({
+                targetPageId: 'footer-global',
+                targetSectionId: 'footer-main',
+                targetName: 'Footer Editor',
+                onConfirm: executeFooterSwitch,
+              });
+            }}
             style={{
               margin: '6px 12px 16px',
               padding: '9px 12px',
@@ -2212,6 +2392,91 @@ export const EditorLeftSidebar: React.FC = () => {
                 style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#ef4444', color: 'white', cursor: 'pointer', fontWeight: 600, fontSize: '13px', boxShadow: '0 4px 10px rgba(239, 68, 68, 0.2)' }}
               >
                 Delete
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Create Custom Page Modal */}
+      {isCreatePageModalOpen && createPortal(
+        <div className={styles.fullscreenModalOverlay} style={{ zIndex: 99999 }}>
+          <div style={{ backgroundColor: 'white', borderRadius: '16px', padding: '24px', width: '380px', boxShadow: '0 20px 40px rgba(0,0,0,0.12)' }}>
+            <h3 style={{ margin: '0 0 6px 0', fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>Create Custom Page</h3>
+            <p style={{ margin: '0 0 18px 0', fontSize: '12.5px', color: '#64748b' }}>Start from a curated template and customize sections freely.</p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '20px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Page Name</label>
+                <input
+                  type="text"
+                  value={newPageName}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setNewPageName(v);
+                    if (!newPagePath || newPagePath === `/${newPageName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`) {
+                      setNewPagePath(`/${v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`);
+                    }
+                  }}
+                  placeholder="e.g. Summer Lookbook"
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>URL Slug</label>
+                <input
+                  type="text"
+                  value={newPagePath}
+                  onChange={(e) => setNewPagePath(e.target.value)}
+                  placeholder="/summer-lookbook"
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', fontFamily: 'monospace', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>Starter Template</label>
+                <select
+                  value={newPageTemplate}
+                  onChange={(e) => setNewPageTemplate(e.target.value as any)}
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', backgroundColor: '#ffffff' }}
+                >
+                  <option value="blank">Blank Canvas (Rich Text)</option>
+                  <option value="promo">Campaign / Promo Landing</option>
+                  <option value="lookbook">Seasonal Lookbook &amp; Gallery</option>
+                  <option value="about">Editorial Story / About</option>
+                  <option value="faq">Help &amp; FAQ Hub</option>
+                </select>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setIsCreatePageModalOpen(false)}
+                style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', background: 'white', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!newPageName.trim()}
+                onClick={() => {
+                  const cleanName = newPageName.trim();
+                  const cleanPath = (newPagePath.trim() || `/${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`);
+                  const createdId = addPage(cleanName, cleanPath, { template: newPageTemplate });
+                  setIsCreatePageModalOpen(false);
+                  setNewPageName('');
+                  setNewPagePath('');
+                  setNewPageTemplate('blank');
+                  navigateToPage(createdId);
+                  navigate(getEditorPath(createdId));
+                  setRightSidebarOpen(true);
+                }}
+                style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: newPageName.trim() ? '#2563eb' : '#94a3b8', color: 'white', cursor: newPageName.trim() ? 'pointer' : 'not-allowed', fontWeight: 600, fontSize: '13px' }}
+              >
+                Create Page
               </button>
             </div>
           </div>

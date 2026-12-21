@@ -133,4 +133,29 @@ export const scrollPreviewToSection = (target: string) => {
   }, 70);
 };
 
+export const scrollPreviewToPdpBlock = (blockId: string) => {
+  setTimeout(() => {
+    const targetEl: HTMLElement | null =
+      document.querySelector(`[data-pdp-block-id="${blockId}"]`) ||
+      (blockId === 'section-product-info'
+        ? document.querySelector('[data-pdp-section="product-info"]')
+        : null);
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, 60);
+};
+
+export const scrollPreviewToFooterNode = (nodeId: string) => {
+  setTimeout(() => {
+    const targetEl: HTMLElement | null =
+      document.querySelector(`[data-footer-node-id="${nodeId}"]`) ||
+      document.getElementById(`footer-node-${nodeId}`) ||
+      document.querySelector('footer');
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, 60);
+};
+
 

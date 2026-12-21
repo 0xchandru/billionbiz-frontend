@@ -9,6 +9,7 @@ export const heroBannerConfig: SectionConfig = {
     { id: 'left', label: 'Split Left', description: 'Text on left, image on right' },
     { id: 'right', label: 'Split Right', description: 'Image on left, text on right' },
     { id: 'center', label: 'Centered', description: 'Text centered over image or color' },
+    { id: 'full-bleed', label: 'Full-Bleed Backdrop', description: 'Full-width hero background image behind text & overlay header' },
   ],
   getTabs: (_selectedLayout = 'left') => {
     return [
@@ -51,6 +52,11 @@ export const heroBannerConfig: SectionConfig = {
                 defaultValue: 'Start Building Now',
               },
               {
+                key: 'primaryBtnIcon',
+                label: 'Primary Button Icon',
+                type: 'icon',
+              },
+              {
                 key: 'primaryBtnLink',
                 label: 'Primary Button Link',
                 type: 'url',
@@ -62,6 +68,11 @@ export const heroBannerConfig: SectionConfig = {
                 defaultValue: 'Explore Templates',
               },
               {
+                key: 'secondaryBtnIcon',
+                label: 'Secondary Button Icon',
+                type: 'icon',
+              },
+              {
                 key: 'secondaryBtnLink',
                 label: 'Secondary Button Link',
                 type: 'url',
@@ -70,13 +81,47 @@ export const heroBannerConfig: SectionConfig = {
           },
           {
             id: 'media',
-            label: 'Media',
+            label: 'Media & Full-Bleed Backdrop',
             fields: [
               {
                 key: 'image',
-                label: 'Image',
+                label: 'Hero Feature Image',
                 type: 'image',
                 defaultValue: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=800&h=1000&fit=crop',
+              },
+              {
+                key: 'bgImage',
+                label: 'Full Section Background Image (Shows behind Header when transparent)',
+                type: 'image',
+                defaultValue: '',
+              },
+              {
+                key: 'bgOverlayColor',
+                label: 'Backdrop Overlay Tint',
+                type: 'color',
+                defaultValue: '#0f172a',
+              },
+              {
+                key: 'bgOverlayOpacity',
+                label: 'Backdrop Tint Opacity (%)',
+                type: 'slider',
+                min: 0,
+                max: 85,
+                defaultValue: 35,
+              },
+              {
+                key: 'extendBehindHeader',
+                label: 'Extend Hero Background Behind Header',
+                type: 'toggle',
+                defaultValue: false,
+              },
+              {
+                key: 'minHeight',
+                label: 'Minimum Hero Height (px)',
+                type: 'slider',
+                min: 380,
+                max: 860,
+                defaultValue: 600,
               },
             ],
           },

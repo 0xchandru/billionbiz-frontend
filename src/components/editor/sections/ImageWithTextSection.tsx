@@ -8,7 +8,7 @@ const ImageWithTextSection: React.FC<{ props: Record<string, any> }> = ({ props 
   const heading = props.heading ?? 'Crafted with Purpose';
   const body = props.body ?? 'Every piece in our collection is thoughtfully designed and ethically made. We work directly with artisans around the world to bring you unique, high-quality products that tell a story.';
   const image = props.image ?? 'https://images.unsplash.com/photo-1556228578-0d85b1a4d571?w=700&h=700&fit=crop';
-  const imagePosition = props.imagePosition ?? 'left';
+  const imagePosition = props.selectedLayout ?? props.imagePosition ?? 'left';
   const buttonText = props.buttonText ?? 'Learn More';
   const buttonLink = props.buttonLink ?? '#';
   const bgColor = props.bgColor || props.backgroundColor || 'var(--theme-bg-section, var(--theme-background))';

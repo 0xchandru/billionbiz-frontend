@@ -13,8 +13,6 @@ import {
   Tag,
   Sparkles,
   Mail,
-  Compass,
-  PanelBottom,
   Library
 } from 'lucide-react';
 import { useLandingEditorStore } from '../../store/landingEditorStore';
@@ -75,7 +73,7 @@ export const AddSectionWidget: React.FC = () => {
     };
   }, [isAddSectionWidgetOpen, setAddSectionWidgetOpen]);
 
-  // Categories list - First item is "All sections", followed by category types
+  // Categories list - First item is "All sections", followed by body section categories
   const categories = useMemo(() => [
     { id: 'All sections', name: 'All sections', icon: LayoutGrid },
     { id: 'Hero', name: 'Hero', icon: LayoutTemplate },
@@ -86,8 +84,6 @@ export const AddSectionWidget: React.FC = () => {
     { id: 'Pricing', name: 'Pricing', icon: Tag },
     { id: 'Marketing', name: 'Marketing', icon: Sparkles },
     { id: 'Contact', name: 'Contact', icon: Mail },
-    { id: 'Navigation', name: 'Navigation', icon: Compass },
-    { id: 'Footer', name: 'Footer', icon: PanelBottom },
   ], []);
 
   // Section options catalogue
@@ -197,6 +193,22 @@ export const AddSectionWidget: React.FC = () => {
       img: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&h=380&fit=crop'
     },
     {
+      type: 'ValueProposition',
+      name: 'Value Proposition Bar',
+      desc: 'Store guarantees such as free shipping, easy returns, warranty & 24/7 support',
+      category: 'Social Proof',
+      tags: ['trust', 'badges', 'shipping', 'warranty', 'benefits'],
+      img: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=600&h=380&fit=crop'
+    },
+    {
+      type: 'PromoBanner',
+      name: 'Promo Spotlight Banner',
+      desc: 'High-impact campaign banner with promo code badge and call to action',
+      category: 'Marketing',
+      tags: ['promo', 'sale', 'banner', 'coupon', 'offer'],
+      img: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=600&h=380&fit=crop'
+    },
+    {
       type: 'Newsletter',
       name: 'Newsletter Signup',
       desc: 'High-converting email capture with discount incentive and button',
@@ -219,54 +231,6 @@ export const AddSectionWidget: React.FC = () => {
       category: 'Contact',
       tags: ['map', 'location', 'address', 'store', 'directions'],
       img: 'https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?w=600&h=380&fit=crop'
-    },
-    {
-      type: 'AnnouncementBar',
-      name: 'Announcement Bar',
-      desc: 'Slim notification banner for promotions and free shipping perks',
-      category: 'Navigation',
-      tags: ['announcement', 'bar', 'top', 'notice', 'promo'],
-      img: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600&h=380&fit=crop'
-    },
-    {
-      type: 'UtilityBar',
-      name: 'Utility Bar',
-      desc: 'Top secondary header for currency, customer help, and phone',
-      category: 'Navigation',
-      tags: ['utility', 'header', 'currency', 'language', 'account'],
-      img: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=600&h=380&fit=crop'
-    },
-    {
-      type: 'CategoryBar',
-      name: 'Category Bar',
-      desc: 'Horizontal strip of quick links for top product categories',
-      category: 'Navigation',
-      tags: ['category', 'subnav', 'links', 'menu', 'bar'],
-      img: 'https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=600&h=380&fit=crop'
-    },
-    {
-      type: 'Footer',
-      name: 'Storefront Footer',
-      desc: 'Comprehensive footer with brand statement, links, and copyright',
-      category: 'Footer',
-      tags: ['footer', 'links', 'columns', 'copyright', 'bottom'],
-      img: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=600&h=380&fit=crop'
-    },
-    {
-      type: 'FooterNewsletter',
-      name: 'Footer Newsletter',
-      desc: 'Dedicated email newsletter subscription box for footer layout',
-      category: 'Footer',
-      tags: ['footer', 'newsletter', 'subscribe', 'email'],
-      img: 'https://images.unsplash.com/photo-1579208575657-c595a053b9b7?w=600&h=380&fit=crop'
-    },
-    {
-      type: 'FooterMenu',
-      name: 'Footer Links',
-      desc: 'Simple row or column navigation links and legal disclaimers',
-      category: 'Footer',
-      tags: ['footer', 'menu', 'links', 'policy', 'terms'],
-      img: 'https://images.unsplash.com/photo-1450133064473-71024230f91b?w=600&h=380&fit=crop'
     },
   ], []);
 
@@ -304,25 +268,18 @@ export const AddSectionWidget: React.FC = () => {
 
   const handleAdd = (type: string) => {
     if (activePage) {
-      const previousLength = activePage.sections.length;
-      addSection(activePage.id, type, insertIndex !== null ? insertIndex : undefined);
+      const targetIndex = insertIndex !== null && insertIndex !== undefined ? insertIndex : undefined;
+      const newSectionId = addSection(activePage.id, type, targetIndex);
       setInsertIndex(null);
       setAddSectionWidgetOpen(false);
 
-      // Select newly added section
+      // Select the newly created section directly by returned ID (never selecting the footer!)
       setTimeout(() => {
-        const updatedPage = useSiteStore.getState().pages.find((p) => p.id === activePage.id);
-        if (updatedPage && updatedPage.sections.length > previousLength) {
-          const targetIndex = insertIndex !== null && insertIndex !== undefined
-            ? Math.min(insertIndex, updatedPage.sections.length - 1)
-            : updatedPage.sections.length - 1;
-          const addedSection = updatedPage.sections[targetIndex];
-          if (addedSection) {
-            setSelectedSectionId(addedSection.id);
-            setRightSidebarOpen(true);
-          }
+        if (newSectionId) {
+          setSelectedSectionId(newSectionId);
+          setRightSidebarOpen(true);
         }
-      }, 50);
+      }, 40);
     }
   };
 
