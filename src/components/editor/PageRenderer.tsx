@@ -563,6 +563,8 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
   const firstHeroExtend = Boolean(
     validSections.find((s) => !headerTypes.includes(s.type) && !footerTypes.includes(s.type))?.props?.extendBehindHeader
   );
+  const isStickyHeaderEnabled = useEditorContextStore((s) => s.headerSettings?.stickyHeader !== false);
+  const floatingTopOffsetPx = Math.max(0, Math.min(48, Number(primaryHeaderRow?.styling?.floatingTopOffset ?? 16)));
   const isTransparentOverlayHeader =
     !isSideRailActive &&
     (activeHeaderVariant === 'transparent' || Boolean(primaryHeaderRow?.layout?.overlayHero) || firstHeroExtend);
@@ -572,7 +574,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       : device === 'tablet'
       ? (primaryHeaderRow?.layout?.tabletHeight ?? 62)
       : (primaryHeaderRow?.layout?.desktopHeight ?? primaryHeaderRow?.layout?.height ?? 68)) +
-    (activeHeaderVariant === 'floating' ? 28 : 0);
+    (activeHeaderVariant === 'floating' ? floatingTopOffsetPx + Math.round(floatingTopOffsetPx * 0.5) : 0);
 
   const orderedSections = [...headerSections, ...bodySections, ...footerSections];
 
@@ -820,13 +822,13 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
                 id={section.id ? `editor-section-${section.id}` : undefined}
                 data-section-id={section.id}
                 data-section-type={section.type}
-                className={`${isSectionInteractive ? styles.previewSectionWrapper : styles.previewSectionStatic} ${isCurrentlyActive ? styles.activeSectionBorder : ''} ${section.type === 'Header' && section.props?.sticky !== false ? styles.previewSectionStickyHeader : ''}`}
+                className={`${isSectionInteractive ? styles.previewSectionWrapper : styles.previewSectionStatic} ${isCurrentlyActive ? styles.activeSectionBorder : ''} ${section.type === 'Header' && isStickyHeaderEnabled ? styles.previewSectionStickyHeader : ''}`}
                 onClick={handleClick}
                 style={{
                   cursor: isSectionInteractive ? 'pointer' : 'default',
                   ...(section.type === 'Header' && isTransparentOverlayHeader
                     ? {
-                        position: 'sticky',
+                        position: isStickyHeaderEnabled ? 'sticky' : 'relative',
                         top: 0,
                         zIndex: 1400,
                         marginBottom: `-${transparentHeaderHeight}px`,
@@ -900,9 +902,19 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
                 id={section.id ? `editor-section-${section.id}` : undefined}
                 data-section-id={section.id}
                 data-section-type={section.type}
-                className={`${isHeaderInteractive ? styles.previewSectionClickable : styles.previewSectionStatic} ${section.type === 'Header' && section.props?.sticky !== false ? styles.previewSectionStickyHeader : ''}`}
+                className={`${isHeaderInteractive ? styles.previewSectionClickable : styles.previewSectionStatic} ${section.type === 'Header' && isStickyHeaderEnabled ? styles.previewSectionStickyHeader : ''}`}
                 onClick={isHeaderInteractive ? () => handleHeaderSectionClick(section) : undefined}
-                style={{ cursor: isHeaderInteractive ? 'pointer' : 'default' }}
+                style={{
+                  cursor: isHeaderInteractive ? 'pointer' : 'default',
+                  ...(section.type === 'Header' && isTransparentOverlayHeader
+                    ? {
+                        position: isStickyHeaderEnabled ? 'sticky' : 'relative',
+                        top: 0,
+                        zIndex: 1400,
+                        marginBottom: `-${transparentHeaderHeight}px`,
+                      }
+                    : {}),
+                }}
               >
                 <SectionRenderer
                   section={section}

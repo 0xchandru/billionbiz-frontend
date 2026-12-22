@@ -303,6 +303,12 @@ export interface HeaderRowStyling {
   scrolledTextColor?: string;
   scrolledBlurPx?: number;
   previewScrolled?: boolean;
+  shrinkOnScroll?: boolean;
+  scrolledHeight?: number;
+  floatOnScroll?: boolean;
+  floatingTopOffset?: number;
+  floatingSideInset?: number;
+  floatingRadius?: number;
   zIndex?: number;
 }
 

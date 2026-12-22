@@ -286,7 +286,7 @@ const NewsletterBlock: React.FC<{ props: any; isInteractive?: boolean }> = ({ pr
     e.preventDefault();
     if (!email || !email.includes('@')) {
       setStatus('error');
-      setMessage('Please enter a valid email address.');
+      setMessage(props.errorMessage || 'Please enter a valid email address.');
       return;
     }
 
@@ -294,23 +294,23 @@ const NewsletterBlock: React.FC<{ props: any; isInteractive?: boolean }> = ({ pr
     // Real asynchronous subscription simulation with validation
     setTimeout(() => {
       setStatus('success');
-      setMessage('Thank you for subscribing! Check your inbox for updates.');
+      setMessage(props.successMessage || 'Thank you for subscribing! Check your inbox for updates.');
       setEmail('');
-    }, 700);
+    }, 600);
   };
 
   const isVertical = props.layout === 'vertical';
   const integrated = props.integratedButton !== false && !isVertical;
   const inputBorder = props.inputBorder || 'all';
   const inputBorderWidth = props.inputStyle === 'custom' ? Number(props.inputBorderThickness ?? 1) : 1;
-  const inputBorderColor = status === 'error' ? '#ef4444' : props.inputStyle === 'custom' ? (props.inputBorderColor || '#d0d5dd') : '#cbd5e1';
-  const inputRadius = props.inputStyle === 'custom' ? Number(props.inputRadius ?? 100) : 6;
+  const inputBorderColor = status === 'error' ? '#ef4444' : props.inputStyle === 'custom' ? (props.inputBorderColor || '#cbd5e1') : '#cbd5e1';
+  const inputRadius = props.inputStyle === 'custom' ? Number(props.inputRadius ?? 6) : 6;
   const textSizes: Record<string, number> = { paragraph: 14, h1: 32, h2: 26, h3: 20, h4: 17, h5: 15, h6: 14 };
   const headingPreset = props.headingPreset || 'h3';
   const inputPreset = props.inputTextPreset || 'paragraph';
-  const buttonStyle = props.buttonStyle || 'link';
-  const submitColor = buttonStyle === 'custom' ? (props.buttonBackground || '#111827') : buttonStyle === 'primary' ? '#111827' : 'transparent';
-  const submitTextColor = buttonStyle === 'custom' ? (props.buttonTextColor || '#ffffff') : buttonStyle === 'link' ? (props.buttonColor || '#111827') : buttonStyle === 'secondary' ? '#111827' : '#ffffff';
+  const buttonStyle = props.buttonStyle || 'primary';
+  const submitColor = buttonStyle === 'custom' ? (props.buttonBackground || '#2563eb') : buttonStyle === 'primary' ? 'var(--theme-btn-primary-bg, #111827)' : 'transparent';
+  const submitTextColor = buttonStyle === 'custom' ? (props.buttonTextColor || '#ffffff') : buttonStyle === 'link' ? (props.buttonColor || 'inherit') : buttonStyle === 'secondary' ? 'inherit' : 'var(--theme-btn-primary-text, #ffffff)';
   const controlRadius = integrated ? `${inputRadius}px 0 0 ${inputRadius}px` : `${inputRadius}px`;
   const submitRadius = integrated ? `0 ${inputRadius}px ${inputRadius}px 0` : `${inputRadius}px`;
   const borderStyle: React.CSSProperties['border'] = inputBorder === 'none'
@@ -319,6 +319,7 @@ const NewsletterBlock: React.FC<{ props: any; isInteractive?: boolean }> = ({ pr
       ? 'none'
       : `${inputBorderWidth}px solid ${inputBorderColor}`;
   const customWidth = props.widthMode === 'custom' && props.customWidth ? `${props.customWidth}px` : undefined;
+  const textAlign: React.CSSProperties['textAlign'] = props.alignment || 'left';
 
   return (
     <div
@@ -331,6 +332,7 @@ const NewsletterBlock: React.FC<{ props: any; isInteractive?: boolean }> = ({ pr
         maxWidth: props.maxWidth ? `${props.maxWidth}px` : customWidth || '100%',
         boxSizing: 'border-box',
         color: props.color || 'inherit',
+        textAlign,
       }}
     >
       {props.heading && (
@@ -430,7 +432,7 @@ const NewsletterBlock: React.FC<{ props: any; isInteractive?: boolean }> = ({ pr
               boxSizing: 'border-box',
             }}
           >
-            {status === 'loading' ? <Loader2 size={14} className="animate-spin" /> : props.buttonDisplay === 'text' ? (props.buttonText || 'Subscribe') : '→'}
+            {status === 'loading' ? <Loader2 size={14} className="animate-spin" /> : (props.buttonDisplay === 'arrow' ? '→' : (props.buttonText || 'Subscribe'))}
           </button>
         </form>
       )}
@@ -496,6 +498,9 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
 
   const responsive = node.responsive || {};
   const activeOverride = isMobile ? responsive.mobile : isTablet ? responsive.tablet : responsive.desktop;
+
+  // Respect global visibility toggle (Eye icon in left rail)
+  if (node.visible === false) return null;
 
   // If node is explicitly hidden on this breakpoint, do not render
   if (activeOverride?.visible === false) return null;
@@ -589,6 +594,16 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
     const mobileDefaultStack = isMobile && !activeOverride?.direction && baseLayout.direction === 'horizontal';
     const groupWrap = activeOverride?.wrap ?? baseLayout.wrap ?? direction === 'horizontal';
 
+    const groupOverlayColor = groupProps.backgroundOverlayColor || '#000000';
+    const groupOverlayAlpha = Math.max(0, Math.min(95, groupProps.backgroundOverlayOpacity ?? 28)) / 100;
+    const hexToRgba = (hex: string, alpha: number) => {
+      const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+      if (!m) return `rgba(0,0,0,${alpha})`;
+      return `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${alpha})`;
+    };
+    const groupOverlayRgba = hexToRgba(groupOverlayColor, groupOverlayAlpha);
+    const groupMargin = baseLayout.margin;
+
     const groupStyle: React.CSSProperties = {
       display: 'flex',
       flexDirection: mobileDefaultStack ? 'column' : direction === 'horizontal' ? 'row' : 'column',
@@ -599,6 +614,11 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
       paddingRight: `${padding.right}px`,
       paddingBottom: `${padding.bottom}px`,
       paddingLeft: `${padding.left}px`,
+      marginTop: groupMargin?.top ? `${groupMargin.top}px` : undefined,
+      marginRight: groupMargin?.right ? `${groupMargin.right}px` : undefined,
+      marginBottom: groupMargin?.bottom ? `${groupMargin.bottom}px` : undefined,
+      marginLeft: groupMargin?.left ? `${groupMargin.left}px` : undefined,
+      overflow: baseLayout.overflow && baseLayout.overflow !== 'visible' ? baseLayout.overflow : undefined,
       flexWrap: groupWrap ? 'wrap' : 'nowrap',
       width: computedWidth,
       flex: computedFlex,
@@ -611,15 +631,16 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
       borderRadius: styling.borderRadius ? `${styling.borderRadius}px` : undefined,
       borderWidth: styling.borderWidth ? `${styling.borderWidth}px` : undefined,
       borderColor: styling.borderColor || undefined,
-      borderStyle: styling.borderWidth ? (styling.borderStyle || 'solid') : undefined,
+      borderStyle: styling.borderStyle && styling.borderStyle !== 'none' ? styling.borderStyle : (styling.borderWidth ? 'solid' : undefined),
       backgroundColor: styling.bgType === 'color' ? styling.bgColor : undefined,
       backgroundImage: styling.bgType === 'gradient'
         ? styling.bgGradient || `linear-gradient(${styling.bgGradientDirection || '90deg'}, ${styling.bgGradientStart || styling.bgColor || '#1d4ed8'}, ${styling.bgGradientEnd || '#7c3aed'})`
         : groupProps.backgroundOverlay && styling.bgType === 'color'
-          ? 'linear-gradient(rgba(0,0,0,.24), rgba(0,0,0,.24))'
-        : undefined,
+          ? `linear-gradient(${groupOverlayRgba}, ${groupOverlayRgba})`
+          : undefined,
       height: heightMode === 'custom' && heightValue ? `${heightValue}${activeOverride?.height?.unit || baseLayout.height?.unit || 'px'}` : heightMode === 'fill' ? '100%' : undefined,
       boxShadow: styling.boxShadow || undefined,
+      opacity: styling.opacity !== undefined ? Number(styling.opacity) : undefined,
     };
 
     // Editor outline styles — 2px solid when selected, 2px dashed when hovered
@@ -675,13 +696,16 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                 filter: groupImageBlurPx > 0 ? `blur(${groupImageBlurPx}px)` : undefined,
               }}
             />
-            {groupProps.backgroundOverlay && <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.24)' }} />}
+            {groupProps.backgroundOverlay && <div style={{ position: 'absolute', inset: 0, background: groupOverlayRgba }} />}
           </div>
         )}
         {groupProps.backgroundMediaType === 'video' && groupProps.backgroundVideoUrl && (
-          <video src={groupProps.backgroundVideoUrl} autoPlay muted loop playsInline aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: 0, width: '100%', height: '100%', objectFit: 'cover', filter: groupProps.backgroundOverlay ? 'brightness(.76)' : undefined, borderRadius: 'inherit' }} />
+          <>
+            <video src={groupProps.backgroundVideoUrl} autoPlay muted loop playsInline aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: 0, width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit', pointerEvents: 'none' }} />
+            {groupProps.backgroundOverlay && <div aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: 0, background: groupOverlayRgba, borderRadius: 'inherit', pointerEvents: 'none' }} />}
+          </>
         )}
-        {/* Shopify-style Group tag badge on top of selected group */}
+        {/* Group tag badge on top of selected group */}
         {isSelected && isEditorInteractive && (
           <div
             style={{
@@ -700,10 +724,11 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
               zIndex: 30,
               pointerEvents: 'none',
               userSelect: 'none',
+              whiteSpace: 'nowrap',
             }}
           >
             <LayoutGrid size={11} />
-            <span>Group</span>
+            <span>{node.name || 'Group'}</span>
           </div>
         )}
 
@@ -874,6 +899,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
               fontWeight: props.fontWeight || 700,
               color: props.color || 'inherit',
               textAlign: props.alignment || 'left',
+              textTransform: props.textTransform || 'none',
               lineHeight: 1.3,
               wordBreak: 'break-word',
               overflowWrap: 'break-word',
@@ -889,10 +915,12 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
             style={{
               margin: 0,
               fontSize: `${textFontSize}px`,
+              fontWeight: props.fontWeight || 400,
               lineHeight: props.lineHeight || 1.6,
               color: props.color || 'inherit',
               textAlign: props.alignment || 'left',
-              opacity: 0.85,
+              textTransform: props.textTransform || 'none',
+              opacity: props.color ? 1 : 0.85,
               wordBreak: 'break-word',
               overflowWrap: 'break-word',
             }}
@@ -961,8 +989,11 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
         const logoGap = props.logoGap !== undefined ? `${props.logoGap}px` : '8px';
         const destLink = props.url || props.link || '/';
         const openInNewTab = Boolean(props.openInNewTab);
+        const logoJustify =
+          props.alignment === 'center' ? 'center' : props.alignment === 'right' ? 'flex-end' : 'flex-start';
 
         return (
+          <div style={{ display: 'flex', justifyContent: logoJustify, width: effectiveWidthMode === 'fill' ? '100%' : 'auto' }}>
           <a
             href={destLink}
             target={openInNewTab ? '_blank' : undefined}
@@ -1056,6 +1087,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
               </div>
             )}
           </a>
+          </div>
         );
       }
 
@@ -1079,8 +1111,8 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
               height: imageHeight,
               aspectRatio: imageHeight ? undefined : aspectRatio,
               overflow: 'hidden',
-              border: props.borderStyle === 'solid' ? `${props.borderWidth || 1}px solid ${props.borderColor || '#d0d5dd'}` : undefined,
-              borderRadius: props.borderStyle === 'solid' ? `${props.borderRadius || 0}px` : undefined,
+              border: props.borderStyle && props.borderStyle !== 'none' ? `${props.borderWidth || 1}px ${props.borderStyle} ${props.borderColor || '#cbd5e1'}` : undefined,
+              borderRadius: props.borderRadius ? `${props.borderRadius}px` : undefined,
               boxSizing: 'border-box',
               display: 'block',
             }}>
@@ -1091,7 +1123,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                   width: aspectRatio || imageWidthMode !== 'fit' ? '100%' : 'auto',
                   maxWidth: '100%',
                   height: imageHeight || aspectRatio ? '100%' : 'auto',
-                  objectFit: imageHeightMode === 'fill' || imageHeight ? 'cover' : aspectRatio ? 'contain' : (props.objectFit || 'contain'),
+                  objectFit: imageHeightMode === 'fill' || imageHeight ? 'cover' : (props.objectFit || 'contain'),
                   display: 'block',
                 }}
               />
@@ -1118,19 +1150,25 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
             </div>
           );
 
-          if (!props.link) return image;
+          if (!props.link) {
+            const imgJustify = props.alignment === 'center' ? 'center' : props.alignment === 'right' ? 'flex-end' : 'flex-start';
+            return <div style={{ display: 'flex', justifyContent: imgJustify, width: '100%' }}>{image}</div>;
+          }
+          const imgJustify = props.alignment === 'center' ? 'center' : props.alignment === 'right' ? 'flex-end' : 'flex-start';
           return (
-            <a
-              href={props.link}
-              target={props.openInNewTab ? '_blank' : undefined}
-              rel={props.openInNewTab ? 'noopener noreferrer' : undefined}
-              onClick={(e) => {
-                if (isEditorInteractive) e.preventDefault();
-              }}
-              style={{ display: 'inline-flex', maxWidth: '100%' }}
-            >
-              {image}
-            </a>
+            <div style={{ display: 'flex', justifyContent: imgJustify, width: '100%' }}>
+              <a
+                href={props.link}
+                target={props.openInNewTab ? '_blank' : undefined}
+                rel={props.openInNewTab ? 'noopener noreferrer' : undefined}
+                onClick={(e) => {
+                  if (isEditorInteractive) e.preventDefault();
+                }}
+                style={{ display: 'inline-flex', maxWidth: '100%' }}
+              >
+                {image}
+              </a>
+            </div>
           );
         }
 
@@ -1139,30 +1177,49 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
         const iconSize = Number(props.size) || 24;
         const imageUrl = props.imageUrl || props.image || '';
         const IconComponent = FOOTER_ICON_MAP[iconName] || Star;
-        const icon = imageUrl
+        const iconGlyph = imageUrl
           ? <img src={imageUrl} alt={props.alt || ''} style={{ width: iconSize, height: iconSize, objectFit: 'contain', display: 'block' }} />
           : iconName === 'none'
             ? null
             : iconName.startsWith('social-')
               ? <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: props.color || 'currentColor' }}><SocialIconRenderer platform={iconName.slice('social-'.length)} size={iconSize} /></span>
               : <IconComponent size={iconSize} color={props.color || 'currentColor'} strokeWidth={Number(props.strokeWidth) || 2} />;
-        return props.link ? (
-          <a
-            href={props.link}
-            target={props.openInNewTab ? '_blank' : undefined}
-            rel={props.openInNewTab ? 'noopener noreferrer' : undefined}
-            aria-label={props.alt || props.iconName || 'Icon link'}
-            onClick={(e) => {
-              if (isEditorInteractive) e.preventDefault();
+        const wrappedIcon = props.bgColor ? (
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: `${props.iconPadding ?? 10}px`,
+              backgroundColor: props.bgColor,
+              borderRadius: `${props.borderRadius ?? 8}px`,
             }}
-            style={{ display: 'inline-flex', color: 'inherit' }}
           >
-            {icon}
-          </a>
-        ) : (
-          <span role="img" aria-label={props.alt || props.iconName || 'Icon'} style={{ display: 'inline-flex', color: 'inherit' }}>
-            {icon}
+            {iconGlyph}
           </span>
+        ) : iconGlyph;
+        const iconJustify = props.alignment === 'center' ? 'center' : props.alignment === 'right' ? 'flex-end' : 'flex-start';
+        return (
+          <div style={{ display: 'flex', justifyContent: iconJustify, width: effectiveWidthMode === 'fill' ? '100%' : 'auto' }}>
+            {props.link ? (
+              <a
+                href={props.link}
+                target={props.openInNewTab ? '_blank' : undefined}
+                rel={props.openInNewTab ? 'noopener noreferrer' : undefined}
+                aria-label={props.alt || props.iconName || 'Icon link'}
+                onClick={(e) => {
+                  if (isEditorInteractive) e.preventDefault();
+                }}
+                style={{ display: 'inline-flex', color: 'inherit' }}
+              >
+                {wrappedIcon}
+              </a>
+            ) : (
+              <span role="img" aria-label={props.alt || props.iconName || 'Icon'} style={{ display: 'inline-flex', color: 'inherit' }}>
+                {wrappedIcon}
+              </span>
+            )}
+          </div>
         );
       }
 
@@ -1455,7 +1512,17 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
           const variant = props.variant || 'primary';
           const isLinkStyle = variant === 'link';
           const isSecondary = variant === 'secondary';
+          const isOutline = variant === 'outline';
           const isCustom = variant === 'custom';
+          const btnSize = props.size || 'md';
+          const btnPad = isLinkStyle
+            ? '2px 0'
+            : btnSize === 'sm'
+              ? '6px 14px'
+              : btnSize === 'lg'
+                ? '12px 24px'
+                : '9px 18px';
+          const btnFontSize = btnSize === 'sm' ? '12px' : btnSize === 'lg' ? '14.5px' : '13px';
           const customBtnWidth = isMobile
             ? (props.mobileWidthMode === 'custom' ? props.mobileCustomWidth || props.customWidth : undefined)
             : (props.widthMode === 'custom' ? props.customWidth : undefined);
@@ -1464,58 +1531,82 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
             : effectiveWidthMode === 'fill'
             ? '100%'
             : undefined;
+          const btnJustify = props.alignment === 'center' ? 'center' : props.alignment === 'right' ? 'flex-end' : 'flex-start';
         return (
-          <a
-            href={props.link || '#'}
-            target={props.openInNewTab ? '_blank' : undefined}
-            rel={props.openInNewTab ? 'noopener noreferrer' : undefined}
-            onClick={(e) => {
-              if (isEditorInteractive) e.preventDefault();
-            }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: resolvedBtnWidth,
-              maxWidth: '100%',
-              boxSizing: 'border-box',
-              padding: isLinkStyle ? '2px 0' : '9px 18px',
-              borderRadius: `${props.borderRadius ?? 6}px`,
-              textDecoration: isLinkStyle ? 'underline' : 'none',
-              fontWeight: 600,
-              fontSize: '13px',
-              backgroundColor: isLinkStyle
-                ? 'transparent'
-                : isSecondary
-                ? 'var(--theme-btn-secondary-bg, transparent)'
-                : isCustom
-                ? (props.buttonBackground || props.buttonColor || 'var(--theme-btn-primary-bg, #000000)')
-                : 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #000000))',
-              color: isCustom
-                ? (props.buttonTextColor || '#ffffff')
-                : isLinkStyle
-                ? 'var(--theme-brand-link, var(--theme-brand-primary, #000000))'
-                : isSecondary
-                ? 'var(--theme-btn-secondary-text, inherit)'
-                : 'var(--theme-btn-primary-text, #ffffff)',
-              border: isSecondary ? 'var(--theme-btn-secondary-border, 1px solid currentColor)' : 'var(--theme-btn-primary-border, none)',
-              cursor: 'pointer',
-            }}
-          >
-            {props.label || 'Button'}
-          </a>
+          <div style={{ display: 'flex', justifyContent: btnJustify, width: effectiveWidthMode === 'fill' ? '100%' : 'auto' }}>
+            <a
+              href={props.link || '#'}
+              target={props.openInNewTab ? '_blank' : undefined}
+              rel={props.openInNewTab ? 'noopener noreferrer' : undefined}
+              onClick={(e) => {
+                if (isEditorInteractive) e.preventDefault();
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: resolvedBtnWidth,
+                maxWidth: '100%',
+                boxSizing: 'border-box',
+                padding: btnPad,
+                borderRadius: `${props.borderRadius ?? 6}px`,
+                textDecoration: isLinkStyle ? 'underline' : 'none',
+                fontWeight: 600,
+                fontSize: btnFontSize,
+                backgroundColor: isLinkStyle || isOutline
+                  ? 'transparent'
+                  : isSecondary
+                  ? 'var(--theme-btn-secondary-bg, rgba(148, 163, 184, 0.14))'
+                  : isCustom
+                  ? (props.buttonBackground || props.buttonColor || '#2563eb')
+                  : 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #000000))',
+                color: isCustom
+                  ? (props.buttonTextColor || '#ffffff')
+                  : isLinkStyle
+                  ? 'var(--theme-brand-link, var(--theme-brand-primary, #000000))'
+                  : isSecondary || isOutline
+                  ? 'var(--theme-btn-secondary-text, inherit)'
+                  : 'var(--theme-btn-primary-text, #ffffff)',
+                border: isOutline
+                  ? '1px solid currentColor'
+                  : isSecondary
+                  ? 'var(--theme-btn-secondary-border, 1px solid rgba(148, 163, 184, 0.35))'
+                  : isCustom && props.buttonBorderColor
+                  ? `1px solid ${props.buttonBorderColor}`
+                  : isLinkStyle
+                  ? 'none'
+                  : 'var(--theme-btn-primary-border, none)',
+                cursor: 'pointer',
+              }}
+            >
+              {props.label || 'Button'}
+            </a>
+          </div>
         );
         }
 
       case 'social-links': {
         const platforms = (props.platforms || []).filter((p: any) => p.enabled);
+        const variant = props.variant || 'minimal';
+        const iconSize = props.iconSize || 18;
+        const badgeDim = iconSize + 16;
+        const isMinimal = variant === 'minimal';
+        const badgeBg = variant === 'circle' || variant === 'square'
+          ? (props.bgColor || 'rgba(148, 163, 184, 0.16)')
+          : 'transparent';
+        const badgeBorder = variant === 'outline'
+          ? `1px solid ${props.bgColor || 'rgba(148, 163, 184, 0.45)'}`
+          : 'none';
+        const badgeRadius = variant === 'circle' ? '50%' : variant === 'square' || variant === 'outline' ? '8px' : '0px';
         return (
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: `${props.gap ?? 14}px`,
+              flexWrap: 'wrap',
+              gap: `${props.gap ?? 12}px`,
               justifyContent: props.alignment === 'center' ? 'center' : props.alignment === 'right' ? 'flex-end' : 'flex-start',
+              width: effectiveWidthMode === 'fill' ? '100%' : 'auto',
             }}
           >
             {platforms.map((p: any, idx: number) => (
@@ -1524,27 +1615,36 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                 href={p.url || '#'}
                 target="_blank"
                 rel="noopener noreferrer"
+                aria-label={p.platform}
                 onClick={(e) => {
                   if (isEditorInteractive) e.preventDefault();
                 }}
                 style={{
-              color: props.color || 'inherit',
-                  opacity: 0.75,
+                  color: props.color || 'inherit',
+                  opacity: 0.8,
+                  width: isMinimal ? undefined : `${badgeDim}px`,
+                  height: isMinimal ? undefined : `${badgeDim}px`,
+                  borderRadius: badgeRadius,
+                  backgroundColor: badgeBg,
+                  border: badgeBorder,
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   transition: 'all 0.15s ease',
+                  boxSizing: 'border-box',
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.opacity = '1';
                   e.currentTarget.style.transform = 'translateY(-1px)';
+                  if (props.hoverColor) e.currentTarget.style.color = props.hoverColor;
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.opacity = '0.75';
+                  e.currentTarget.style.opacity = '0.8';
                   e.currentTarget.style.transform = 'none';
+                  e.currentTarget.style.color = props.color || 'inherit';
                 }}
               >
-                <SocialIconRenderer platform={p.platform} size={props.iconSize || 18} />
+                <SocialIconRenderer platform={p.platform} size={iconSize} />
               </a>
             ))}
           </div>
@@ -1583,6 +1683,8 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
               flexWrap: 'wrap',
               gap: `${props.gap ?? 8}px`,
               width: effectiveWidthMode === 'fill' ? '100%' : 'auto',
+              filter: props.grayscale ? 'grayscale(100%)' : undefined,
+              opacity: props.grayscale ? 0.8 : 1,
             }}
           >
             {methods.map((m: any, idx: number) => (
@@ -1625,15 +1727,19 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
         const gap = props.gap ?? 10;
         const fontSize = props.fontSize || 13;
         const showIcons = props.showIcons !== false;
+        const isHoriz = props.layout === 'horizontal';
+        const align = props.alignment || 'left';
+        const justify = align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start';
+        const iconColor = props.iconColor || undefined;
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: `${gap}px`, width: '100%' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: `${gap}px`, width: '100%', textAlign: align, color: props.color || 'inherit' }}>
             {props.heading && (
               <h4
                 style={{
-                  margin: '0 0 4px 0',
+                  margin: '0 0 2px 0',
                   fontSize: '14px',
                   fontWeight: 700,
-                  color: 'inherit',
+                  color: props.headingColor || 'inherit',
                   textTransform: 'uppercase',
                   letterSpacing: '0.04em',
                 }}
@@ -1641,42 +1747,53 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                 {props.heading}
               </h4>
             )}
-            {props.address && (
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: `${fontSize}px`, opacity: 0.85, lineHeight: 1.4 }}>
-                {showIcons && <MapPin size={15} style={{ flexShrink: 0, marginTop: '2px', opacity: 0.7 }} />}
-                <span>{props.address}</span>
-              </div>
-            )}
-            {props.phone && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: `${fontSize}px`, opacity: 0.85 }}>
-                {showIcons && <Phone size={15} style={{ flexShrink: 0, opacity: 0.7 }} />}
-                <a
-                  href={`tel:${props.phone.replace(/[^+\d]/g, '')}`}
-                  onClick={(e) => { if (isEditorInteractive) e.preventDefault(); }}
-                  style={{ color: 'inherit', textDecoration: 'none' }}
-                >
-                  {props.phone}
-                </a>
-              </div>
-            )}
-            {props.email && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: `${fontSize}px`, opacity: 0.85 }}>
-                {showIcons && <Mail size={15} style={{ flexShrink: 0, opacity: 0.7 }} />}
-                <a
-                  href={`mailto:${props.email}`}
-                  onClick={(e) => { if (isEditorInteractive) e.preventDefault(); }}
-                  style={{ color: 'inherit', textDecoration: 'none' }}
-                >
-                  {props.email}
-                </a>
-              </div>
-            )}
-            {props.hours && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: `${fontSize}px`, opacity: 0.85 }}>
-                {showIcons && <Clock size={15} style={{ flexShrink: 0, opacity: 0.7 }} />}
-                <span>{props.hours}</span>
-              </div>
-            )}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: isHoriz ? 'row' : 'column',
+                flexWrap: isHoriz ? 'wrap' : 'nowrap',
+                gap: `${gap}px`,
+                justifyContent: justify,
+                alignItems: isHoriz ? 'center' : (align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start'),
+              }}
+            >
+              {props.address && (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: `${fontSize}px`, opacity: props.color ? 1 : 0.85, lineHeight: 1.4 }}>
+                  {showIcons && <MapPin size={15} style={{ flexShrink: 0, marginTop: '2px', color: iconColor, opacity: iconColor ? 1 : 0.7 }} />}
+                  <span>{props.address}</span>
+                </div>
+              )}
+              {props.phone && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: `${fontSize}px`, opacity: props.color ? 1 : 0.85 }}>
+                  {showIcons && <Phone size={15} style={{ flexShrink: 0, color: iconColor, opacity: iconColor ? 1 : 0.7 }} />}
+                  <a
+                    href={`tel:${props.phone.replace(/[^+\d]/g, '')}`}
+                    onClick={(e) => { if (isEditorInteractive) e.preventDefault(); }}
+                    style={{ color: 'inherit', textDecoration: 'none' }}
+                  >
+                    {props.phone}
+                  </a>
+                </div>
+              )}
+              {props.email && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: `${fontSize}px`, opacity: props.color ? 1 : 0.85 }}>
+                  {showIcons && <Mail size={15} style={{ flexShrink: 0, color: iconColor, opacity: iconColor ? 1 : 0.7 }} />}
+                  <a
+                    href={`mailto:${props.email}`}
+                    onClick={(e) => { if (isEditorInteractive) e.preventDefault(); }}
+                    style={{ color: 'inherit', textDecoration: 'none' }}
+                  >
+                    {props.email}
+                  </a>
+                </div>
+              )}
+              {props.hours && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: `${fontSize}px`, opacity: props.color ? 1 : 0.85 }}>
+                  {showIcons && <Clock size={15} style={{ flexShrink: 0, color: iconColor, opacity: iconColor ? 1 : 0.7 }} />}
+                  <span>{props.hours}</span>
+                </div>
+              )}
+            </div>
           </div>
         );
       }
@@ -1684,6 +1801,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
       case 'trust-badge': {
         const badges = (props.badges || []).filter((b: any) => b.enabled !== false);
         const isHoriz = props.layout !== 'vertical';
+        const cardStyle = props.cardStyle || 'bordered';
         const justify =
           props.alignment === 'center'
             ? 'center'
@@ -1692,19 +1810,24 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
             : 'flex-start';
 
         const getTrustIcon = (iconName: string) => {
+          const ic = props.iconColor;
           switch (iconName) {
             case 'shield':
-              return <ShieldCheck size={18} style={{ color: '#10b981', flexShrink: 0 }} />;
+              return <ShieldCheck size={18} style={{ color: ic || '#10b981', flexShrink: 0 }} />;
             case 'check':
-              return <CheckCircle2 size={18} style={{ color: 'var(--theme-brand-primary, #000000)', flexShrink: 0 }} />;
+              return <CheckCircle2 size={18} style={{ color: ic || '#2563eb', flexShrink: 0 }} />;
             case 'truck':
-              return <Truck size={18} style={{ color: '#f59e0b', flexShrink: 0 }} />;
+              return <Truck size={18} style={{ color: ic || '#f59e0b', flexShrink: 0 }} />;
             case 'headphones':
-              return <Headphones size={18} style={{ color: '#8b5cf6', flexShrink: 0 }} />;
+              return <Headphones size={18} style={{ color: ic || '#8b5cf6', flexShrink: 0 }} />;
             case 'return':
-              return <RotateCcw size={18} style={{ color: '#06b6d4', flexShrink: 0 }} />;
+              return <RotateCcw size={18} style={{ color: ic || '#06b6d4', flexShrink: 0 }} />;
+            case 'lock':
+              return <LockKeyhole size={18} style={{ color: ic || '#10b981', flexShrink: 0 }} />;
+            case 'star':
+              return <Star size={18} style={{ color: ic || '#f59e0b', flexShrink: 0 }} />;
             default:
-              return <ShieldCheck size={18} style={{ color: '#10b981', flexShrink: 0 }} />;
+              return <ShieldCheck size={18} style={{ color: ic || '#10b981', flexShrink: 0 }} />;
           }
         };
 
@@ -1714,10 +1837,11 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
               display: 'flex',
               flexDirection: isHoriz ? 'row' : 'column',
               flexWrap: 'wrap',
-              gap: `${props.gap ?? 16}px`,
-              alignItems: 'center',
+              gap: `${props.gap ?? 12}px`,
+              alignItems: isHoriz ? 'center' : (props.alignment === 'center' ? 'center' : props.alignment === 'right' ? 'flex-end' : 'flex-start'),
               justifyContent: justify,
               width: effectiveWidthMode === 'fill' ? '100%' : 'auto',
+              color: props.textColor || 'inherit',
             }}
           >
             {badges.map((b: any, idx: number) => (
@@ -1727,20 +1851,20 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '10px',
-                  padding: '8px 12px',
+                  padding: cardStyle === 'clean' ? '4px 0' : '8px 12px',
                   borderRadius: '8px',
-                  backgroundColor: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid rgba(226, 232, 240, 0.15)',
+                  backgroundColor: cardStyle === 'clean' ? 'transparent' : (props.cardBg || (cardStyle === 'subtle' ? 'rgba(148, 163, 184, 0.1)' : 'rgba(148, 163, 184, 0.06)')),
+                  border: cardStyle === 'bordered' ? `1px solid ${props.borderColor || 'rgba(148, 163, 184, 0.28)'}` : 'none',
                   minWidth: 0,
                 }}
               >
                 {getTrustIcon(b.icon)}
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 700, lineHeight: 1.2, color: 'inherit' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 700, lineHeight: 1.25, color: 'inherit' }}>
                     {b.title}
                   </span>
                   {b.subtitle && (
-                    <span style={{ fontSize: '11px', opacity: 0.7, lineHeight: 1.2, color: 'inherit' }}>
+                    <span style={{ fontSize: '11px', opacity: 0.7, lineHeight: 1.25, color: 'inherit' }}>
                       {b.subtitle}
                     </span>
                   )}
@@ -1753,6 +1877,10 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
 
       case 'app-download': {
         const isRow = props.layout !== 'column';
+        const badgeStyle = props.badgeStyle || 'dark';
+        const badgeBg = badgeStyle === 'light' ? '#ffffff' : badgeStyle === 'outline' ? 'transparent' : '#000000';
+        const badgeText = badgeStyle === 'dark' ? '#ffffff' : (props.color || '#0f172a');
+        const badgeBorder = badgeStyle === 'outline' ? '1px solid currentColor' : badgeStyle === 'light' ? '1px solid #cbd5e1' : 'none';
         const justify =
           props.alignment === 'center'
             ? 'center'
@@ -1767,7 +1895,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                   margin: 0,
                   fontSize: '14px',
                   fontWeight: 700,
-                  color: 'inherit',
+                  color: props.headingColor || 'inherit',
                   textAlign: props.alignment || 'left',
                 }}
               >
@@ -1779,7 +1907,8 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                 style={{
                   margin: 0,
                   fontSize: '12px',
-                  opacity: 0.75,
+                  color: props.color || 'inherit',
+                  opacity: props.color ? 1 : 0.75,
                   textAlign: props.alignment || 'left',
                 }}
               >
@@ -1793,7 +1922,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                 flexWrap: 'wrap',
                 gap: `${props.gap ?? 10}px`,
                 justifyContent: justify,
-                alignItems: 'center',
+                alignItems: isRow ? 'center' : (props.alignment === 'center' ? 'center' : props.alignment === 'right' ? 'flex-end' : 'flex-start'),
               }}
             >
               {props.showApple !== false && (
@@ -1806,10 +1935,11 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                     gap: '10px',
                     padding: '8px 14px',
                     borderRadius: '8px',
-                    backgroundColor: '#000000',
-                    color: '#ffffff',
+                    backgroundColor: badgeBg,
+                    color: badgeText,
+                    border: badgeBorder,
                     textDecoration: 'none',
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+                    boxShadow: badgeStyle === 'outline' ? 'none' : '0 2px 4px rgba(0,0,0,0.08)',
                   }}
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -1835,10 +1965,11 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                     gap: '10px',
                     padding: '8px 14px',
                     borderRadius: '8px',
-                    backgroundColor: '#000000',
-                    color: '#ffffff',
+                    backgroundColor: badgeBg,
+                    color: badgeText,
+                    border: badgeBorder,
                     textDecoration: 'none',
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+                    boxShadow: badgeStyle === 'outline' ? 'none' : '0 2px 4px rgba(0,0,0,0.08)',
                   }}
                 >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -1866,6 +1997,20 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
             : props.alignment === 'right'
             ? 'flex-end'
             : 'flex-start';
+        const pillStyle: React.CSSProperties = {
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '6px',
+          padding: '6px 12px',
+          borderRadius: `${props.borderRadius ?? 6}px`,
+          backgroundColor: props.bgColor || 'rgba(148, 163, 184, 0.12)',
+          border: `1px solid ${props.borderColor || 'rgba(148, 163, 184, 0.35)'}`,
+          color: props.textColor || 'inherit',
+          fontSize: '12px',
+          fontWeight: 600,
+          cursor: isEditorInteractive ? 'pointer' : 'default',
+          userSelect: 'none',
+        };
         return (
           <div
             style={{
@@ -1878,42 +2023,14 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
             }}
           >
             {props.showCountry !== false && (
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 12px',
-                  borderRadius: '6px',
-                  backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid rgba(226, 232, 240, 0.2)',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: isEditorInteractive ? 'pointer' : 'default',
-                  userSelect: 'none',
-                }}
-              >
+              <div style={pillStyle}>
                 <Globe size={14} style={{ opacity: 0.8 }} />
                 <span>{props.currentCountry || 'United States (USD $)'}</span>
                 <ChevronDown size={12} style={{ opacity: 0.6 }} />
               </div>
             )}
             {props.showLanguage !== false && (
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 12px',
-                  borderRadius: '6px',
-                  backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid rgba(226, 232, 240, 0.2)',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: isEditorInteractive ? 'pointer' : 'default',
-                  userSelect: 'none',
-                }}
-              >
+              <div style={pillStyle}>
                 <span>{props.currentLanguage || 'English (US)'}</span>
                 <ChevronDown size={12} style={{ opacity: 0.6 }} />
               </div>
@@ -1930,27 +2047,51 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
           />
         );
 
-      case 'divider':
+      case 'divider': {
+        const divWidth = props.length !== undefined ? `${props.length}%` : (props.width || '100%');
+        const divStyle = props.style || 'solid';
+        const divAlign = props.alignment || 'center';
+        const marginLeft = divAlign === 'center' || divAlign === 'right' ? 'auto' : '0';
+        const marginRight = divAlign === 'center' || divAlign === 'left' ? 'auto' : '0';
         return (
           <hr
             style={{
-              margin: `${props.spacing ?? 12}px 0`,
+              margin: `${props.spacing ?? 12}px ${marginRight} ${props.spacing ?? 12}px ${marginLeft}`,
               border: 'none',
-              borderTop: `${props.thickness || 1}px solid ${props.color || 'rgba(226, 232, 240, 0.8)'}`,
-              width: `${props.length ?? 100}%`,
+              borderTop: `${props.thickness || 1}px ${divStyle} ${props.color || 'rgba(148, 163, 184, 0.45)'}`,
+              width: divWidth,
             }}
           />
         );
+      }
 
-      case 'spacer':
+      case 'spacer': {
+        const desktopH = props.size ?? props.height ?? 32;
+        const spacerH = isMobile
+          ? (props.responsiveSize?.mobile ?? Math.round(desktopH * 0.5))
+          : isTablet
+            ? (props.responsiveSize?.tablet ?? Math.round(desktopH * 0.75))
+            : desktopH;
         return (
           <div
+            aria-hidden="true"
             style={{
-              height: `${props.height || 24}px`,
+              height: `${spacerH}px`,
               width: '100%',
+              display: isEditorInteractive ? 'flex' : 'block',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#94a3b8',
+              fontSize: 10,
+              fontFamily: 'monospace',
+              border: isEditorInteractive && (isSelected || isLeafHovered) ? '1px dashed #93c5fd' : undefined,
+              backgroundColor: isEditorInteractive && isSelected ? 'rgba(37, 99, 235, 0.04)' : undefined,
             }}
-          />
+          >
+            {isEditorInteractive && (isSelected || isLeafHovered) ? `${spacerH}px` : null}
+          </div>
         );
+      }
 
       default:
         return null;
@@ -2140,6 +2281,16 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
               filter: footerImageBlurPx > 0 ? `blur(${footerImageBlurPx}px)` : undefined,
             }}
           />
+          {styling?.bgOverlayEnabled && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                backgroundColor: styling.bgOverlayColor || '#0f172a',
+                opacity: Math.max(0, Math.min(95, styling.bgOverlayOpacity ?? 45)) / 100,
+              }}
+            />
+          )}
         </div>
       )}
       <div

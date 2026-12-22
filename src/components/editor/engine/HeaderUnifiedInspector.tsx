@@ -3355,76 +3355,187 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                 onChange={(v) => updateHeaderSettings({ stickyHeader: v, scrollBehavior: v ? 'sticky' : 'static' })}
               />
 
-              {/* Scroll Appearance Controls when Transparent / Overlay Hero / Sticky */}
-              {(currentVariantKey === 'transparent' || Boolean(resolvedRow.layout?.overlayHero)) && activeDevice !== 'mobile' && currentVariantKey !== 'side-rail' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '4px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Overlay Text &amp; Icons</span>
-                    <ColorPickerPopover
-                      value={resolvedRow.styling?.overlayTextColor || 'inherit'}
-                      allowInherit
-                      inheritValue={resolvedRow.styling?.textColor || '#0f172a'}
-                      onChange={(c) => updateRowStyling({ overlayTextColor: c === 'inherit' ? '' : c })}
-                    />
-                  </div>
-                  <div>
-                    <RailFieldLabel label="On Scroll Appearance" />
-                    <RailSegmented
-                      value={resolvedRow.styling?.transparentScrollBehavior || 'blur'}
-                      onChange={(v) => updateRowStyling({ transparentScrollBehavior: v })}
-                      options={[
-                        { label: 'Blur', value: 'blur' },
-                        { label: 'Solid', value: 'solid' },
-                        { label: 'Transparent', value: 'transparent' },
-                      ]}
-                    />
-                  </div>
-                  <RailToggleRow
-                    label="Preview Scrolled State"
-                    checked={Boolean(resolvedRow.styling?.previewScrolled)}
-                    onChange={(v) => updateRowStyling({ previewScrolled: v })}
-                  />
-                  {(resolvedRow.styling?.transparentScrollBehavior || 'blur') === 'blur' && (
+              {/* Floating Pill Geometry (shown when Variant = Floating OR Float on Scroll is ON) */}
+              {activeDevice !== 'mobile' &&
+                currentVariantKey !== 'side-rail' &&
+                (currentVariantKey === 'floating' || Boolean(resolvedRow.styling?.floatOnScroll)) && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '12px',
+                      padding: '12px',
+                      borderRadius: '8px',
+                      backgroundColor: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                    }}
+                  >
+                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Floating Spacing
+                    </span>
                     <div>
-                      <RailFieldLabel label="Blur Strength" valueLabel={`${resolvedRow.styling?.scrolledBlurPx ?? 16}px`} />
+                      <RailFieldLabel
+                        label="Top Padding"
+                        valueLabel={`${resolvedRow.styling?.floatingTopOffset ?? 16}px`}
+                      />
                       <input
                         type="range"
                         min={4}
-                        max={32}
-                        value={resolvedRow.styling?.scrolledBlurPx ?? 16}
-                        onChange={(e) => updateRowStyling({ scrolledBlurPx: Number(e.target.value) })}
+                        max={48}
+                        value={resolvedRow.styling?.floatingTopOffset ?? 16}
+                        onChange={(e) => updateRowStyling({ floatingTopOffset: Number(e.target.value) })}
                         style={{ width: '100%', accentColor: '#2563eb' }}
                       />
                     </div>
-                  )}
-                  {(resolvedRow.styling?.transparentScrollBehavior || 'blur') !== 'transparent' && (
-                    <>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Scrolled Background</span>
-                        <ColorPickerPopover
-                          value={resolvedRow.styling?.scrolledBgColor || 'inherit'}
-                          allowInherit
-                          inheritValue={
-                            (resolvedRow.styling?.transparentScrollBehavior || 'blur') === 'solid'
-                              ? '#ffffff'
-                              : 'rgba(255, 255, 255, 0.82)'
-                          }
-                          onChange={(c) => updateRowStyling({ scrolledBgColor: c === 'inherit' ? '' : c })}
+                    <div>
+                      <RailFieldLabel
+                        label="Side Inset"
+                        valueLabel={`${resolvedRow.styling?.floatingSideInset ?? 20}px`}
+                      />
+                      <input
+                        type="range"
+                        min={0}
+                        max={64}
+                        value={resolvedRow.styling?.floatingSideInset ?? 20}
+                        onChange={(e) => updateRowStyling({ floatingSideInset: Number(e.target.value) })}
+                        style={{ width: '100%', accentColor: '#2563eb' }}
+                      />
+                    </div>
+                    <div>
+                      <RailFieldLabel label="Corner Shape" />
+                      <RailSegmented
+                        value={String(resolvedRow.styling?.floatingRadius ?? 9999)}
+                        onChange={(v) => updateRowStyling({ floatingRadius: Number(v) })}
+                        options={[
+                          { label: 'Rounded', value: '16' },
+                          { label: 'Soft', value: '24' },
+                          { label: 'Pill', value: '9999' },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                )}
+
+              {/* Scroll Behavior Controls: Shrink on Scroll, Float on Scroll, Preview & Appearance */}
+              {currentVariantKey !== 'side-rail' &&
+                (headerSettings.stickyHeader !== false ||
+                  currentVariantKey === 'transparent' ||
+                  Boolean(resolvedRow.layout?.overlayHero)) && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '4px' }}>
+                    {headerSettings.stickyHeader !== false && (
+                      <>
+                        <RailToggleRow
+                          label="Shrink on Scroll"
+                          description="Compress header height smoothly when scrolling"
+                          checked={Boolean(resolvedRow.styling?.shrinkOnScroll ?? headerSettings.shrinkOnScroll)}
+                          onChange={(v) => {
+                            updateRowStyling({ shrinkOnScroll: v });
+                            updateHeaderSettings({ shrinkOnScroll: v });
+                          }}
                         />
-                      </div>
+                        {Boolean(resolvedRow.styling?.shrinkOnScroll ?? headerSettings.shrinkOnScroll) && (
+                          <div>
+                            <RailFieldLabel
+                              label="Scrolled Height"
+                              valueLabel={`${resolvedRow.styling?.scrolledHeight ?? headerSettings.scrolledHeight ?? 52}px`}
+                            />
+                            <input
+                              type="range"
+                              min={38}
+                              max={96}
+                              value={resolvedRow.styling?.scrolledHeight ?? headerSettings.scrolledHeight ?? 52}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                updateRowStyling({ scrolledHeight: val });
+                                updateHeaderSettings({ scrolledHeight: val });
+                              }}
+                              style={{ width: '100%', accentColor: '#2563eb' }}
+                            />
+                          </div>
+                        )}
+                        {activeDevice !== 'mobile' && currentVariantKey !== 'floating' && (
+                          <RailToggleRow
+                            label="Float on Scroll"
+                            description="Transform into a floating pill header while scrolling"
+                            checked={Boolean(resolvedRow.styling?.floatOnScroll)}
+                            onChange={(v) => updateRowStyling({ floatOnScroll: v })}
+                          />
+                        )}
+                      </>
+                    )}
+
+                    <RailToggleRow
+                      label="Preview Scrolled State"
+                      description="Preview scrolled height, float, blur, border & shadow"
+                      checked={Boolean(resolvedRow.styling?.previewScrolled)}
+                      onChange={(v) => updateRowStyling({ previewScrolled: v })}
+                    />
+
+                    {(currentVariantKey === 'transparent' || Boolean(resolvedRow.layout?.overlayHero)) && activeDevice !== 'mobile' && (
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Scrolled Text & Icons</span>
+                        <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Overlay Text &amp; Icons</span>
                         <ColorPickerPopover
-                          value={resolvedRow.styling?.scrolledTextColor || 'inherit'}
+                          value={resolvedRow.styling?.overlayTextColor || 'inherit'}
                           allowInherit
                           inheritValue={resolvedRow.styling?.textColor || '#0f172a'}
-                          onChange={(c) => updateRowStyling({ scrolledTextColor: c === 'inherit' ? '' : c })}
+                          onChange={(c) => updateRowStyling({ overlayTextColor: c === 'inherit' ? '' : c })}
                         />
                       </div>
-                    </>
-                  )}
-                </div>
-              )}
+                    )}
+
+                    <div>
+                      <RailFieldLabel label="On Scroll Appearance" />
+                      <RailSegmented
+                        value={resolvedRow.styling?.transparentScrollBehavior || 'blur'}
+                        onChange={(v) => updateRowStyling({ transparentScrollBehavior: v })}
+                        options={[
+                          { label: 'Blur', value: 'blur' },
+                          { label: 'Solid', value: 'solid' },
+                          { label: 'Transparent', value: 'transparent' },
+                        ]}
+                      />
+                    </div>
+                    {(resolvedRow.styling?.transparentScrollBehavior || 'blur') === 'blur' && (
+                      <div>
+                        <RailFieldLabel label="Blur Strength" valueLabel={`${resolvedRow.styling?.scrolledBlurPx ?? 16}px`} />
+                        <input
+                          type="range"
+                          min={4}
+                          max={32}
+                          value={resolvedRow.styling?.scrolledBlurPx ?? 16}
+                          onChange={(e) => updateRowStyling({ scrolledBlurPx: Number(e.target.value) })}
+                          style={{ width: '100%', accentColor: '#2563eb' }}
+                        />
+                      </div>
+                    )}
+                    {(resolvedRow.styling?.transparentScrollBehavior || 'blur') !== 'transparent' && (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Scrolled Background</span>
+                          <ColorPickerPopover
+                            value={resolvedRow.styling?.scrolledBgColor || 'inherit'}
+                            allowInherit
+                            inheritValue={
+                              (resolvedRow.styling?.transparentScrollBehavior || 'blur') === 'solid'
+                                ? '#ffffff'
+                                : 'rgba(255, 255, 255, 0.82)'
+                            }
+                            onChange={(c) => updateRowStyling({ scrolledBgColor: c === 'inherit' ? '' : c })}
+                          />
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Scrolled Text & Icons</span>
+                          <ColorPickerPopover
+                            value={resolvedRow.styling?.scrolledTextColor || 'inherit'}
+                            allowInherit
+                            inheritValue={resolvedRow.styling?.textColor || '#0f172a'}
+                            onChange={(c) => updateRowStyling({ scrolledTextColor: c === 'inherit' ? '' : c })}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
 
               {/* Navigation Position hidden on Mobile because Navigation lives in Menubar Drawer */}
               {activeDevice !== 'mobile' && (
@@ -3612,7 +3723,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
               ]}
             />
           </div>
-          {(resolvedRow.styling?.sticky !== false || Boolean(resolvedRow.layout?.overlayHero)) && (
+          {(headerSettings.stickyHeader !== false || Boolean(resolvedRow.layout?.overlayHero)) && (
             <>
               <RailToggleRow
                 label="Scrolled Bottom Border"

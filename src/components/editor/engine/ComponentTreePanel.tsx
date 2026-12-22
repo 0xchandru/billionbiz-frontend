@@ -8,7 +8,7 @@
 // - Clean anchored inline "+ Add section" popover below items
 // ============================================================
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -274,6 +274,109 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
   });
   const [dragState, setDragState] = useState<{ rowId: string; elementId: string } | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
+  const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  // Auto-expand ancestor row, zone, and nested groups whenever a header block is selected (e.g. from preview click)
+  useEffect(() => {
+    if (
+      (selectedTarget.type !== 'row' && selectedTarget.type !== 'element') ||
+      selectedTarget.editorType !== 'header'
+    ) {
+      return;
+    }
+    const targetRowId = selectedTarget.rowId;
+    if (!targetRowId) return;
+
+    const row = normalizedRows.find((r) => r.id === targetRowId);
+    if (!row) return;
+
+    setExpandedRowIds((prev) => (prev[row.id] ? prev : { ...prev, [row.id]: true }));
+
+    if (selectedTarget.type === 'row') {
+      requestAnimationFrame(() => {
+        rowRefs.current[row.id]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+      return;
+    }
+
+    if (selectedTarget.type === 'element') {
+      const targetElId = selectedTarget.elementId;
+      const targetElType = selectedTarget.elementType;
+
+      // Menubar or any of its virtual drawer child blocks
+      if (
+        targetElType === 'menubar' ||
+        targetElType?.startsWith('menubar-') ||
+        targetElId === 'el-menubar' ||
+        targetElId?.startsWith('el-menubar-')
+      ) {
+        setExpandedZoneIds((prev) => (prev.menubar ? prev : { ...prev, menubar: true }));
+        return;
+      }
+
+      // Helper to recursively collect ancestor group IDs containing targetElId
+      const findGroupAncestors = (elements: HeaderElement[], targetId: string, path: string[] = []): string[] | null => {
+        for (const item of elements) {
+          if (item.id === targetId) {
+            return item.type === 'group' ? [...path, item.id] : path;
+          }
+          if (item.children?.length) {
+            const nested = findGroupAncestors(item.children, targetId, [...path, item.id]);
+            if (nested) return nested;
+          }
+        }
+        return null;
+      };
+
+      const zones: Array<'left' | 'center' | 'right'> = ['left', 'center', 'right'];
+      const arr = row.layout?.responsiveArrangement?.[activeDevice];
+      for (const z of zones) {
+        const zoneEls = arr
+          ? (arr[z] || [])
+              .map((key) =>
+                row.elements.find((e) => e.id === key) ||
+                row.elements.find((e) => e.type === key || (key === 'navigation' && e.type === 'navigation')),
+              )
+              .filter(Boolean) as HeaderElement[]
+          : row.elements.filter((e) => (e.zone || 'right') === z);
+
+        const groupPath = findGroupAncestors(zoneEls, targetElId);
+        if (groupPath) {
+          setExpandedZoneIds((prev) => (prev[z] ? prev : { ...prev, [z]: true }));
+          if (groupPath.length > 0) {
+            setExpandedGroupIds((prev) => {
+              const next = { ...prev };
+              let changed = false;
+              for (const gid of groupPath) {
+                if (!next[gid]) {
+                  next[gid] = true;
+                  changed = true;
+                }
+              }
+              return changed ? next : prev;
+            });
+          }
+          break;
+        }
+      }
+
+      // Also handle top-level (non-primary) elements that might live directly inside a row
+      const directGroupPath = findGroupAncestors(row.elements || [], targetElId);
+      if (directGroupPath && directGroupPath.length > 0) {
+        setExpandedGroupIds((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          for (const gid of directGroupPath) {
+            if (!next[gid]) {
+              next[gid] = true;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      }
+    }
+  }, [selectedTarget, normalizedRows, activeDevice]);
 
   const toggleRowExpand = (rowId: string) => {
     setExpandedRowIds((prev) => ({ ...prev, [rowId]: !(prev[rowId] ?? false) }));
@@ -289,6 +392,7 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
 
   const openRowSettings = (rowId: string) => {
     selectTarget({ type: 'row', editorType: 'header', rowId });
+    setExpandedRowIds((prev) => (prev[rowId] ? prev : { ...prev, [rowId]: true }));
     setRightSidebarOpen(true);
   };
 
@@ -300,6 +404,11 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
       elementId: el.id,
       elementType: el.type,
     });
+    if (el.type === 'group') {
+      setExpandedGroupIds((prev) => (prev[el.id] ? prev : { ...prev, [el.id]: true }));
+    } else if (el.type === 'menubar') {
+      setExpandedZoneIds((prev) => (prev.menubar ? prev : { ...prev, menubar: true }));
+    }
     setRightSidebarOpen(true);
   };
 
@@ -734,6 +843,9 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
             <div key={row.id} style={{ display: 'flex', flexDirection: 'column' }}>
               {/* Root Section Item Matching Footer Root Node */}
               <div
+                ref={(el) => {
+                  rowRefs.current[row.id] = el;
+                }}
                 onMouseEnter={() => setHoveredRowId(row.id)}
                 onMouseLeave={() => setHoveredRowId(null)}
                 onClick={() => {

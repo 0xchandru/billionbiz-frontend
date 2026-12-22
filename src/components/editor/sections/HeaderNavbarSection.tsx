@@ -364,10 +364,35 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
 
   const isOverlayActive = !isSideRail && (isTransparent || Boolean(row.layout?.overlayHero) || firstHeroExtend);
   const transparentScrollBehavior = row.styling?.transparentScrollBehavior || 'blur';
+  const isStickyEnabled = globalSettings?.stickyHeader !== false;
   const isScrollPreviewActive = isScrolled || Boolean(row.styling?.previewScrolled);
   const isOverlayScrolled = isOverlayActive && transparentScrollBehavior !== 'transparent' && isScrollPreviewActive;
 
-  const baseBgColor = isFloating
+  // On-scroll shrink & floating morphing
+  const shrinkOnScrollEnabled = Boolean(row.styling?.shrinkOnScroll ?? globalSettings?.shrinkOnScroll);
+  const isShrunk = shrinkOnScrollEnabled && isScrollPreviewActive && isStickyEnabled && !isSideRail;
+  const floatOnScrollEnabled = Boolean(row.styling?.floatOnScroll) && !isFloating && !isSideRail && device !== 'mobile';
+  const isEffectivelyFloating = !isSideRail && (isFloating || (floatOnScrollEnabled && isScrollPreviewActive && isStickyEnabled));
+  const floatingTopOffset = Math.max(0, Math.min(48, Number(row.styling?.floatingTopOffset ?? 16)));
+  const floatingSideInset = Math.max(0, Math.min(64, Number(row.styling?.floatingSideInset ?? 20)));
+  const floatingRadius = Number(row.styling?.floatingRadius ?? 9999);
+  const isFloatingRounded = isEffectivelyFloating;
+
+  // Container width honors user setting even when floating
+  const activeHeaderContainer =
+    device === 'mobile'
+      ? (row.layout?.mobileContainer || row.layout?.container || 'full')
+      : device === 'tablet'
+      ? (row.layout?.tabletContainer || row.layout?.container || 'constrained')
+      : (row.layout?.desktopContainer || row.layout?.container || 'constrained');
+  const floatingOuterMaxWidth =
+    activeHeaderContainer === 'full' || activeHeaderContainer === 'edge-to-edge'
+      ? '100%'
+      : activeHeaderContainer === 'boxed'
+      ? '1120px'
+      : '1280px';
+
+  const baseBgColor = isEffectivelyFloating
     ? (row.styling?.bgGlass ? 'rgba(255, 255, 255, 0.88)' : row.styling?.bgColor || '#ffffff')
     : row.styling?.bgColor || themeSurface;
   const rawConfiguredText = row.styling?.textColor;
@@ -381,17 +406,28 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
 
   const defaultBlurBg = heroIsDark ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.82)';
   const defaultBlurText = heroIsDark ? '#ffffff' : '#0f172a';
+  const isNonOverlayScrolled = !isOverlayActive && isScrollPreviewActive && isStickyEnabled;
+  const hasScrolledSurfaceOverride =
+    Boolean(row.styling?.scrolledBgColor) ||
+    transparentScrollBehavior === 'blur' ||
+    isNonOverlayScrolled;
 
   const effectiveBgColor = isOverlayActive
     ? !isScrollPreviewActive || transparentScrollBehavior === 'transparent'
-      ? isFloating
+      ? isEffectivelyFloating
         ? heroIsDark
-          ? 'rgba(15, 23, 42, 0.35)'
-          : 'rgba(255, 255, 255, 0.78)'
+          ? 'rgba(15, 23, 42, 0.42)'
+          : 'rgba(255, 255, 255, 0.84)'
         : 'transparent'
       : transparentScrollBehavior === 'blur'
       ? (row.styling?.scrolledBgColor || defaultBlurBg)
       : (row.styling?.scrolledBgColor || '#ffffff')
+    : isNonOverlayScrolled && hasScrolledSurfaceOverride
+    ? transparentScrollBehavior === 'transparent'
+      ? 'transparent'
+      : transparentScrollBehavior === 'blur'
+      ? (row.styling?.scrolledBgColor || (isHexDark(baseBgColor) ? 'rgba(15, 23, 42, 0.78)' : 'rgba(255, 255, 255, 0.84)'))
+      : (row.styling?.scrolledBgColor || baseBgColor)
     : baseBgColor;
 
   const effectiveTextColor = isOverlayActive
@@ -400,6 +436,8 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
       : transparentScrollBehavior === 'solid'
       ? (row.styling?.scrolledTextColor || '#0f172a')
       : (row.styling?.scrolledTextColor || defaultBlurText)
+    : isNonOverlayScrolled && row.styling?.scrolledTextColor
+    ? row.styling.scrolledTextColor
     : baseTextColor;
 
   const bgColor = effectiveBgColor;
@@ -427,33 +465,45 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
   };
 
   const effectiveBlur =
-    isOverlayScrolled && transparentScrollBehavior === 'blur'
+    (isOverlayScrolled || isNonOverlayScrolled) && transparentScrollBehavior === 'blur'
       ? `blur(${row.styling?.scrolledBlurPx ?? 16}px)`
-      : isOverlayActive && isFloating
-      ? 'blur(12px)'
-      : isFloating || row.styling?.bgGlass
-      ? 'blur(16px)'
+      : isOverlayActive && isEffectivelyFloating
+      ? `blur(${row.styling?.scrolledBlurPx ?? 12}px)`
+      : isEffectivelyFloating || row.styling?.bgGlass
+      ? `blur(${row.styling?.scrolledBlurPx ?? 16}px)`
       : undefined;
 
   const effectiveBorderBottom =
     isOverlayActive && (!isScrollPreviewActive || transparentScrollBehavior === 'transparent')
-      ? (isFloating ? `${borderWidth}px ${borderStyle} rgba(255, 255, 255, 0.28)` : 'none')
-      : isOverlayScrolled
+      ? (isEffectivelyFloating ? `${borderWidth}px ${borderStyle} rgba(255, 255, 255, 0.28)` : 'none')
+      : isOverlayScrolled || isNonOverlayScrolled
       ? (showScrolledBorder ? `${borderWidth}px ${borderStyle} ${scrolledBorderColor}` : 'none')
-      : isScrollPreviewActive && !isOverlayActive && globalSettings?.stickyHeader !== false
-      ? (showScrolledBorder ? `${borderWidth}px ${borderStyle} ${scrolledBorderColor}` : 'none')
-      : isFloating
-      ? (row.styling?.borderBottom !== false ? `${borderWidth}px ${borderStyle} ${borderColor}` : 'none')
       : row.styling?.borderBottom !== false
       ? `${borderWidth}px ${borderStyle} ${borderColor}`
       : 'none';
 
+  const floatingBorderSide = isEffectivelyFloating
+    ? (isOverlayActive && !isScrollPreviewActive
+        ? `${borderWidth}px ${borderStyle} rgba(255, 255, 255, 0.28)`
+        : isOverlayScrolled || isNonOverlayScrolled
+        ? (showScrolledBorder ? `${borderWidth}px ${borderStyle} ${scrolledBorderColor}` : 'none')
+        : row.styling?.borderBottom !== false
+        ? `${borderWidth}px ${borderStyle} ${borderColor}`
+        : 'none')
+    : 'none';
+
   const effectiveBoxShadow =
-    isFloating && (!row.styling?.shadow || row.styling?.shadow === 'none')
-      ? '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)'
-      : isOverlayScrolled || (isScrollPreviewActive && !isOverlayActive && globalSettings?.stickyHeader !== false)
-      ? resolveHeaderShadow(row.styling?.scrolledShadow || (isOverlayScrolled ? 'medium' : 'soft'))
-      : resolveHeaderShadow(row.styling?.shadow || 'none');
+    isOverlayScrolled || isNonOverlayScrolled
+      ? (row.styling?.scrolledShadow
+          ? resolveHeaderShadow(row.styling.scrolledShadow)
+          : isEffectivelyFloating
+          ? '0 14px 32px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.06)'
+          : resolveHeaderShadow(isOverlayScrolled ? 'medium' : 'soft'))
+      : row.styling?.shadow && row.styling.shadow !== 'none'
+      ? resolveHeaderShadow(row.styling.shadow)
+      : isEffectivelyFloating
+      ? '0 12px 28px -6px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06)'
+      : 'none';
 
   const editableCls = isEditorInteractive ? styles.elementEditable : '';
   const handleHoverEnter = (id: string) => {
@@ -475,13 +525,23 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
     : device === 'tablet'
       ? row.layout?.tabletHeight
       : row.layout?.desktopHeight;
-  const height = `${responsiveHeight || row.layout?.height || 64}px`;
+  const baseHeightPx = Number(responsiveHeight || row.layout?.height || 64);
+  const configuredScrolledHeight = Number(
+    row.styling?.scrolledHeight ?? globalSettings?.scrolledHeight ?? Math.max(44, baseHeightPx - 16),
+  );
+  const effectiveHeightPx = isShrunk
+    ? Math.max(38, Math.min(baseHeightPx, configuredScrolledHeight))
+    : baseHeightPx;
+  const height = `${effectiveHeightPx}px`;
   const horizontalPadding =
     device === 'mobile'
       ? (row.layout?.mobilePaddingX ?? row.layout?.responsivePadding?.mobile?.left ?? 12)
       : device === 'tablet'
       ? (row.layout?.tabletPaddingX ?? row.layout?.responsivePadding?.tablet?.left ?? 20)
       : (row.layout?.desktopPaddingX ?? row.layout?.responsivePadding?.desktop?.left ?? row.layout?.paddingX ?? 24);
+  const effectiveHorizontalPadding = isEffectivelyFloating
+    ? Math.max(16, horizontalPadding)
+    : horizontalPadding;
 
   const renderSearch = () => {
     if (!searchEl || searchEl.isVisible === false) return null;
@@ -2053,75 +2113,99 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
 
   // ── STANDARD / FLOATING / TRANSPARENT NAVBAR (OR CUSTOM SECTION) ──
   const isCustomRow = row.type === 'custom-section' || row.type === 'custom-row' || row.type === 'header-row';
+  const transitionCss =
+    globalSettings.transitions === 'none'
+      ? 'none'
+      : `all ${globalSettings.transitionDuration || 220}ms ${globalSettings.transitionEasing || 'cubic-bezier(0.16, 1, 0.3, 1)'}`;
 
   return (
     <>
-      <header
-        ref={headerRef}
-        id={`header-row-${row.id}`}
-        data-header-row-id={row.id}
-        data-header-row-type={row.type}
-        className={`${styles.headerRow} ${isEditorInteractive ? styles.headerRowEditable : ''} ${
-          isRowSelected && isEditingHeader ? styles.headerRowSelected : ''
-        } ${rowHovered && !isRowSelected && isEditingHeader ? styles.headerRowHovered : ''}`}
-        onClick={handleRowClick}
-        onMouseEnter={() => isEditorInteractive && setRowHovered(true)}
-        onMouseLeave={() => isEditorInteractive && setRowHovered(false)}
+      <div
         style={{
-          backgroundColor: effectiveBgColor,
-          color: effectiveTextColor,
-          minHeight: height,
-          backdropFilter: effectiveBlur,
-          WebkitBackdropFilter: effectiveBlur,
-          borderBottom: effectiveBorderBottom,
-          borderTop: isFloating ? (isOverlayActive && !isScrollPreviewActive ? '1px solid rgba(255, 255, 255, 0.28)' : '1px solid rgba(226, 232, 240, 0.85)') : 'none',
-          borderLeft: isFloating ? (isOverlayActive && !isScrollPreviewActive ? '1px solid rgba(255, 255, 255, 0.28)' : '1px solid rgba(226, 232, 240, 0.85)') : 'none',
-          borderRight: isFloating ? (isOverlayActive && !isScrollPreviewActive ? '1px solid rgba(255, 255, 255, 0.28)' : '1px solid rgba(226, 232, 240, 0.85)') : 'none',
-          borderRadius: isFloating ? '9999px' : row.styling?.radius ? `${row.styling.radius}px` : 0,
-          boxShadow: effectiveBoxShadow,
-          maxWidth: isFloating ? 'min(1240px, calc(100% - 32px))' : '100%',
-          marginTop: isFloating ? '14px' : 0,
-          marginBottom: isFloating ? '14px' : 0,
-          marginLeft: isFloating ? 'auto' : 0,
-          marginRight: isFloating ? 'auto' : 0,
-          position: !isCustomRow && globalSettings?.stickyHeader !== false ? 'sticky' : 'relative',
-          top: !isCustomRow && isFloating ? '14px' : 0,
+          width: '100%',
+          boxSizing: 'border-box',
+          // Real top/bottom/side padding inside the sticky wrapper so floating headers NEVER collapse against top: 0
+          paddingTop: isEffectivelyFloating ? `${floatingTopOffset}px` : 0,
+          paddingBottom: isEffectivelyFloating ? `${Math.round(floatingTopOffset * 0.5)}px` : 0,
+          paddingLeft: isEffectivelyFloating ? `${floatingSideInset}px` : 0,
+          paddingRight: isEffectivelyFloating ? `${floatingSideInset}px` : 0,
+          background: 'transparent',
+          position: !isCustomRow && isStickyEnabled ? 'sticky' : 'relative',
+          top: 0,
           zIndex: isCustomRow ? 34 : 45,
-          padding: isFloating ? '0 28px' : `0 ${horizontalPadding}px`,
-          transition: globalSettings.transitions === 'none' ? 'none' : `all ${globalSettings.transitionDuration || 220}ms ${globalSettings.transitionEasing || 'ease'}`,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
+          transition: transitionCss,
+          pointerEvents: 'none',
         }}
       >
-        <div style={{ width: '100%', minHeight: height, display: 'flex', alignItems: 'center' }}>
-          {renderNavbarLayout()}
-        </div>
-
-        {/* Navigation Row Positioned Below Main Navbar Strip */}
-        {isNavBelow && navEl?.isVisible !== false && (
-          <div
-            style={{
-              width: '100%',
-              borderTop: `1px solid ${borderColor}`,
-              padding: '8px 0',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent:
-                navEl?.props?.alignment === 'left'
-                  ? 'flex-start'
-                  : navEl?.props?.alignment === 'right'
-                  ? 'flex-end'
-                  : 'center',
-            }}
-          >
-            {renderNavigation()}
+        <header
+          ref={headerRef}
+          id={`header-row-${row.id}`}
+          data-header-row-id={row.id}
+          data-header-row-type={row.type}
+          data-header-floating={isEffectivelyFloating ? 'true' : 'false'}
+          data-header-shrunk={isShrunk ? 'true' : 'false'}
+          className={`${styles.headerRow} ${isEditorInteractive ? styles.headerRowEditable : ''} ${
+            isRowSelected && isEditingHeader ? styles.headerRowSelected : ''
+          } ${rowHovered && !isRowSelected && isEditingHeader ? styles.headerRowHovered : ''}`}
+          onClick={handleRowClick}
+          onMouseEnter={() => isEditorInteractive && setRowHovered(true)}
+          onMouseLeave={() => isEditorInteractive && setRowHovered(false)}
+          style={{
+            backgroundColor: effectiveBgColor,
+            backgroundImage,
+            backgroundSize: row.styling?.bgSize || 'cover',
+            backgroundPosition: row.styling?.bgPosition || 'center',
+            color: effectiveTextColor,
+            minHeight: height,
+            backdropFilter: effectiveBlur,
+            WebkitBackdropFilter: effectiveBlur,
+            borderBottom: effectiveBorderBottom,
+            borderTop: floatingBorderSide,
+            borderLeft: floatingBorderSide,
+            borderRight: floatingBorderSide,
+            borderRadius: isFloatingRounded ? `${floatingRadius}px` : row.styling?.radius ? `${row.styling.radius}px` : 0,
+            boxShadow: effectiveBoxShadow,
+            maxWidth: isEffectivelyFloating ? floatingOuterMaxWidth : '100%',
+            width: '100%',
+            margin: '0 auto',
+            padding: `0 ${effectiveHorizontalPadding}px`,
+            transition: transitionCss,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            pointerEvents: 'auto',
+          }}
+        >
+          <div style={{ width: '100%', minHeight: height, display: 'flex', alignItems: 'center', transition: transitionCss }}>
+            {renderNavbarLayout()}
           </div>
-        )}
-      {row.styling?.customCss ? (
-        <style id={`header-custom-css-${row.id}`} dangerouslySetInnerHTML={{ __html: row.styling.customCss }} />
-      ) : null}
-      </header>
+
+          {/* Navigation Row Positioned Below Main Navbar Strip */}
+          {isNavBelow && navEl?.isVisible !== false && (
+            <div
+              style={{
+                width: '100%',
+                borderTop: `1px solid ${borderColor}`,
+                padding: isShrunk ? '4px 0' : '8px 0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent:
+                  navEl?.props?.alignment === 'left'
+                    ? 'flex-start'
+                    : navEl?.props?.alignment === 'right'
+                    ? 'flex-end'
+                    : 'center',
+                transition: transitionCss,
+              }}
+            >
+              {renderNavigation()}
+            </div>
+          )}
+        {row.styling?.customCss ? (
+          <style id={`header-custom-css-${row.id}`} dangerouslySetInnerHTML={{ __html: row.styling.customCss }} />
+        ) : null}
+        </header>
+      </div>
 
       {/* ── MOBILE DRAWER / MENUBAR NAVIGATION (BLOCK-BASED CLICKABLE + HOVER DOTTED OUTLINE) ── */}
       {(mobileDrawerOpen || isMenubarTargetSelected || pinnedDrawerOpen) && (() => {

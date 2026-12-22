@@ -128,8 +128,9 @@ export const FooterComponentPicker: React.FC = () => {
   const parentName = parentNode ? parentNode.name : 'Footer';
 
   const items: FloatingAddPickerItem[] = useMemo(() => {
-    const allowed = FOOTER_COMPONENT_DEFS.filter((def) =>
-      def.allowedParents.includes(parentType),
+    // Hide legacy alias `link-list` from picker so users only see the unified `Column Links` block
+    const allowed = FOOTER_COMPONENT_DEFS.filter(
+      (def) => def.nodeType !== 'link-list' && def.allowedParents.includes(parentType),
     );
     const sorted = [...allowed].sort(
       (a, b) => (BLOCK_ORDER_PRIORITY[a.nodeType] ?? 99) - (BLOCK_ORDER_PRIORITY[b.nodeType] ?? 99),

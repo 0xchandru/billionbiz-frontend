@@ -28,6 +28,8 @@ import {
   Scan,
   Sparkles,
   Link,
+  List,
+  MapPin,
   Share2,
   SquareCheck,
   Mail,
@@ -42,6 +44,7 @@ import {
   Smartphone,
   Globe,
   Code,
+  FileText,
 } from 'lucide-react';
 import { useEditorContextStore } from '../../../store/editorContextStore';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
@@ -56,7 +59,10 @@ const NODE_ICON_MAP: Record<string, React.FC<{ size?: number; className?: string
   image: Image,
   logo: Scan,
   icon: Sparkles,
+  'column-links': List,
   'link-list': Link,
+  'map-preview': MapPin,
+  'policy-links': FileText,
   'social-links': Share2,
   button: SquareCheck,
   newsletter: Mail,
@@ -246,16 +252,23 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId }) => {
   // Component items display compact clean names
   let displayName = isGroup ? (node.name || 'Group') : node.name;
   if (!isGroup) {
-    if (node.nodeType === 'link-list') {
-      displayName = node.props?.heading && node.props.heading !== 'Menu' ? `Menu: ${node.props.heading}` : (node.props?.heading || 'Menu');
+    if (node.nodeType === 'column-links' || node.nodeType === 'link-list') {
+      displayName = node.props?.heading && node.props.heading !== 'Menu'
+        ? node.props.heading
+        : (node.name || 'Column Links');
+    } else if (node.nodeType === 'map-preview') {
+      displayName = node.props?.title ? `Map: ${node.props.title}` : 'Map';
+    } else if (node.nodeType === 'policy-links') {
+      displayName = 'Policy Links';
     } else if (node.nodeType === 'text') {
-      displayName = 'Text';
+      displayName = node.name && node.name !== 'Text' ? node.name : 'Text';
     } else if (node.nodeType === 'heading') {
-      displayName = node.props?.text && node.props.text !== 'Heading' ? `Heading: ${node.props.text}` : 'Heading';
+      const stripped = String(node.props?.text || '').replace(/<[^>]*>/g, '').trim();
+      displayName = stripped && stripped !== 'Heading' ? stripped : 'Heading';
     } else if (node.nodeType === 'logo') {
       displayName = 'Logo';
     } else if (node.nodeType === 'button') {
-      displayName = node.props?.label && node.props.label !== 'Button' ? `Button: ${node.props.label}` : 'Button';
+      displayName = node.props?.label && node.props.label !== 'Button' ? node.props.label : 'Button';
     } else if (node.nodeType === 'newsletter') {
       displayName = 'Newsletter';
     } else if (node.nodeType === 'social-links') {
@@ -269,7 +282,7 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId }) => {
     } else if (node.nodeType === 'spacer') {
       displayName = 'Spacer';
     } else if (node.nodeType === 'contact-info') {
-      displayName = node.props?.heading && node.props.heading !== 'Contact' ? `Contact: ${node.props.heading}` : 'Contact Info';
+      displayName = node.props?.heading && node.props.heading !== 'Contact' ? node.props.heading : 'Contact Info';
     } else if (node.nodeType === 'trust-badge') {
       displayName = 'Trust Badges';
     } else if (node.nodeType === 'app-download') {
@@ -605,19 +618,38 @@ const TreeNodeRow: React.FC<TreeNodeRowProps> = ({ node, depth, parentId }) => {
           style={{
             flex: 1,
             minWidth: 0,
-            fontSize: '14px',
+            fontSize: '13.5px',
             fontWeight: isSelected ? 600 : 500,
             color: isSelected ? '#1d4ed8' : '#0f172a',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
-            opacity: node.visible === false ? 0.5 : 1,
+            opacity: node.visible === false ? 0.45 : 1,
+            textDecoration: node.visible === false ? 'line-through' : 'none',
             pointerEvents: 'none',
           }}
           title={displayName}
         >
           {displayName}
         </span>
+        {isGroup && !isHovered && !menuOpen && (
+          <span
+            style={{
+              fontSize: '10px',
+              fontWeight: 600,
+              color: isSelected ? '#1d4ed8' : '#94a3b8',
+              backgroundColor: isSelected ? '#dbeafe' : '#f1f5f9',
+              padding: '2px 5px',
+              borderRadius: '4px',
+              letterSpacing: '0.02em',
+              textTransform: 'uppercase',
+              flexShrink: 0,
+              pointerEvents: 'none',
+            }}
+          >
+            {node.layout?.direction === 'horizontal' ? 'Row' : 'Col'}
+          </span>
+        )}
 
         {/* 4. Rightside Actions: Eye, Delete, Three-Dot (ONLY on hover or open menu) */}
         {(isHovered || menuOpen) && (
@@ -977,8 +1009,16 @@ export const FooterTreePanel: React.FC = () => {
   } = useEditorContextStore();
   const [isFooterExpanded, setIsFooterExpanded] = useState(false);
 
+  // Auto-expand the root Footer folder whenever any nested block is selected (e.g. clicked in preview)
+  useEffect(() => {
+    if (selectedFooterNodeId) {
+      setIsFooterExpanded(true);
+    }
+  }, [selectedFooterNodeId]);
+
   const selectFooterRoot = () => {
     selectFooterNode(null);
+    setIsFooterExpanded(true);
     const landingStore = useLandingEditorStore.getState();
     landingStore.setSelectedPageId('footer-global');
     landingStore.setActivePanel('pages');

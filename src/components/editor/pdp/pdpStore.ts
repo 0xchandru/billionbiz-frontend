@@ -505,8 +505,11 @@ export const usePdpStore = create<PdpStoreState>()(
         if (blockId) {
           const activeTmpl = state.getActiveTemplate();
           const ancestors = getBlockAncestorIds(activeTmpl.blocks, blockId);
-          if (ancestors.length > 0) {
-            nextExpanded = Array.from(new Set([...state.expandedBlockIds, ...ancestors]));
+          const rootSectionIds =
+            blockId !== 'section-product-info' ? ['section-product-info'] : [];
+          const toExpand = [...rootSectionIds, ...ancestors];
+          if (toExpand.length > 0) {
+            nextExpanded = Array.from(new Set([...state.expandedBlockIds, ...toExpand]));
           }
         }
         set({ selectedBlockId: blockId, expandedBlockIds: nextExpanded });

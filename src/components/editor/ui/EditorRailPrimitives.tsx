@@ -510,6 +510,13 @@ export const RailBlockRow: React.FC<{
   const [hovered, setHovered] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isSelected && rowRef.current) {
+      rowRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [isSelected]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -526,6 +533,7 @@ export const RailBlockRow: React.FC<{
 
   return (
     <div
+      ref={rowRef}
       draggable={draggable && !isLocked}
       onDragStart={isLocked ? undefined : onDragStart}
       onDragEnd={isLocked ? undefined : onDragEnd}
