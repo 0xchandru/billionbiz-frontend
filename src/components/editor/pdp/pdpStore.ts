@@ -239,7 +239,7 @@ export const usePdpStore = create<PdpStoreState>()(
       activeTemplateId: 'template-default',
       selectedProductId: 'prod-a',
       selectedBlockId: null,
-      expandedBlockIds: ['section-product-info'],
+      expandedBlockIds: [],
       activeInspectorTab: 'content',
       previewDevice: 'desktop',
       products: SAMPLE_PRODUCTS,

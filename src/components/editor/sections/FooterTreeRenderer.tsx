@@ -6,6 +6,8 @@
 // ============================================================
 
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { getEditorPath } from '../utils/editorNavigation';
 import {
   Plus,
   CheckCircle2,
@@ -1990,6 +1992,7 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
   device = 'desktop',
 }) => {
   const store = useEditorContextStore();
+  const navigate = useNavigate();
   const {
     footerTree,
     pendingFooterTree,
@@ -2047,15 +2050,45 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
 
   const activePanel = useLandingEditorStore((s) => s.activePanel);
   const selectedPageId = useLandingEditorStore((s) => s.selectedPageId);
+  const pagesNavLevel = useLandingEditorStore((s) => s.pagesNavLevel);
   const isRightSidebarOpen = useLandingEditorStore((s) => s.isRightSidebarOpen);
-  const isFooterActiveOutline =
+  const canSwitchFooter = activePanel === 'pages' && pagesNavLevel === 'page-detail';
+  const isFooterEditorActive =
     isEditorInteractive &&
     activePanel === 'pages' &&
-    selectedPageId === 'footer-global' &&
-    isRightSidebarOpen;
+    selectedPageId === 'footer-global';
+  const isFooterActiveOutline = isFooterEditorActive && isRightSidebarOpen;
 
   const isRootSelected = isFooterActiveOutline && selectedFooterNodeId === null;
-  const isRootHovered = isEditorInteractive && hoveredId === 'root';
+  const isRootHovered = (isFooterEditorActive || canSwitchFooter) && hoveredId === 'root';
+
+  const triggerFooterSwitch = (nodeId: string | null) => {
+    const landingStore = useLandingEditorStore.getState();
+    if (landingStore.activePanel !== 'pages') return;
+    const executeSelect = () => {
+      if (landingStore.selectedPageId !== 'footer-global') {
+        landingStore.navigateToPage('footer-global', 'footer-main');
+        navigate(getEditorPath('footer-global', 'footer-main'));
+        useEditorContextStore.getState().setEditorType('footer');
+      }
+      selectFooterNode(nodeId);
+      landingStore.setSelectedSectionId('footer-main');
+      landingStore.setSelectedPageId('footer-global');
+      landingStore.setActivePanel('pages');
+      landingStore.setRightSidebarOpen(true);
+    };
+
+    if (landingStore.selectedPageId !== 'footer-global' && landingStore.pagesNavLevel === 'page-detail') {
+      landingStore.requestEditorSwitch({
+        targetPageId: 'footer-global',
+        targetSectionId: 'footer-main',
+        targetName: 'Footer Editor',
+        onConfirm: executeSelect,
+      });
+      return;
+    }
+    executeSelect();
+  };
 
   if (!rootRow?.isVisible || !rootVisibleOnDevice) return null;
 
@@ -2071,7 +2104,8 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
         width: '100%',
         boxSizing: 'border-box',
         position: 'relative',
-        ...(isEditorInteractive
+        cursor: canSwitchFooter ? 'pointer' : undefined,
+        ...(isFooterEditorActive || canSwitchFooter
           ? {
               outline: isRootSelected ? '2px solid #2563eb' : isRootHovered ? '2px dashed #2563eb' : undefined,
               outlineOffset: '-2px',
@@ -2079,38 +2113,17 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
           : {}),
       }}
       onMouseOver={() => {
-        if (!isEditorInteractive) return;
+        if (!isFooterEditorActive && !canSwitchFooter) return;
         setHoveredId('root');
       }}
       onMouseOut={() => {
-        if (!isEditorInteractive) return;
+        if (!isFooterEditorActive && !canSwitchFooter) return;
         setHoveredId(null);
       }}
       onClick={(e) => {
+        if (!isFooterEditorActive && !canSwitchFooter) return;
         e.stopPropagation();
-        if (!isEditorInteractive) return;
-        const landingStore = useLandingEditorStore.getState();
-        const executeFooterRootSelect = () => {
-          selectFooterNode(null);
-          if (landingStore.selectedPageId !== 'footer-global') {
-            landingStore.navigateToPage('footer-global', 'footer-main');
-            useEditorContextStore.getState().setEditorType('footer');
-          }
-          landingStore.setSelectedSectionId('footer-main');
-          landingStore.setSelectedPageId('footer-global');
-          landingStore.setActivePanel('pages');
-          landingStore.setRightSidebarOpen(true);
-        };
-        if (landingStore.selectedPageId !== 'footer-global' && landingStore.pagesNavLevel === 'page-detail') {
-          landingStore.requestEditorSwitch({
-            targetPageId: 'footer-global',
-            targetSectionId: 'footer-main',
-            targetName: 'Footer Editor',
-            onConfirm: executeFooterRootSelect,
-          });
-          return;
-        }
-        executeFooterRootSelect();
+        triggerFooterSwitch(null);
       }}
     >
       {footerImageUrl && (
@@ -2179,34 +2192,11 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
               key={node.id}
               node={node}
               parentDirection="vertical"
-              isEditorInteractive={isEditorInteractive}
+              isEditorInteractive={isFooterEditorActive}
               device={device}
               selectedId={isFooterActiveOutline ? selectedFooterNodeId : null}
               hoveredId={hoveredId}
-              onSelect={(id) => {
-                const landingStore = useLandingEditorStore.getState();
-                const executeNodeSelect = () => {
-                  if (landingStore.selectedPageId !== 'footer-global') {
-                    landingStore.navigateToPage('footer-global', 'footer-main');
-                    useEditorContextStore.getState().setEditorType('footer');
-                  }
-                  selectFooterNode(id);
-                  landingStore.setSelectedSectionId('footer-main');
-                  landingStore.setSelectedPageId('footer-global');
-                  landingStore.setActivePanel('pages');
-                  landingStore.setRightSidebarOpen(true);
-                };
-                if (landingStore.selectedPageId !== 'footer-global' && landingStore.pagesNavLevel === 'page-detail') {
-                  landingStore.requestEditorSwitch({
-                    targetPageId: 'footer-global',
-                    targetSectionId: 'footer-main',
-                    targetName: 'Footer Editor',
-                    onConfirm: executeNodeSelect,
-                  });
-                  return;
-                }
-                executeNodeSelect();
-              }}
+              onSelect={(id) => triggerFooterSwitch(id)}
               onHover={setHoveredId}
               onAddChild={(parentId) => openFooterComponentPicker(parentId)}
             />

@@ -250,17 +250,8 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
     [headerRows],
   );
 
-  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({
-    'row-primary-nav': true,
-    'row-announcement': true,
-  });
-  const [expandedZoneIds, setExpandedZoneIds] = useState<Record<string, boolean>>({
-    left: true,
-    center: true,
-    right: true,
-    menubar: true,
-    extras: true,
-  });
+  const [expandedRowIds, setExpandedRowIds] = useState<Record<string, boolean>>({});
+  const [expandedZoneIds, setExpandedZoneIds] = useState<Record<string, boolean>>({});
   const [expandedGroupIds, setExpandedGroupIds] = useState<Record<string, boolean>>({});
   const [hoveredRowId, setHoveredRowId] = useState<string | null>(null);
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
@@ -285,15 +276,15 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
   const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
 
   const toggleRowExpand = (rowId: string) => {
-    setExpandedRowIds((prev) => ({ ...prev, [rowId]: !(prev[rowId] ?? true) }));
+    setExpandedRowIds((prev) => ({ ...prev, [rowId]: !(prev[rowId] ?? false) }));
   };
 
   const toggleZoneExpand = (zoneKey: string) => {
-    setExpandedZoneIds((prev) => ({ ...prev, [zoneKey]: !(prev[zoneKey] ?? true) }));
+    setExpandedZoneIds((prev) => ({ ...prev, [zoneKey]: !(prev[zoneKey] ?? false) }));
   };
 
   const toggleGroupExpand = (groupId: string) => {
-    setExpandedGroupIds((prev) => ({ ...prev, [groupId]: !(prev[groupId] ?? true) }));
+    setExpandedGroupIds((prev) => ({ ...prev, [groupId]: !(prev[groupId] ?? false) }));
   };
 
   const openRowSettings = (rowId: string) => {
@@ -338,7 +329,7 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
       selectedTarget.rowId === row.id &&
       selectedTarget.elementId === el.id;
     const isGroup = el.type === 'group';
-    const isExpanded = expandedGroupIds[el.id] ?? true;
+    const isExpanded = expandedGroupIds[el.id] ?? false;
     const IconComp = getElementIcon(el.type);
     const isHidden = el.isVisible === false;
     const isLockedEl = Boolean(el.isLocked);
@@ -433,7 +424,7 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
           selectedTarget.rowId === row.id &&
           selectedTarget.elementId === menubarEl.id,
       );
-    const menubarOpen = expandedZoneIds.menubar ?? true;
+    const menubarOpen = expandedZoneIds.menubar ?? false;
     const mp = menubarEl?.props || {};
     const removedDrawerItems: string[] = Array.isArray(mp.removedDrawerItems) ? mp.removedDrawerItems : [];
     // Dedicated independent Menubar items (completely decoupled from Header Navbar blocks!)
@@ -501,7 +492,7 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
         {zoneLists.map((z) => {
-          const zoneOpen = expandedZoneIds[z.key] ?? true;
+          const zoneOpen = expandedZoneIds[z.key] ?? false;
           const zoneDropKey = `${row.id}:${z.key}:header`;
 
           return (
@@ -728,7 +719,7 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
       {/* Clean Scrollable Tree Matching Footer Image 2 */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '10px 6px 24px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
         {normalizedRows.map((row) => {
-          const isExpanded = expandedRowIds[row.id] ?? true;
+          const isExpanded = expandedRowIds[row.id] ?? false;
           const isRowSelected =
             isRightSidebarOpen &&
             selectedTarget.type === 'row' &&

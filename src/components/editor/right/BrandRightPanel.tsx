@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   CheckCircle2,
   Circle,
@@ -22,6 +22,10 @@ export const BrandRightPanel: React.FC = () => {
   const { settings, theme, pages } = useSiteStore();
 
   const section = brandSection || storeBrandSection || 'store-profile';
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [section]);
   const storeName = settings.storeName || settings.siteName || 'Your Store';
   const supportEmail = settings.supportEmail || settings.contactEmail || '';
   const hasAddress = Boolean(settings.addressLine1 || settings.address);
@@ -65,6 +69,7 @@ export const BrandRightPanel: React.FC = () => {
       <RailPanelHeader title={panelTitleMap[section] || 'Brand Preview'} onClose={closeRightSidebar} />
 
       <div
+        ref={scrollRef}
         className={styles.propContent}
         style={{ padding: '20px 18px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '18px' }}
       >

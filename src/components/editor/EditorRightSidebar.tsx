@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -7913,6 +7913,31 @@ export const EditorRightSidebar: React.FC = () => {
   const [activeEditorTab, setActiveEditorTab] = useState<'content' | 'design' | 'visibility' | 'advanced' | 'abtest' | 'personalize'>('content');
   const [visibilitySectionsOpen, setVisibilitySectionsOpen] = useState({ devices: true, schedule: true, audience: true, segment: true });
 
+  // Always reset the right-rail scroll position to the top when switching blocks, sections, or tabs
+  const activeTargetKey =
+    editorStore.selectedTarget?.type === 'element'
+      ? `el:${editorStore.selectedTarget.rowId}:${editorStore.selectedTarget.elementId}`
+      : editorStore.selectedTarget?.type === 'row'
+      ? `row:${editorStore.selectedTarget.rowId}`
+      : 'none';
+
+  useEffect(() => {
+    const scrollContainers = document.querySelectorAll<HTMLElement>(
+      `.${styles.rightPanel} .${styles.propContent}`
+    );
+    scrollContainers.forEach((el) => {
+      el.scrollTop = 0;
+    });
+  }, [
+    selectedSectionId,
+    selectedPageId,
+    selectedPdpBlockId,
+    activeEditorTab,
+    activePanel,
+    editorStore.selectedFooterNodeId,
+    activeTargetKey,
+  ]);
+
   const landingPage = pages.find((p) => p.id === 'landing-page') || pages[0];
   const activePage = pages.find((p) => p.id === selectedPageId) || landingPage;
   const isGlobalComponent = ['header-global', 'footer-global', 'cookie-consent-global', 'toaster-global'].includes(selectedPageId);
@@ -8083,7 +8108,7 @@ export const EditorRightSidebar: React.FC = () => {
     if (isHidden || !selectedPdpBlockId) return null;
     return (
       <aside className={`${styles.rightPanel} ${isHidden ? styles.rightPanelHidden : ''}`}>
-        <PdpRightInspector />
+        <PdpRightInspector key={selectedPdpBlockId} />
       </aside>
     );
   }

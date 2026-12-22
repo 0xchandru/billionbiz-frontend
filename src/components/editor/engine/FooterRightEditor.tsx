@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Copy, Sparkles, Trash2 } from 'lucide-react';
 import { useEditorContextStore } from '../../../store/editorContextStore';
 import { findNodeById } from './footerTreeEngine';
@@ -32,6 +32,13 @@ export const FooterRightEditor: React.FC<FooterRightEditorProps> = ({ onClose })
     ? (selectedNode.name || 'Group')
     : selectedNode?.name || 'Footer';
   const rootRow = footerRows.find((row) => row.id === 'footer-main') || footerRows[0];
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [selectedFooterNodeId]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minWidth: 0, overflow: 'hidden' }}>
@@ -54,7 +61,7 @@ export const FooterRightEditor: React.FC<FooterRightEditorProps> = ({ onClose })
         </div>
       )}
 
-      <div className={styles.propContent} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', minWidth: 0, padding: 0 }}>
+      <div ref={scrollRef} className={styles.propContent} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', minWidth: 0, padding: 0 }}>
         <FooterShopifySettings node={selectedNode} rootRow={rootRow} />
 
         {/* Inline bottom actions (matching PDP — no sticky footer bar) */}

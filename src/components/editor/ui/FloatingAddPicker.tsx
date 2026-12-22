@@ -32,6 +32,7 @@ export interface FloatingAddPickerProps {
   items: FloatingAddPickerItem[];
   categories?: string[];
   emptyMessage?: string;
+  footerExtra?: React.ReactNode;
   onSelect: (item: FloatingAddPickerItem) => void;
   onClose: () => void;
 }
@@ -64,6 +65,7 @@ export const FloatingAddPicker: React.FC<FloatingAddPickerProps> = ({
   items,
   categories,
   emptyMessage,
+  footerExtra,
   onSelect,
   onClose,
 }) => {
@@ -167,11 +169,7 @@ export const FloatingAddPicker: React.FC<FloatingAddPickerProps> = ({
   );
   const availableViewportHeight = vh - topBarSafe - VIEWPORT_MARGIN * 2;
   const targetHeight = Math.min(540, availableViewportHeight);
-  const rawTop = anchorRect ? anchorRect.top - 100 : topBarSafe + 18;
-  const top = Math.max(
-    topBarSafe + 10,
-    Math.min(rawTop, vh - targetHeight - VIEWPORT_MARGIN),
-  );
+  const top = Math.max(topBarSafe + 10, vh - targetHeight - VIEWPORT_MARGIN);
   const height = Math.max(300, Math.min(targetHeight, vh - top - VIEWPORT_MARGIN));
 
   const heading = title || (mode === 'section' ? 'Add Section' : 'Add Block');
@@ -590,12 +588,15 @@ export const FloatingAddPicker: React.FC<FloatingAddPickerProps> = ({
             {mode === 'section' ? 'sections' : 'blocks'}
             {hasCategoryRail && activeCategory !== 'All' ? ` in ${activeCategory}` : ''}
           </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <span>↑↓ Navigate</span>
-            <span>·</span>
-            <span>↵ Add</span>
-            <span>·</span>
-            <span>Esc Close</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+            {footerExtra}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <span>↑↓ Navigate</span>
+              <span>·</span>
+              <span>↵ Add</span>
+              <span>·</span>
+              <span>Esc Close</span>
+            </span>
           </span>
         </div>
       </div>

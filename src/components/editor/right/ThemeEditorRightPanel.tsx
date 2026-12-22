@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
 import type { ThemeCategoryType } from '../../../store/landingEditorStore';
@@ -42,6 +42,13 @@ const ThemeCategoryRightPanel: React.FC<{ isHidden?: boolean }> = ({ isHidden = 
     !selectedThemeCategory || selectedThemeCategory === 'themes' ? 'colors' : selectedThemeCategory;
   const activeJsonScope: DesignJsonScope = activeCategory;
   const title = categoryTitles[activeCategory] || 'Design';
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [activeCategory]);
 
   return (
     <>
@@ -52,6 +59,7 @@ const ThemeCategoryRightPanel: React.FC<{ isHidden?: boolean }> = ({ isHidden = 
         />
 
         <div
+          ref={scrollRef}
           className={styles.propContent}
           style={{
             padding: '18px',

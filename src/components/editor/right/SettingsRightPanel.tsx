@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Circle,
@@ -26,6 +26,10 @@ export const SettingsRightPanel: React.FC = () => {
   const [copiedKey, setCopiedKey] = useState(false);
 
   const section = settingsSection || 'launch-checklist';
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [section]);
   const currencyCode = String(settings.currency || 'USD').split(' ')[0];
   const freeShipping = settings.freeShippingThreshold || '$50';
 
@@ -74,6 +78,7 @@ export const SettingsRightPanel: React.FC = () => {
       <RailPanelHeader title={titleMap[section] || 'Settings Summary'} onClose={closeRightSidebar} />
 
       <div
+        ref={scrollRef}
         className={styles.propContent}
         style={{ padding: '20px 18px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '18px' }}
       >

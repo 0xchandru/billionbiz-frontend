@@ -1020,7 +1020,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
                   <SectionRenderer
                     section={section}
                     overrideDevice={overrideDevice}
-                    isEditorInteractive={false}
+                    isEditorInteractive={isPages}
                     useEditorModel={true}
                   />
                 </div>

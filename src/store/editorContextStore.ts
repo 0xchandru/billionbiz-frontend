@@ -343,7 +343,7 @@ export const useEditorContextStore = create<EditorContextState>()(
       footerRightSidebarMode: 'inspector',
       pendingFooterTemplateId: null,
       pendingFooterTree: null,
-      footerExpandedNodeIds: ['fg-nav-group', 'fg-sub-1', 'fg-sub-2', 'fg-bottom-bar'],
+      footerExpandedNodeIds: [],
       isFooterComponentPickerOpen: false,
       footerPickerTargetParentId: null,
       footerPickerTargetIndex: undefined,

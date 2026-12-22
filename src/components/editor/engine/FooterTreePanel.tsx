@@ -975,7 +975,7 @@ export const FooterTreePanel: React.FC = () => {
     selectFooterNode,
     openFooterComponentPicker,
   } = useEditorContextStore();
-  const [isFooterExpanded, setIsFooterExpanded] = useState(true);
+  const [isFooterExpanded, setIsFooterExpanded] = useState(false);
 
   const selectFooterRoot = () => {
     selectFooterNode(null);

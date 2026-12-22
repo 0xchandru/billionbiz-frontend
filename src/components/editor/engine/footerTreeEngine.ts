@@ -137,7 +137,7 @@ export const FOOTER_COMPONENT_DEFS: FooterComponentDefinition[] = [
   // 5. Custom Column Links (Balanced, Individual Link Columns)
   {
     nodeType: 'column-links',
-    name: 'Custom Column Links',
+    name: 'Column Links',
     category: 'navigation',
     icon: 'List',
     description: 'Custom link column with editable heading, individual link labels, paths, badges, and targets',
@@ -168,7 +168,7 @@ export const FOOTER_COMPONENT_DEFS: FooterComponentDefinition[] = [
   // 6. Map Preview (Interactive Real-Time Location Map)
   {
     nodeType: 'map-preview',
-    name: 'Map Preview',
+    name: 'Map',
     category: 'store-info',
     icon: 'MapPin',
     description: 'Interactive real-time map preview for store location with resizable height and zoom',
@@ -258,7 +258,7 @@ export const FOOTER_COMPONENT_DEFS: FooterComponentDefinition[] = [
   // 10. Newsletter (Email Signup)
   {
     nodeType: 'newsletter',
-    name: 'Email signup',
+    name: 'Newsletter',
     category: 'forms',
     icon: 'Mail',
     description: 'Email newsletter subscription form with real submit feedback',
@@ -296,7 +296,7 @@ export const FOOTER_COMPONENT_DEFS: FooterComponentDefinition[] = [
   // 11. Social Media Links
   {
     nodeType: 'social-links',
-    name: 'Social media links',
+    name: 'Social Links',
     category: 'navigation',
     icon: 'Share2',
     description: 'Social media icons with real profile links',
@@ -345,7 +345,7 @@ export const FOOTER_COMPONENT_DEFS: FooterComponentDefinition[] = [
   // 13. Policy Links
   {
     nodeType: 'policy-links',
-    name: 'Policy links',
+    name: 'Policy Links',
     category: 'store-info',
     icon: 'ShieldCheck',
     description: 'Privacy, terms, refund, and shipping policy links with custom separator',
@@ -370,7 +370,7 @@ export const FOOTER_COMPONENT_DEFS: FooterComponentDefinition[] = [
   // 14. Payment Icons
   {
     nodeType: 'payment-icons',
-    name: 'Payment icons',
+    name: 'Payment Icons',
     category: 'store-info',
     icon: 'CreditCard',
     description: 'Accepted payment method logos (Visa, Mastercard, PayPal, Apple Pay, etc.)',
@@ -531,7 +531,7 @@ export const FOOTER_COMPONENT_DEFS: FooterComponentDefinition[] = [
   // Backward Compatibility Alias: Link List
   {
     nodeType: 'link-list',
-    name: 'Menu (Legacy)',
+    name: 'Navigation',
     category: 'navigation',
     icon: 'List',
     description: 'Legacy menu block — use Custom Column Links for modern editing',
@@ -1173,7 +1173,7 @@ export function createDefaultFooterTree(): FooterTreeNode[] {
             {
               id: 'fc-policy-links-1',
               nodeType: 'policy-links',
-              name: 'Policy links',
+              name: 'Policy Links',
               visible: true,
               props: {
                 links: [

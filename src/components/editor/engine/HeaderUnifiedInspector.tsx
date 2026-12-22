@@ -8,7 +8,7 @@
 // - Combined Mobile Menu Icon + Menubar Drawer Inspector
 // ============================================================
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   ChevronRight,
   Plus,
@@ -204,6 +204,16 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
   const [hoveredLinkIdx, setHoveredLinkIdx] = useState<number | null>(null);
   const [draggingLinkIdx, setDraggingLinkIdx] = useState<number | null>(null);
   const [dragOverLinkIdx, setDragOverLinkIdx] = useState<number | null>(null);
+  const propScrollRef = useRef<HTMLDivElement>(null);
+
+  const activeTargetRowId = selectedTarget.type === 'row' || selectedTarget.type === 'element' ? selectedTarget.rowId : '';
+  const activeTargetElId = selectedTarget.type === 'element' ? selectedTarget.elementId : '';
+
+  useEffect(() => {
+    if (propScrollRef.current) {
+      propScrollRef.current.scrollTop = 0;
+    }
+  }, [activeTargetRowId, activeTargetElId, navTab]);
 
   // Resolve active row ONLY when explicitly selected (never auto-default to Header Navbar)
   const resolvedRow: HeaderRow | undefined = (() => {
@@ -3799,7 +3809,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
         )}
 
       {/* Continuous Vertical Stream Matching PDP Right Rail */}
-      <div className={styles.propContent} style={{ padding: '20px 18px', overflowY: 'auto', flex: 1, position: 'relative' }}>
+      <div ref={propScrollRef} className={styles.propContent} style={{ padding: '20px 18px', overflowY: 'auto', flex: 1, position: 'relative' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           {/* Clean PDP-Style Segmented Device Switcher (Row Scope Only) */}
           {!selectedElement && (
