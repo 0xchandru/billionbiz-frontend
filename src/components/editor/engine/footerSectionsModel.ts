@@ -976,7 +976,7 @@ export const SEO_LOOKS: SectionLookDefinition[] = [
   {
     id: 'dense-links-grid',
     name: '6. Dense SEO Link Directory',
-    description: 'Shopify / Amazon style multi-category link grid maximizing organic page-rank distribution.',
+    description: 'Multi-category link grid maximizing organic page-rank distribution.',
     capabilities: { links: true },
     supportedTabs: ['look', 'content', 'layout', 'design', 'responsive', 'visibility', 'advanced'],
     defaults: {

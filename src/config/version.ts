@@ -9,7 +9,7 @@
 declare const __APP_VERSION__: string | undefined;
 
 export const PLATFORM_VERSION =
-  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.1.2';
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.1.3';
 export const PLATFORM_VERSION_STORAGE_KEY = 'billionbiz_platform_version';
 export const PLATFORM_RESET_EVENT = 'billionbiz_platform_reset';
 

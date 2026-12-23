@@ -222,7 +222,7 @@ const iconBtnStyle: React.CSSProperties = {
 
 // ─── Main Inspector Entry ────────────────────────────────────
 
-export const FooterShopifySettings: React.FC<{ node: FooterTreeNode | null; rootRow?: FooterRow }> = ({
+export const FooterSettingsPanel: React.FC<{ node: FooterTreeNode | null; rootRow?: FooterRow }> = ({
   node,
   rootRow,
 }) => {

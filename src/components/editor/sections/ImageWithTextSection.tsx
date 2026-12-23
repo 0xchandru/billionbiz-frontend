@@ -40,18 +40,11 @@ const ImageWithTextSection: React.FC<{ props: Record<string, any> }> = ({ props 
       }}>
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '24px', alignItems: isMobile || isTablet ? 'center' : 'flex-start' }}>
         <h2 style={{
-          fontSize: isMobile ? '32px' : '40px',
-          fontWeight: 700,
-          letterSpacing: '-1px',
           color: headingColor,
-          lineHeight: 1.2,
-          fontFamily: 'var(--theme-font-heading), sans-serif',
         }}>
           {heading}
         </h2>
         <p style={{
-          fontSize: '17px',
-          lineHeight: 1.7,
           color: textColor,
           opacity: 0.85,
         }}>

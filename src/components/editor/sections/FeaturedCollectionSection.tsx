@@ -68,11 +68,7 @@ const FeaturedCollectionSection: React.FC<{ props: Record<string, any> }> = ({ p
       }}>
       <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'flex-end', marginBottom: '40px', gap: isMobile ? '16px' : '0' }}>
         <h2 style={{
-          fontSize: isMobile ? '32px' : '40px',
-          fontWeight: 700,
-          letterSpacing: '-1px',
           color: headingColor,
-          fontFamily: 'var(--theme-font-heading), sans-serif',
         }}>
           {heading}
         </h2>
@@ -138,11 +134,11 @@ const FeaturedCollectionSection: React.FC<{ props: Record<string, any> }> = ({ p
                 />
               </div>
               <div>
-                <h4 style={{ fontSize: '16px', fontWeight: 600, color: titleColor, marginBottom: '4px' }}>
+                <h4 style={{ color: titleColor, marginBottom: '4px' }}>
                   {item.name}
                 </h4>
                 {item.price && (
-                  <p style={{ fontSize: '15px', fontWeight: 700, color: priceColor }}>
+                  <p style={{ fontWeight: 700, color: priceColor }}>
                     {item.price}
                   </p>
                 )}

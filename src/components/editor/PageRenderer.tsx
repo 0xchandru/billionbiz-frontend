@@ -86,20 +86,28 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
   };
 
   useEffect(() => {
+    ensureGoogleFontLoaded(t.brandFont || t.headingFont);
     ensureGoogleFontLoaded(t.headingFont);
+    ensureGoogleFontLoaded(t.subheadingFont || t.bodyFont);
     ensureGoogleFontLoaded(t.bodyFont);
     ensureGoogleFontLoaded(t.buttonFont);
     ensureGoogleFontLoaded(t.accentFont);
     syncUploadedFontsToHead(safeTheme.uploadedFonts);
-  }, [t.headingFont, t.bodyFont, t.buttonFont, t.accentFont, safeTheme.uploadedFonts]);
+  }, [t.brandFont, t.headingFont, t.subheadingFont, t.bodyFont, t.buttonFont, t.accentFont, safeTheme.uploadedFonts]);
 
   const resolveStyleFontVar = (familyKey?: string, fallbackVar: string = 'var(--theme-font-heading)') => {
+    if (familyKey === 'brand') return 'var(--theme-font-brand)';
+    if (familyKey === 'subheading') return 'var(--theme-font-subheading)';
     if (familyKey === 'body') return 'var(--theme-font-body)';
     if (familyKey === 'button') return 'var(--theme-font-button)';
     if (familyKey === 'accent') return 'var(--theme-font-accent)';
     if (familyKey === 'heading') return 'var(--theme-font-heading)';
     return fallbackVar;
   };
+  const hScale = Math.max(0.8, Math.min(1.4, (t.headingScale ?? 100) / 100));
+  const bScale = Math.max(0.8, Math.min(1.3, (t.bodyScale ?? 100) / 100));
+  const scaledH = (size: number) => Math.round(size * hScale * 10) / 10;
+  const scaledB = (size: number) => Math.round(size * bScale * 10) / 10;
 
   const customColorVars = (safeTheme.customColors || [])
     .map((cc) => `--theme-custom-${cc.id}: ${cc.value};`)
@@ -177,12 +185,64 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       /* Custom Colors */
       ${customColorVars}
 
-      /* Typography Tokens */
+      /* Typography Tokens (6 semantic families + proportional scales) */
+      --theme-font-brand: ${t.brandFont || t.headingFont || defaultTheme.typography.headingFont};
       --theme-font-heading: ${t.headingFont || defaultTheme.typography.headingFont};
+      --theme-font-subheading: ${t.subheadingFont || t.bodyFont || defaultTheme.typography.bodyFont};
       --theme-font-body: ${t.bodyFont || defaultTheme.typography.bodyFont};
       --theme-font-button: ${t.buttonFont || t.bodyFont || defaultTheme.typography.buttonFont};
       --theme-font-accent: ${t.accentFont || t.headingFont || defaultTheme.typography.accentFont};
       --theme-base-size: ${t.baseSize ?? defaultTheme.typography.baseSize}px;
+      --theme-heading-scale: ${hScale};
+      --theme-body-scale: ${bScale};
+      --theme-h1-font: ${resolveStyleFontVar(stylesObj.h1?.fontFamily, 'var(--theme-font-heading)')};
+      --theme-h1-size: ${scaledH(stylesObj.h1?.fontSize ?? 44)}px;
+      --theme-h1-weight: ${stylesObj.h1?.fontWeight ?? 700};
+      --theme-h1-lh: ${stylesObj.h1?.lineHeight ?? 1.15};
+      --theme-h1-ls: ${stylesObj.h1?.letterSpacing ?? -1}px;
+      --theme-h1-transform: ${stylesObj.h1?.textTransform ?? 'none'};
+      --theme-h2-font: ${resolveStyleFontVar(stylesObj.h2?.fontFamily, 'var(--theme-font-heading)')};
+      --theme-h2-size: ${scaledH(stylesObj.h2?.fontSize ?? 34)}px;
+      --theme-h2-weight: ${stylesObj.h2?.fontWeight ?? 700};
+      --theme-h2-lh: ${stylesObj.h2?.lineHeight ?? 1.2};
+      --theme-h2-ls: ${stylesObj.h2?.letterSpacing ?? -0.5}px;
+      --theme-h2-transform: ${stylesObj.h2?.textTransform ?? 'none'};
+      --theme-h3-font: ${resolveStyleFontVar(stylesObj.h3?.fontFamily, 'var(--theme-font-heading)')};
+      --theme-h3-size: ${scaledH(stylesObj.h3?.fontSize ?? 26)}px;
+      --theme-h3-weight: ${stylesObj.h3?.fontWeight ?? 600};
+      --theme-h3-lh: ${stylesObj.h3?.lineHeight ?? 1.25};
+      --theme-h3-ls: ${stylesObj.h3?.letterSpacing ?? -0.3}px;
+      --theme-h3-transform: ${stylesObj.h3?.textTransform ?? 'none'};
+      --theme-h4-font: ${resolveStyleFontVar(stylesObj.h4?.fontFamily, 'var(--theme-font-heading)')};
+      --theme-h4-size: ${scaledH(stylesObj.h4?.fontSize ?? 20)}px;
+      --theme-h4-weight: ${stylesObj.h4?.fontWeight ?? 600};
+      --theme-h4-lh: ${stylesObj.h4?.lineHeight ?? 1.3};
+      --theme-h4-ls: ${stylesObj.h4?.letterSpacing ?? 0}px;
+      --theme-h4-transform: ${stylesObj.h4?.textTransform ?? 'none'};
+      --theme-subheading-font: ${resolveStyleFontVar(stylesObj.subheading?.fontFamily, 'var(--theme-font-subheading)')};
+      --theme-subheading-size: ${scaledB(stylesObj.subheading?.fontSize ?? 18)}px;
+      --theme-subheading-weight: ${stylesObj.subheading?.fontWeight ?? 400};
+      --theme-subheading-lh: ${stylesObj.subheading?.lineHeight ?? 1.55};
+      --theme-subheading-ls: ${stylesObj.subheading?.letterSpacing ?? 0}px;
+      --theme-subheading-transform: ${stylesObj.subheading?.textTransform ?? 'none'};
+      --theme-body-font: ${resolveStyleFontVar(stylesObj.body?.fontFamily, 'var(--theme-font-body)')};
+      --theme-body-size: ${scaledB(stylesObj.body?.fontSize ?? t.baseSize ?? 16)}px;
+      --theme-body-weight: ${stylesObj.body?.fontWeight ?? 400};
+      --theme-body-lh: ${stylesObj.body?.lineHeight ?? 1.6};
+      --theme-body-ls: ${stylesObj.body?.letterSpacing ?? 0}px;
+      --theme-body-transform: ${stylesObj.body?.textTransform ?? 'none'};
+      --theme-eyebrow-font: ${resolveStyleFontVar(stylesObj.eyebrow?.fontFamily, 'var(--theme-font-accent)')};
+      --theme-eyebrow-size: ${scaledB(stylesObj.eyebrow?.fontSize ?? 12)}px;
+      --theme-eyebrow-weight: ${stylesObj.eyebrow?.fontWeight ?? 700};
+      --theme-eyebrow-lh: ${stylesObj.eyebrow?.lineHeight ?? 1.2};
+      --theme-eyebrow-ls: ${stylesObj.eyebrow?.letterSpacing ?? 1.2}px;
+      --theme-eyebrow-transform: ${stylesObj.eyebrow?.textTransform ?? 'uppercase'};
+      --theme-nav-font: ${resolveStyleFontVar(stylesObj.navigation?.fontFamily, 'var(--theme-font-body)')};
+      --theme-nav-size: ${scaledB(stylesObj.navigation?.fontSize ?? 14)}px;
+      --theme-nav-weight: ${stylesObj.navigation?.fontWeight ?? 500};
+      --theme-nav-lh: ${stylesObj.navigation?.lineHeight ?? 1.2};
+      --theme-nav-ls: ${stylesObj.navigation?.letterSpacing ?? 0.2}px;
+      --theme-nav-transform: ${stylesObj.navigation?.textTransform ?? 'none'};
 
       /* Button Tokens */
       --theme-btn-primary-bg: ${primaryComputedBg};
@@ -280,43 +340,126 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
     
     .preview-theme-wrapper h1 {
       font-family: ${resolveStyleFontVar(stylesObj.h1?.fontFamily, 'var(--theme-font-heading)')};
-      font-size: ${stylesObj.h1?.fontSize ?? 44}px;
+      font-size: ${scaledH(stylesObj.h1?.fontSize ?? 44)}px;
       font-weight: ${stylesObj.h1?.fontWeight ?? 700};
       line-height: ${stylesObj.h1?.lineHeight ?? 1.15};
       letter-spacing: ${stylesObj.h1?.letterSpacing ?? -1}px;
+      text-transform: ${stylesObj.h1?.textTransform ?? 'none'};
       color: var(--theme-text-heading);
     }
     .preview-theme-wrapper h2 {
       font-family: ${resolveStyleFontVar(stylesObj.h2?.fontFamily, 'var(--theme-font-heading)')};
-      font-size: ${stylesObj.h2?.fontSize ?? 34}px;
+      font-size: ${scaledH(stylesObj.h2?.fontSize ?? 34)}px;
       font-weight: ${stylesObj.h2?.fontWeight ?? 700};
       line-height: ${stylesObj.h2?.lineHeight ?? 1.2};
       letter-spacing: ${stylesObj.h2?.letterSpacing ?? -0.5}px;
+      text-transform: ${stylesObj.h2?.textTransform ?? 'none'};
       color: var(--theme-text-heading);
     }
     .preview-theme-wrapper h3 {
       font-family: ${resolveStyleFontVar(stylesObj.h3?.fontFamily, 'var(--theme-font-heading)')};
-      font-size: ${stylesObj.h3?.fontSize ?? 26}px;
+      font-size: ${scaledH(stylesObj.h3?.fontSize ?? 26)}px;
       font-weight: ${stylesObj.h3?.fontWeight ?? 600};
       line-height: ${stylesObj.h3?.lineHeight ?? 1.25};
       letter-spacing: ${stylesObj.h3?.letterSpacing ?? -0.3}px;
+      text-transform: ${stylesObj.h3?.textTransform ?? 'none'};
       color: var(--theme-text-heading);
     }
     .preview-theme-wrapper h4 {
       font-family: ${resolveStyleFontVar(stylesObj.h4?.fontFamily, 'var(--theme-font-heading)')};
-      font-size: ${stylesObj.h4?.fontSize ?? 20}px;
+      font-size: ${scaledH(stylesObj.h4?.fontSize ?? 20)}px;
       font-weight: ${stylesObj.h4?.fontWeight ?? 600};
       line-height: ${stylesObj.h4?.lineHeight ?? 1.3};
       letter-spacing: ${stylesObj.h4?.letterSpacing ?? 0}px;
+      text-transform: ${stylesObj.h4?.textTransform ?? 'none'};
       color: var(--theme-text-heading);
+    }
+    .preview-theme-wrapper h5 {
+      font-family: ${resolveStyleFontVar(stylesObj.h5?.fontFamily, 'var(--theme-font-heading)')};
+      font-size: ${scaledH(stylesObj.h5?.fontSize ?? 17)}px;
+      font-weight: ${stylesObj.h5?.fontWeight ?? 600};
+      line-height: ${stylesObj.h5?.lineHeight ?? 1.35};
+      letter-spacing: ${stylesObj.h5?.letterSpacing ?? 0}px;
+      text-transform: ${stylesObj.h5?.textTransform ?? 'none'};
+      color: var(--theme-text-heading);
+    }
+    .preview-theme-wrapper h6 {
+      font-family: ${resolveStyleFontVar(stylesObj.h6?.fontFamily, 'var(--theme-font-heading)')};
+      font-size: ${scaledH(stylesObj.h6?.fontSize ?? 14)}px;
+      font-weight: ${stylesObj.h6?.fontWeight ?? 600};
+      line-height: ${stylesObj.h6?.lineHeight ?? 1.4};
+      letter-spacing: ${stylesObj.h6?.letterSpacing ?? 0.4}px;
+      text-transform: ${stylesObj.h6?.textTransform ?? 'uppercase'};
+      color: var(--theme-text-heading);
+    }
+    .preview-theme-wrapper .theme-subheading {
+      font-family: ${resolveStyleFontVar(stylesObj.subheading?.fontFamily, 'var(--theme-font-subheading)')};
+      font-size: ${scaledB(stylesObj.subheading?.fontSize ?? 18)}px;
+      font-weight: ${stylesObj.subheading?.fontWeight ?? 400};
+      line-height: ${stylesObj.subheading?.lineHeight ?? 1.55};
+      letter-spacing: ${stylesObj.subheading?.letterSpacing ?? 0}px;
+      text-transform: ${stylesObj.subheading?.textTransform ?? 'none'};
     }
     .preview-theme-wrapper p {
       font-family: ${resolveStyleFontVar(stylesObj.body?.fontFamily, 'var(--theme-font-body)')};
-      font-size: ${stylesObj.body?.fontSize ?? t.baseSize ?? 16}px;
+      font-size: ${scaledB(stylesObj.body?.fontSize ?? t.baseSize ?? 16)}px;
       font-weight: ${stylesObj.body?.fontWeight ?? 400};
       line-height: ${stylesObj.body?.lineHeight ?? 1.6};
       letter-spacing: ${stylesObj.body?.letterSpacing ?? 0}px;
+      text-transform: ${stylesObj.body?.textTransform ?? 'none'};
       color: var(--theme-text-body);
+    }
+    .preview-theme-wrapper .theme-eyebrow {
+      font-family: ${resolveStyleFontVar(stylesObj.eyebrow?.fontFamily, 'var(--theme-font-accent)')};
+      font-size: ${scaledB(stylesObj.eyebrow?.fontSize ?? 12)}px;
+      font-weight: ${stylesObj.eyebrow?.fontWeight ?? 700};
+      line-height: ${stylesObj.eyebrow?.lineHeight ?? 1.2};
+      letter-spacing: ${stylesObj.eyebrow?.letterSpacing ?? 1.2}px;
+      text-transform: ${stylesObj.eyebrow?.textTransform ?? 'uppercase'};
+    }
+    .preview-theme-wrapper .theme-brand-name {
+      font-family: var(--theme-font-brand, var(--theme-font-heading));
+    }
+    .preview-theme-wrapper small {
+      font-family: ${resolveStyleFontVar(stylesObj.small?.fontFamily, 'var(--theme-font-body)')};
+      font-size: ${scaledB(stylesObj.small?.fontSize ?? 14)}px;
+      font-weight: ${stylesObj.small?.fontWeight ?? 400};
+      line-height: ${stylesObj.small?.lineHeight ?? 1.5};
+      letter-spacing: ${stylesObj.small?.letterSpacing ?? 0}px;
+      text-transform: ${stylesObj.small?.textTransform ?? 'none'};
+    }
+    .preview-theme-wrapper .theme-caption {
+      font-family: ${resolveStyleFontVar(stylesObj.caption?.fontFamily, 'var(--theme-font-body)')};
+      font-size: ${scaledB(stylesObj.caption?.fontSize ?? 12)}px;
+      font-weight: ${stylesObj.caption?.fontWeight ?? 400};
+      line-height: ${stylesObj.caption?.lineHeight ?? 1.4};
+      letter-spacing: ${stylesObj.caption?.letterSpacing ?? 0.2}px;
+      text-transform: ${stylesObj.caption?.textTransform ?? 'none'};
+    }
+    .preview-theme-wrapper .theme-label {
+      font-family: ${resolveStyleFontVar(stylesObj.label?.fontFamily, 'var(--theme-font-body)')};
+      font-size: ${scaledB(stylesObj.label?.fontSize ?? 13)}px;
+      font-weight: ${stylesObj.label?.fontWeight ?? 600};
+      line-height: ${stylesObj.label?.lineHeight ?? 1.2};
+      letter-spacing: ${stylesObj.label?.letterSpacing ?? 0.4}px;
+      text-transform: ${stylesObj.label?.textTransform ?? 'none'};
+    }
+    .preview-theme-wrapper .theme-nav-link {
+      font-family: ${resolveStyleFontVar(stylesObj.navigation?.fontFamily, 'var(--theme-font-body)')};
+      font-size: ${scaledB(stylesObj.navigation?.fontSize ?? 14)}px;
+      font-weight: ${stylesObj.navigation?.fontWeight ?? 500};
+      line-height: ${stylesObj.navigation?.lineHeight ?? 1.2};
+      letter-spacing: ${stylesObj.navigation?.letterSpacing ?? 0.2}px;
+      text-transform: ${stylesObj.navigation?.textTransform ?? 'none'};
+    }
+    .preview-theme-wrapper blockquote,
+    .preview-theme-wrapper .theme-quote {
+      font-family: ${resolveStyleFontVar(stylesObj.quote?.fontFamily, 'var(--theme-font-heading)')};
+      font-size: ${scaledH(stylesObj.quote?.fontSize ?? 18)}px;
+      font-weight: ${stylesObj.quote?.fontWeight ?? 500};
+      line-height: ${stylesObj.quote?.lineHeight ?? 1.55};
+      letter-spacing: ${stylesObj.quote?.letterSpacing ?? 0}px;
+      text-transform: ${stylesObj.quote?.textTransform ?? 'none'};
     }
     .preview-theme-wrapper .theme-btn-primary {
       font-family: var(--theme-font-button);
@@ -363,6 +506,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       padding: var(--theme-btn-secondary-py, var(--theme-btn-padding-y)) var(--theme-btn-secondary-px, var(--theme-btn-padding-x));
       width: var(--theme-btn-secondary-width, var(--theme-btn-width));
       max-width: var(--theme-btn-secondary-max-width, var(--theme-btn-max-width));
+      box-shadow: ${b.secondary?.shadow === 'sm' ? '0 2px 6px rgba(15,23,42,0.08)' : b.secondary?.shadow === 'md' ? '0 6px 14px rgba(15,23,42,0.12)' : b.secondary?.shadow === 'lg' ? '0 12px 24px rgba(15,23,42,0.18)' : 'none'};
       gap: var(--theme-btn-icon-gap);
       transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
       display: inline-flex;
@@ -405,6 +549,60 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       opacity: ${b.ghost?.hoverOpacity ?? b.states?.hoverOpacity ?? 0.94};
       transform: ${(b.ghost?.hoverEffect || 'scale') === 'lift' ? 'translateY(-2px)' : (b.ghost?.hoverEffect || 'scale') === 'scale' ? 'scale(1.03)' : 'none'} !important;
     }
+    /* Global Inputs Design Tokens (synced from Buttons & Inputs -> Inputs tab) */
+    ${(() => {
+      const inp = {
+        bg: '#ffffff',
+        text: p.text?.body || '#0f172a',
+        placeholder: '#94a3b8',
+        borderColor: p.border?.border || '#cbd5e1',
+        borderWidth: 1,
+        borderStyle: 'all' as const,
+        borderRadius: safeTheme.layout?.inputRadius ?? 8,
+        paddingX: 12,
+        paddingY: 10,
+        fontSize: 14,
+        focusBorderColor: b.states?.focusRingColor || p.brand?.primary || '#2563eb',
+        focusRingColor: 'rgba(37, 99, 235, 0.2)',
+        focusRingWidth: 3,
+        shadow: 'none' as const,
+        ...(b.inputs || {}),
+      };
+      const baseShadow = inp.shadow === 'soft'
+        ? '0 1px 3px rgba(15,23,42,0.08)'
+        : inp.shadow === 'inset'
+          ? 'inset 0 1px 2px rgba(15,23,42,0.08)'
+          : 'none';
+      const borderRule = inp.borderStyle === 'none'
+        ? 'border: none;'
+        : inp.borderStyle === 'underline'
+          ? `border: none; border-bottom: ${Math.max(1, inp.borderWidth)}px solid ${inp.borderColor}; border-radius: 0px;`
+          : `border: ${inp.borderWidth}px solid ${inp.borderColor}; border-radius: ${inp.borderRadius}px;`;
+      return `
+    .preview-theme-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+    .preview-theme-wrapper select,
+    .preview-theme-wrapper textarea {
+      background-color: ${inp.bg};
+      color: ${inp.text};
+      ${borderRule}
+      padding: ${inp.paddingY}px ${inp.paddingX}px;
+      font-size: ${inp.fontSize}px;
+      font-family: var(--theme-font-body);
+      box-shadow: ${baseShadow};
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .preview-theme-wrapper input::placeholder,
+    .preview-theme-wrapper textarea::placeholder {
+      color: ${inp.placeholder};
+    }
+    .preview-theme-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):focus,
+    .preview-theme-wrapper select:focus,
+    .preview-theme-wrapper textarea:focus {
+      outline: none;
+      border-color: ${inp.focusBorderColor};
+      box-shadow: ${inp.focusRingWidth > 0 ? `0 0 0 ${inp.focusRingWidth}px ${inp.focusRingColor}` : baseShadow};
+    }`;
+    })()}
     /* Universal interactive button & link hover polish across storefront preview */
     .preview-theme-wrapper button {
       transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, filter 0.16s ease, background-color 0.16s ease, color 0.16s ease;

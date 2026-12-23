@@ -1,5 +1,5 @@
 // ============================================================
-// PDP BUILDER — LEFT RAIL (SHOPIFY & FOOTER TREE ARCHITECTURE)
+// PDP BUILDER — LEFT RAIL (UNIFIED TREE ARCHITECTURE)
 // Clean hierarchical component tree identical to FooterTreePanel:
 // - Outer Container: "Product information" with Chevron & ⊕ Add block
 // - Inner blocks & nested Groups with indented ⊕ Add block

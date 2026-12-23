@@ -13,7 +13,7 @@ import type {
   ThemeEffects,
   CustomThemeColor,
 } from './themePresets';
-import { getDefaultTheme } from './themePresets';
+import { getDefaultTheme, DEFAULT_TYPOGRAPHY_STYLES } from './themePresets';
 import { evaluateContrast } from './themeContrast';
 
 export type DesignJsonScope =
@@ -87,13 +87,13 @@ export function getScopeLabel(scope: DesignJsonScope): string {
 }
 
 const AI_HINTS: Record<DesignJsonScope, string> = {
-  full: 'Modify ONLY the values inside "data" (keep keys intact). Colors must be valid hex (#RRGGBB) or rgba(). Numbers must stay realistic (fontSize 10-96, lineHeight 0.9-2.5, maxWidth 960-1600, radius 0-9999px). Return ONLY valid JSON.',
+  full: 'Modify ONLY the values inside "tokens" (keep keys intact). Colors must be valid hex (#RRGGBB) or rgba(). Numbers must stay realistic (fontSize 10-96, lineHeight 0.9-2.5, maxWidth 960-1600, radius 0-9999). Return ONLY valid JSON.',
   colors: 'Update palette hex colors (#RRGGBB). Ensure strong contrast (WCAG AA >= 4.5:1) between background.background and text.body/text.heading, and between brand.primary and text.inverse. Return ONLY valid JSON.',
-  typography: 'Use Google Font family stacks (e.g. "Inter, sans-serif", "Playfair Display, serif"). Keep fontWeight 300-900, fontSize 10-96, lineHeight 0.9-2.5. Return ONLY valid JSON.',
-  buttons: 'Keep style in ["filled","outline","ghost","soft"], shape in ["square","rounded","pill"], hoverEffect in ["none","lift","glow","scale","shadow-pop"], textTransform in ["none","uppercase","capitalize"], shadow in ["none","sm","md","lg"]. Return ONLY valid JSON.',
-  layout: 'Keep maxWidth 960-1600, sectionSpacing 24-120, gridGap 8-48, cardRadius 0-28, inputRadius 0-24. Return ONLY valid JSON.',
+  typography: 'Include all 6 font roles (brandFont, headingFont, subheadingFont, bodyFont, buttonFont, accentFont) using Google Font family stacks. Keep baseSize 12-24, headingScale 80-140, bodyScale 80-130, fontWeight 300-900, fontSize 10-96, lineHeight 0.9-2.5, textTransform in ["none","uppercase","capitalize","lowercase"]. Return ONLY valid JSON.',
+  buttons: 'Keep style in ["filled","outline","ghost","soft"], shape in ["square","rounded","pill"], hoverEffect in ["none","lift","glow","scale","shadow-pop"], textTransform in ["none","uppercase","capitalize"], shadow in ["none","sm","md","lg"], inputs.borderStyle in ["all","underline","none"], inputs.shadow in ["none","soft","inset"], inputs.borderRadius 0-9999 (e.g. 8 rounded, 999 pill). Return ONLY valid JSON.',
+  layout: 'Keep maxWidth 960-1600, sectionSpacing 24-120, gridGap 8-48, cardRadius 0-28, inputRadius 0-9999 (e.g. 8 rounded, 999 pill). Return ONLY valid JSON.',
   effects: 'Keep borderRadius like "0px"|"4px"|"8px"|"12px"|"16px"|"24px"|"9999px", hoverBehavior in ["lift","scale","glow","none"], animationStyle in ["smooth","snappy","fade","none"], animationSpeed in ["fast","normal","slow"]. Return ONLY valid JSON.',
-  'custom-css': 'Place valid CSS rules inside "data.customCss" as a string. Prefer CSS variables like var(--theme-brand-primary), var(--theme-bg-surface), var(--theme-radius). Return ONLY valid JSON.',
+  'custom-css': 'Place valid CSS rules inside "tokens.customCss" as a string. Prefer CSS variables like var(--theme-brand-primary), var(--theme-bg-surface), var(--theme-radius). Return ONLY valid JSON.',
 };
 
 // ── Color & Primitive Validators ──
@@ -147,12 +147,93 @@ function checkEnum<T extends string>(
 const SCOPE_DESCRIPTIONS: Record<DesignJsonScope, string> = {
   full: 'Complete storefront design system tokens.',
   colors: 'Brand, surface, text, border, and semantic color tokens.',
-  typography: 'Font families, base size, and typographic scale tokens.',
+  typography: 'Font families (brand, heading, subheading, body, button, accent), global scales, and full type scale tokens.',
   buttons: 'Button variant styles, sizing, and interaction state tokens.',
   layout: 'Container width, spacing rhythm, grid gap, and radius tokens.',
   effects: 'Corner radii, elevation shadows, motion speed, and UI effect tokens.',
   'custom-css': 'Custom CSS overrides.',
 };
+
+function normalizeTypographyForExport(typography: ThemeTypography): ThemeTypography {
+  const styles: Record<string, any> = {};
+  for (const key of Object.keys(DEFAULT_TYPOGRAPHY_STYLES) as Array<keyof typeof DEFAULT_TYPOGRAPHY_STYLES>) {
+    styles[key] = {
+      ...DEFAULT_TYPOGRAPHY_STYLES[key],
+      ...(typography.styles?.[key] || {}),
+    };
+  }
+  return {
+    brandFont: typography.brandFont || typography.headingFont,
+    headingFont: typography.headingFont,
+    subheadingFont: typography.subheadingFont || typography.bodyFont,
+    bodyFont: typography.bodyFont,
+    buttonFont: typography.buttonFont || typography.bodyFont,
+    accentFont: typography.accentFont || typography.headingFont,
+    baseSize: typography.baseSize ?? 16,
+    headingScale: typography.headingScale ?? 100,
+    bodyScale: typography.bodyScale ?? 100,
+    styles: styles as ThemeTypography['styles'],
+  };
+}
+
+function parseBorderCss(borderStr?: string): {
+  borderWidth: number;
+  borderStyle: 'solid' | 'dashed' | 'dotted' | 'none';
+  borderColor: string;
+} {
+  if (!borderStr || borderStr.trim() === 'none') {
+    return { borderWidth: 0, borderStyle: 'none', borderColor: 'transparent' };
+  }
+  const m = borderStr.trim().match(/^(\d+(?:\.\d+)?)px\s+(solid|dashed|dotted)\s+(.+)$/i);
+  if (!m) {
+    return { borderWidth: 1, borderStyle: 'solid', borderColor: '#0f172a' };
+  }
+  return {
+    borderWidth: Math.max(0, Math.min(6, Number(m[1]))),
+    borderStyle: m[2].toLowerCase() as 'solid' | 'dashed' | 'dotted',
+    borderColor: m[3].trim(),
+  };
+}
+
+function formatBorderCss(
+  width: number,
+  style: 'solid' | 'dashed' | 'dotted' | 'none',
+  color: string
+): string {
+  if (style === 'none' || width <= 0) return 'none';
+  return `${width}px ${style} ${color || 'transparent'}`;
+}
+
+function normalizeButtonsForExport(buttons: ThemeButtons, theme: GlobalThemeData): ThemeButtons {
+  const cloned: ThemeButtons = JSON.parse(JSON.stringify(buttons || getDefaultTheme().buttons));
+  for (const variant of ['primary', 'secondary', 'ghost'] as const) {
+    const v = cloned[variant];
+    if (!v) continue;
+    const parsed = parseBorderCss(v.border);
+    if (v.borderWidth === undefined) v.borderWidth = parsed.borderWidth;
+    if (v.borderStyle === undefined) v.borderStyle = parsed.borderStyle;
+    if (v.borderColor === undefined) v.borderColor = parsed.borderColor;
+  }
+  const p = theme.palette;
+  cloned.inputs = {
+    bg: '#ffffff',
+    text: p?.text?.body || '#0f172a',
+    placeholder: '#94a3b8',
+    borderColor: p?.border?.border || '#cbd5e1',
+    borderWidth: 1,
+    borderStyle: 'all',
+    borderRadius: theme.layout?.inputRadius ?? 8,
+    paddingX: 12,
+    paddingY: 10,
+    fontSize: 14,
+    focusBorderColor: cloned.states?.focusRingColor || p?.brand?.primary || '#2563eb',
+    focusRingColor: 'rgba(37, 99, 235, 0.2)',
+    focusRingWidth: 3,
+    shadow: 'none',
+    ...(cloned.inputs || {}),
+  };
+  return cloned;
+}
 
 // ── EXPORT BUILDERS ──
 export function exportDesignJson(
@@ -186,7 +267,7 @@ export function exportDesignJson(
     return {
       ...base,
       tokens: {
-        typography: theme.typography,
+        typography: normalizeTypographyForExport(theme.typography),
       },
     };
   }
@@ -195,7 +276,7 @@ export function exportDesignJson(
     return {
       ...base,
       tokens: {
-        buttons: theme.buttons,
+        buttons: normalizeButtonsForExport(theme.buttons, theme),
       },
     };
   }
@@ -235,8 +316,8 @@ export function exportDesignJson(
     tokens: {
       palette: theme.palette,
       customColors: theme.customColors || [],
-      typography: theme.typography,
-      buttons: theme.buttons,
+      typography: normalizeTypographyForExport(theme.typography),
+      buttons: normalizeButtonsForExport(theme.buttons, theme),
       layout: theme.layout,
       effects: theme.effects,
       ui: theme.ui,
@@ -462,13 +543,16 @@ export function validateAndNormalizeDesignJson(
   }
 
   // ── Validate Typography ──
-  if (shouldInclude('typography') && (data.typography || data.headingFont || data.bodyFont)) {
+  if (
+    shouldInclude('typography') &&
+    (data.typography || data.brandFont || data.headingFont || data.subheadingFont || data.bodyFont)
+  ) {
     const rawTypo = data.typography || data;
     if (rawTypo && typeof rawTypo === 'object') {
-      const nextTypo: ThemeTypography = JSON.parse(
-        JSON.stringify(currentTheme.typography || defaults.typography)
+      const nextTypo: ThemeTypography = normalizeTypographyForExport(
+        JSON.parse(JSON.stringify(currentTheme.typography || defaults.typography))
       );
-      for (const fk of ['headingFont', 'bodyFont', 'buttonFont', 'accentFont'] as const) {
+      for (const fk of ['brandFont', 'headingFont', 'subheadingFont', 'bodyFont', 'buttonFont', 'accentFont'] as const) {
         if (typeof rawTypo[fk] === 'string' && rawTypo[fk].trim()) {
           nextTypo[fk] = rawTypo[fk].trim();
         }
@@ -476,30 +560,63 @@ export function validateAndNormalizeDesignJson(
       if (rawTypo.baseSize !== undefined) {
         nextTypo.baseSize = clampNum(rawTypo.baseSize, 12, 24, 'typography.baseSize', warnings, nextTypo.baseSize) ?? 16;
       }
+      if (rawTypo.headingScale !== undefined) {
+        nextTypo.headingScale = clampNum(rawTypo.headingScale, 80, 140, 'typography.headingScale', warnings, nextTypo.headingScale ?? 100) ?? 100;
+      }
+      if (rawTypo.bodyScale !== undefined) {
+        nextTypo.bodyScale = clampNum(rawTypo.bodyScale, 80, 130, 'typography.bodyScale', warnings, nextTypo.bodyScale ?? 100) ?? 100;
+      }
       if (rawTypo.styles && typeof rawTypo.styles === 'object') {
         for (const [styleKey, styleVal] of Object.entries(rawTypo.styles)) {
-          if (!(styleKey in nextTypo.styles) || !styleVal || typeof styleVal !== 'object') continue;
+          if (!styleVal || typeof styleVal !== 'object') continue;
           const s = styleVal as any;
-          const target = nextTypo.styles[styleKey as keyof ThemeTypography['styles']];
+          const key = styleKey as keyof ThemeTypography['styles'];
+          if (!nextTypo.styles[key]) {
+            const base = (DEFAULT_TYPOGRAPHY_STYLES as any)[key];
+            if (!base) continue;
+            (nextTypo.styles as any)[key] = { ...base };
+          }
+          const target = nextTypo.styles[key]!;
           if (s.fontSize !== undefined) target.fontSize = clampNum(s.fontSize, 10, 96, `typography.styles.${styleKey}.fontSize`, warnings, target.fontSize) ?? target.fontSize;
           if (s.fontWeight !== undefined) target.fontWeight = clampNum(s.fontWeight, 100, 900, `typography.styles.${styleKey}.fontWeight`, warnings, target.fontWeight) ?? target.fontWeight;
           if (s.lineHeight !== undefined) target.lineHeight = clampNum(s.lineHeight, 0.9, 2.5, `typography.styles.${styleKey}.lineHeight`, warnings, target.lineHeight) ?? target.lineHeight;
           if (s.letterSpacing !== undefined) target.letterSpacing = clampNum(s.letterSpacing, -4, 12, `typography.styles.${styleKey}.letterSpacing`, warnings, target.letterSpacing) ?? target.letterSpacing;
-          if (s.fontFamily && ['heading', 'body', 'accent', 'button'].includes(s.fontFamily)) {
-            target.fontFamily = s.fontFamily;
+          if (s.textTransform !== undefined) {
+            const tt = checkEnum(
+              s.textTransform,
+              ['none', 'uppercase', 'capitalize', 'lowercase'] as const,
+              `typography.styles.${styleKey}.textTransform`,
+              errors,
+              target.textTransform ?? 'none'
+            );
+            if (tt) target.textTransform = tt;
+          }
+          if (s.fontFamily !== undefined) {
+            const ff = checkEnum(
+              s.fontFamily,
+              ['brand', 'heading', 'subheading', 'body', 'accent', 'button'] as const,
+              `typography.styles.${styleKey}.fontFamily`,
+              errors,
+              target.fontFamily ?? 'body'
+            );
+            if (ff) target.fontFamily = ff;
           }
         }
       }
       payload.typography = nextTypo;
-      summary.push({ label: 'Heading Font', value: nextTypo.headingFont.split(',')[0].replace(/['"]/g, '') });
-      summary.push({ label: 'Body Font', value: nextTypo.bodyFont.split(',')[0].replace(/['"]/g, '') });
+      const cleanName = (stack?: string) => (stack || '').split(',')[0].replace(/['"]/g, '');
+      if (nextTypo.brandFont) summary.push({ label: 'Brand Font', value: cleanName(nextTypo.brandFont) });
+      summary.push({ label: 'Heading Font', value: cleanName(nextTypo.headingFont) });
+      if (nextTypo.subheadingFont) summary.push({ label: 'Subheading Font', value: cleanName(nextTypo.subheadingFont) });
+      summary.push({ label: 'Body Font', value: cleanName(nextTypo.bodyFont) });
+      summary.push({ label: 'Scale', value: `Heading ${nextTypo.headingScale ?? 100}% · Body ${nextTypo.bodyScale ?? 100}%` });
     }
   }
 
   // ── Validate Buttons ──
   if (shouldInclude('buttons') && data.buttons && typeof data.buttons === 'object') {
     const rawBtn = data.buttons;
-    const nextBtn: ThemeButtons = JSON.parse(JSON.stringify(currentTheme.buttons || defaults.buttons));
+    const nextBtn: ThemeButtons = normalizeButtonsForExport(currentTheme.buttons || defaults.buttons, currentTheme);
     const btnStyle = checkEnum(rawBtn.style, ['filled', 'outline', 'ghost', 'soft'] as const, 'buttons.style', errors, nextBtn.style);
     if (btnStyle) nextBtn.style = btnStyle;
     const btnShape = checkEnum(rawBtn.shape, ['square', 'rounded', 'pill'] as const, 'buttons.shape', errors, nextBtn.shape);
@@ -515,8 +632,27 @@ export function validateAndNormalizeDesignJson(
           else tgt[ck] = src[ck].trim();
         }
       }
-      if (typeof src.border === 'string') tgt.border = src.border;
+      const hasBorderString = typeof src.border === 'string';
+      const hasStructuredBorder =
+        src.borderWidth !== undefined || src.borderStyle !== undefined || (src.borderColor !== undefined && src.borderColor !== '');
+      if (hasBorderString) tgt.border = src.border;
       if (typeof src.borderRadius === 'string') tgt.borderRadius = src.borderRadius;
+      if (src.borderWidth !== undefined) tgt.borderWidth = clampNum(src.borderWidth, 0, 6, `buttons.${variant}.borderWidth`, warnings, tgt.borderWidth);
+      if (src.borderStyle !== undefined) {
+        tgt.borderStyle = checkEnum(src.borderStyle, ['solid', 'dashed', 'dotted', 'none'] as const, `buttons.${variant}.borderStyle`, errors, tgt.borderStyle);
+      }
+      if (src.borderColor !== undefined && src.borderColor !== '') {
+        if (!isValidColor(src.borderColor)) errors.push(`buttons.${variant}.borderColor: Invalid color "${String(src.borderColor)}"`);
+        else tgt.borderColor = src.borderColor.trim();
+      }
+      if (hasStructuredBorder && !hasBorderString) {
+        tgt.border = formatBorderCss(tgt.borderWidth ?? 1, tgt.borderStyle ?? 'solid', tgt.borderColor ?? 'transparent');
+      } else if (hasBorderString && !hasStructuredBorder) {
+        const parsed = parseBorderCss(tgt.border);
+        tgt.borderWidth = parsed.borderWidth;
+        tgt.borderStyle = parsed.borderStyle;
+        tgt.borderColor = parsed.borderColor;
+      }
       if (src.fontWeight !== undefined) tgt.fontWeight = clampNum(src.fontWeight, 300, 900, `buttons.${variant}.fontWeight`, warnings, tgt.fontWeight);
       if (src.paddingX !== undefined) tgt.paddingX = clampNum(src.paddingX, 4, 60, `buttons.${variant}.paddingX`, warnings, tgt.paddingX);
       if (src.paddingY !== undefined) tgt.paddingY = clampNum(src.paddingY, 4, 36, `buttons.${variant}.paddingY`, warnings, tgt.paddingY);
@@ -541,6 +677,30 @@ export function validateAndNormalizeDesignJson(
         tgt.textTransform = checkEnum(src.textTransform, ['none', 'uppercase', 'capitalize'] as const, `buttons.${variant}.textTransform`, errors, tgt.textTransform);
       }
       (nextBtn as any)[variant] = tgt;
+    }
+
+    if (rawBtn.inputs && typeof rawBtn.inputs === 'object') {
+      const srcIn = rawBtn.inputs;
+      const tgtIn: any = { ...(nextBtn.inputs || {}) };
+      for (const ck of ['bg', 'text', 'placeholder', 'borderColor', 'focusBorderColor', 'focusRingColor'] as const) {
+        if (srcIn[ck] !== undefined && srcIn[ck] !== '') {
+          if (!isValidColor(srcIn[ck])) errors.push(`buttons.inputs.${ck}: Invalid color "${String(srcIn[ck])}"`);
+          else tgtIn[ck] = srcIn[ck].trim();
+        }
+      }
+      if (srcIn.borderWidth !== undefined) tgtIn.borderWidth = clampNum(srcIn.borderWidth, 0, 4, 'buttons.inputs.borderWidth', warnings, tgtIn.borderWidth);
+      if (srcIn.borderRadius !== undefined) tgtIn.borderRadius = clampNum(srcIn.borderRadius, 0, 9999, 'buttons.inputs.borderRadius', warnings, tgtIn.borderRadius);
+      if (srcIn.paddingX !== undefined) tgtIn.paddingX = clampNum(srcIn.paddingX, 4, 32, 'buttons.inputs.paddingX', warnings, tgtIn.paddingX);
+      if (srcIn.paddingY !== undefined) tgtIn.paddingY = clampNum(srcIn.paddingY, 4, 24, 'buttons.inputs.paddingY', warnings, tgtIn.paddingY);
+      if (srcIn.fontSize !== undefined) tgtIn.fontSize = clampNum(srcIn.fontSize, 11, 20, 'buttons.inputs.fontSize', warnings, tgtIn.fontSize);
+      if (srcIn.focusRingWidth !== undefined) tgtIn.focusRingWidth = clampNum(srcIn.focusRingWidth, 0, 6, 'buttons.inputs.focusRingWidth', warnings, tgtIn.focusRingWidth);
+      if (srcIn.borderStyle !== undefined) {
+        tgtIn.borderStyle = checkEnum(srcIn.borderStyle, ['all', 'underline', 'none'] as const, 'buttons.inputs.borderStyle', errors, tgtIn.borderStyle);
+      }
+      if (srcIn.shadow !== undefined) {
+        tgtIn.shadow = checkEnum(srcIn.shadow, ['none', 'soft', 'inset'] as const, 'buttons.inputs.shadow', errors, tgtIn.shadow);
+      }
+      nextBtn.inputs = tgtIn;
     }
 
     if (rawBtn.states && typeof rawBtn.states === 'object') {
@@ -588,7 +748,7 @@ export function validateAndNormalizeDesignJson(
     if (rawLayout.sectionSpacing !== undefined) nextLayout.sectionSpacing = clampNum(rawLayout.sectionSpacing, 24, 120, 'layout.sectionSpacing', warnings, 64);
     if (rawLayout.gridGap !== undefined) nextLayout.gridGap = clampNum(rawLayout.gridGap, 8, 48, 'layout.gridGap', warnings, 24);
     if (rawLayout.cardRadius !== undefined) nextLayout.cardRadius = clampNum(rawLayout.cardRadius, 0, 28, 'layout.cardRadius', warnings, 8);
-    if (rawLayout.inputRadius !== undefined) nextLayout.inputRadius = clampNum(rawLayout.inputRadius, 0, 24, 'layout.inputRadius', warnings, 8);
+    if (rawLayout.inputRadius !== undefined) nextLayout.inputRadius = clampNum(rawLayout.inputRadius, 0, 9999, 'layout.inputRadius', warnings, 8);
     payload.layout = nextLayout;
     summary.push({ label: 'Max Width', value: `${nextLayout.maxWidth}px` });
     if (nextLayout.sectionSpacing) summary.push({ label: 'Section Rhythm', value: `${nextLayout.sectionSpacing}px` });
@@ -669,10 +829,10 @@ export function validateAndNormalizeDesignJson(
     if (payload.customColors && !isDeepEqual(payload.customColors, currentTheme.customColors || [])) {
       changedKeys.push('Custom Colors');
     }
-    if (payload.typography && !isDeepEqual(payload.typography, currentTheme.typography || defaults.typography)) {
+    if (payload.typography && !isDeepEqual(payload.typography, normalizeTypographyForExport(currentTheme.typography || defaults.typography))) {
       changedKeys.push('Typography');
     }
-    if (payload.buttons && !isDeepEqual(payload.buttons, currentTheme.buttons || defaults.buttons)) {
+    if (payload.buttons && !isDeepEqual(payload.buttons, normalizeButtonsForExport(currentTheme.buttons || defaults.buttons, currentTheme))) {
       changedKeys.push('Buttons');
     }
     if (payload.layout && !isDeepEqual(payload.layout, currentTheme.layout || defaults.layout)) {

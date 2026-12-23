@@ -36,13 +36,9 @@ const TestimonialsSection: React.FC<{ props: Record<string, any> }> = ({ props }
         ...props._paddingStyle,
       }}>
       <h2 style={{
-        fontSize: isMobile ? '32px' : '40px',
-        fontWeight: 700,
-        letterSpacing: '-1px',
         color: headingColor,
         textAlign: 'center',
         marginBottom: '48px',
-        fontFamily: 'var(--theme-font-heading), sans-serif',
       }}>
         {heading}
       </h2>
@@ -68,14 +64,15 @@ const TestimonialsSection: React.FC<{ props: Record<string, any> }> = ({ props }
                 <span key={j} style={{ color: starColor, fontSize: '18px' }}>★</span>
               ))}
             </div>
-            <p style={{
-              fontSize: '16px',
-              lineHeight: 1.7,
-              color: textColor,
-              opacity: 0.85,
-              flex: 1,
-              fontStyle: 'italic',
-            }}>
+            <p
+              className="theme-quote"
+              style={{
+                color: textColor,
+                opacity: 0.85,
+                flex: 1,
+                fontStyle: 'italic',
+              }}
+            >
               "{t.quote}"
             </p>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', borderTop: `1px solid ${borderColor}`, paddingTop: '20px' }}>

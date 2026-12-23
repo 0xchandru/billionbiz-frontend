@@ -1,5 +1,5 @@
 // ============================================================
-// SHOPIFY-GRADE STORE TEMPLATES CATALOG
+// MODERN STORE TEMPLATES CATALOG
 // Centralized store templates combining theme design tokens,
 // typography, buttons, header arrangement hints, and curated storefront sections.
 // ============================================================

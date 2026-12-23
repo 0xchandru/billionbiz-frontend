@@ -179,7 +179,7 @@ export const StoreTemplatesGallery: React.FC<StoreTemplatesGalleryProps> = ({
             </h2>
           </div>
           <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#64748b' }}>
-            Choose a Shopify-grade starter or industry template. Automatically updates colors, typography, buttons, header rhythm, and hero layout.
+            Choose a production-ready starter or industry template. Automatically updates colors, typography, buttons, header rhythm, and hero layout.
           </p>
         </div>
 
@@ -268,7 +268,7 @@ export const StoreTemplatesGallery: React.FC<StoreTemplatesGalleryProps> = ({
         </div>
       </div>
 
-      {/* Active Storefront Template Banner (Shopify-style) */}
+      {/* Active Storefront Template Banner */}
       {mode === 'page' && activeTemplateObj && (() => {
         const activeTheme = buildThemeForTemplate(activeTemplateObj);
         return (

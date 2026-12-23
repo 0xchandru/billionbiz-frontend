@@ -1,6 +1,6 @@
 // ============================================================
 // ADD SECTION WIDGET (LANDING PAGE & ALL PAGES)
-// Uses shared Shopify-style FloatingAddPicker (740x540 bottom-left,
+// Uses shared FloatingAddPicker (740x540 bottom-left,
 // no blur, vertical category rail, minimal icon + label cards).
 // ============================================================
 

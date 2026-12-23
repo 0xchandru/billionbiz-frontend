@@ -474,7 +474,7 @@ export const AnnouncementBarSection: React.FC<AnnouncementBarSectionProps> = ({
         background: backgroundStyle,
         color: design.textColor || '#ffffff',
         minHeight: `${effectiveHeight}px`,
-        fontFamily: design.fontFamily || 'Inter, sans-serif',
+        fontFamily: design.fontFamily || 'var(--theme-font-body, sans-serif)',
         fontSize: `${effectiveFontSize}px`,
         fontWeight: design.fontWeight || 500,
         lineHeight: design.lineHeight || 1.3,

@@ -1018,7 +1018,7 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
                     color: firstLineColor,
                     letterSpacing: firstLineSpacing,
                     lineHeight: 1.15,
-                    fontFamily: logoProps.fontFamily || 'inherit',
+                    fontFamily: logoProps.fontFamily || 'var(--theme-font-brand, var(--theme-font-heading, inherit))',
                   }}
                 >
                   {upperText}
@@ -1030,7 +1030,7 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
                     color: secondLineColor,
                     letterSpacing: secondLineSpacing,
                     lineHeight: 1.2,
-                    fontFamily: logoProps.fontFamily || 'inherit',
+                    fontFamily: logoProps.fontFamily || 'var(--theme-font-subheading, var(--theme-font-body, inherit))',
                     textTransform: 'uppercase',
                   }}
                 >
@@ -1045,7 +1045,7 @@ export const HeaderNavbarSection: React.FC<HeaderNavbarSectionProps> = ({
                   color: firstLineColor,
                   letterSpacing: firstLineSpacing,
                   lineHeight: 1.15,
-                  fontFamily: logoProps.fontFamily || 'inherit',
+                  fontFamily: logoProps.fontFamily || 'var(--theme-font-brand, var(--theme-font-heading, inherit))',
                 }}
               >
                 {logoText}

@@ -86,17 +86,19 @@ const HeroCarouselSection: React.FC<{ props: Record<string, any> }> = ({ props }
             <h2
               style={{
                 margin: '0 0 14px 0',
-                fontSize: isMobile ? '30px' : '52px',
-                fontWeight: 800,
-                lineHeight: 1.08,
+                fontFamily: 'var(--theme-h1-font, var(--theme-font-heading)), sans-serif',
+                fontSize: isMobile ? 'calc(var(--theme-h1-size, 44px) * 0.72)' : 'calc(var(--theme-h1-size, 44px) * 1.15)',
+                fontWeight: 'var(--theme-h1-weight, 700)' as any,
+                lineHeight: 'var(--theme-h1-lh, 1.15)',
+                letterSpacing: 'var(--theme-h1-ls, -1px)',
+                textTransform: 'var(--theme-h1-transform, none)' as any,
                 color: headingColor,
-                fontFamily: 'var(--theme-font-heading), sans-serif',
               }}
             >
               {current.heading}
             </h2>
             {current.description && (
-              <p style={{ margin: '0 0 24px 0', fontSize: isMobile ? '14px' : '18px', lineHeight: 1.6, color: textColor }}>
+              <p style={{ margin: '0 0 24px 0', color: textColor }}>
                 {current.description}
               </p>
             )}

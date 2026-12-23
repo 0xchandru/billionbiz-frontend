@@ -65,11 +65,8 @@ const ValuePropositionSection: React.FC<{ props: Record<string, any> }> = ({ pro
           <h2
             style={{
               margin: '0 0 28px 0',
-              fontSize: isMobile ? '24px' : '32px',
-              fontWeight: 700,
               color: headingColor,
               textAlign: 'center',
-              fontFamily: 'var(--theme-font-heading), sans-serif',
             }}
           >
             {heading}
@@ -123,10 +120,7 @@ const ValuePropositionSection: React.FC<{ props: Record<string, any> }> = ({ pro
                   <h3
                     style={{
                       margin: '0 0 4px 0',
-                      fontSize: '15px',
-                      fontWeight: 700,
                       color: headingColor,
-                      fontFamily: 'var(--theme-font-heading), sans-serif',
                     }}
                   >
                     {item.title || 'Highlight'}
@@ -135,8 +129,6 @@ const ValuePropositionSection: React.FC<{ props: Record<string, any> }> = ({ pro
                     <p
                       style={{
                         margin: 0,
-                        fontSize: '13px',
-                        lineHeight: 1.5,
                         color: textColor,
                         opacity: 0.85,
                       }}

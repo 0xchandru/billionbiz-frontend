@@ -125,38 +125,34 @@ const HeroBannerSection: React.FC<{ props: Record<string, any> }> = ({ props }) 
         maxWidth: isCenter ? '720px' : 'none',
         width: '100%',
       }}>
-        <span style={{
-          backgroundColor: badgeBg,
-          color: badgeColor,
-          fontSize: '13px',
-          fontWeight: 600,
-          padding: '8px 16px',
-          borderRadius: '999px',
-          marginBottom: '24px',
-          letterSpacing: '0.5px',
-        }}>
+        <span
+          className="theme-eyebrow"
+          style={{
+            backgroundColor: badgeBg,
+            color: badgeColor,
+            padding: '8px 16px',
+            borderRadius: '999px',
+            marginBottom: '24px',
+          }}
+        >
           {badge}
         </span>
         <h1 style={{
-          fontSize: isMobile ? '40px' : (isCenter ? '64px' : '72px'),
-          fontWeight: 800,
-          lineHeight: 1.05,
-          letterSpacing: '-2px',
+          fontSize: isMobile ? 'calc(var(--theme-h1-size, 44px) * 0.85)' : (isCenter ? 'calc(var(--theme-h1-size, 44px) * 1.3)' : 'calc(var(--theme-h1-size, 44px) * 1.45)'),
           marginBottom: '24px',
           color: headingColor,
-          fontFamily: 'var(--theme-font-heading), sans-serif',
         }}>
           {heading}
         </h1>
-        <p style={{
-          fontSize: isMobile ? '16px' : '20px',
-          color: textColor,
-          opacity: 0.85,
-          lineHeight: 1.6,
-          marginBottom: '40px',
-          fontWeight: 400,
-          maxWidth: '560px',
-        }}>
+        <p
+          className="theme-subheading"
+          style={{
+            color: textColor,
+            opacity: 0.85,
+            marginBottom: '40px',
+            maxWidth: '560px',
+          }}
+        >
           {description}
         </p>
         <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', justifyContent: isMobile || isTablet || isCenter ? 'center' : 'flex-start' }}>

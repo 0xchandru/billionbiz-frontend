@@ -59,8 +59,9 @@ const LogoListSection: React.FC<{ props: Record<string, any> }> = ({ props }) =>
               fontWeight: 800,
               color: textColor,
               opacity: 0.35,
-              letterSpacing: '-0.5px',
-              fontFamily: 'var(--theme-font-heading), sans-serif',
+              letterSpacing: 'var(--theme-h2-ls, -0.5px)',
+              lineHeight: 'var(--theme-h2-lh, 1.2)',
+              fontFamily: 'var(--theme-font-brand, var(--theme-font-heading)), sans-serif',
             }}>
               {logo.image ? (
                 <img src={logo.image} alt={logo.name} style={{ height: '32px', objectFit: 'contain', opacity: 0.5 }} />

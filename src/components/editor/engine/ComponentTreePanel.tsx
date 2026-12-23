@@ -1094,7 +1094,7 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
           );
         })}
 
-        {/* Clean Single Inline Add Section Trigger -> Shopify-Style Floating Picker */}
+        {/* Clean Single Inline Add Section Trigger -> Floating Picker */}
         <div style={{ marginTop: '4px', paddingLeft: '4px' }}>
           <RailDashedAddButton
             variant="inline"
@@ -1114,7 +1114,7 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
         </div>
       </div>
 
-      {/* Reusable Shopify-Style Floating Add Section / Add Block Widget */}
+      {/* Reusable Floating Add Section / Add Block Widget */}
       <FloatingAddPicker
         isOpen={floatingPicker.isOpen}
         mode={floatingPicker.mode}

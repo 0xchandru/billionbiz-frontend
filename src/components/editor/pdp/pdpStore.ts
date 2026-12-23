@@ -11,6 +11,7 @@ import { SAMPLE_PRODUCTS } from './types/pdpProductTypes';
 import { getInitialPdpTemplates, createDefaultPdpTemplate } from './pdpDefaultTemplates';
 import { createPdpBlock, PDP_BLOCK_DEFINITIONS, isProductInfoBlock } from './pdpBlockRegistry';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
+import { PLATFORM_VERSION } from '../../../config/version';
 
 export type InspectorTab = 'content' | 'design' | 'visibility' | 'advanced';
 export type PreviewDevice = 'desktop' | 'tablet' | 'mobile';
@@ -1115,7 +1116,7 @@ export const usePdpStore = create<PdpStoreState>()(
       },
     }),
     {
-      name: 'billionbiz-pdp-builder-v2',
+      name: `billionbiz-pdp-builder-v${PLATFORM_VERSION.replace(/\./g, '_')}`,
       partialize: state => ({
         templates: state.templates,
         activeTemplateId: state.activeTemplateId,
@@ -1125,3 +1126,7 @@ export const usePdpStore = create<PdpStoreState>()(
     }
   )
 );
+
+if (typeof window !== 'undefined') {
+  (window as any).__pdpStore = usePdpStore;
+}

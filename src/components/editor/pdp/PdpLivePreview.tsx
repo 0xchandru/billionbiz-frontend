@@ -971,13 +971,14 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
           <Tag
             style={{
               margin: 0,
-              fontFamily: 'var(--theme-font-heading), sans-serif',
-              fontSize: `${d.fontSize || (currentDevice === 'mobile' ? 24 : 28)}px`,
-              fontWeight: d.fontWeight || 700,
+              fontFamily: 'var(--theme-h1-font, var(--theme-font-heading)), sans-serif',
+              fontSize: d.fontSize ? `${d.fontSize}px` : 'var(--theme-h1-size, 32px)',
+              fontWeight: d.fontWeight || 'var(--theme-h1-weight, 700)',
               color: d.headingColor || d.textColor || 'var(--theme-text-heading, #0f172a)',
-              textTransform: c.textTransform || 'none',
+              textTransform: c.textTransform || ('var(--theme-h1-transform, none)' as any),
               textAlign: d.textAlign || 'left',
-              lineHeight: 1.25,
+              lineHeight: 'var(--theme-h1-lh, 1.25)',
+              letterSpacing: 'var(--theme-h1-ls, 0px)',
             }}
           >
             {titleText}

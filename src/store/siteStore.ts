@@ -616,7 +616,7 @@ export const useSiteStore = create<SiteState>()(
         };
       }
 
-      // Keep Theme Buttons & Loader synchronized with Global Brand/Palette tokens (Shopify model)
+      // Keep Theme Buttons & Loader synchronized with Global Brand/Palette tokens
       const nextPrimary = merged.palette?.brand?.primary || prevPrimary;
       const nextSecondary = merged.palette?.brand?.secondary || prevSecondary;
       const nextAccent = merged.palette?.brand?.accent || prevAccent;
@@ -1405,6 +1405,16 @@ export const resetEntirePlatformStore = () => {
     }
   } catch (err) {
     console.warn('[BillionBiz Platform] Failed to reset editorContextStore:', err);
+  }
+
+  // 2b. Reset PDP builder store state if loaded
+  try {
+    const pdpStore = (window as any)?.__pdpStore;
+    if (pdpStore?.getState?.()?.resetToDefaults) {
+      pdpStore.getState().resetToDefaults();
+    }
+  } catch (err) {
+    console.warn('[BillionBiz Platform] Failed to reset pdpStore:', err);
   }
 
   // 3. Purge all platform localStorage keys

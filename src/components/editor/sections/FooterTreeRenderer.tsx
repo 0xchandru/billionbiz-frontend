@@ -591,8 +591,38 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
 
     const maxWidthVal = activeOverride?.maxWidth ?? baseLayout.maxWidth;
     const computedMaxWidth = maxWidthVal ? `${maxWidthVal}px` : undefined;
+    const hasExplicitMobileDir = isMobile && Boolean(activeOverride?.direction);
     const mobileDefaultStack = isMobile && !activeOverride?.direction && baseLayout.direction === 'horizontal';
     const groupWrap = activeOverride?.wrap ?? baseLayout.wrap ?? direction === 'horizontal';
+
+    // Detect whether this horizontal Group holds multiple link columns / column groups
+    const isLinkColumnChild = (child: FooterTreeNode): boolean => {
+      if (child.nodeType === 'column-links' || child.nodeType === 'link-list') return true;
+      if (child.nodeType === 'group' && child.children?.length) {
+        return child.children.some(
+          (gc) => gc.nodeType === 'column-links' || gc.nodeType === 'link-list',
+        );
+      }
+      return false;
+    };
+    const isWideChild = (child: FooterTreeNode): boolean => {
+      if (['newsletter', 'map-preview', 'custom-html', 'divider'].includes(child.nodeType)) return true;
+      if (child.nodeType === 'group' && child.children?.length) {
+        return (
+          child.children.some((gc) => ['newsletter', 'map-preview'].includes(gc.nodeType)) ||
+          child.children.length >= 3
+        );
+      }
+      return false;
+    };
+    const linkColCount = children.filter(isLinkColumnChild).length;
+    const isColumnRowGroup =
+      direction === 'horizontal' && !hasExplicitMobileDir && children.length >= 2 && linkColCount >= 2;
+    const isBottomUtilityRow =
+      direction === 'horizontal' &&
+      !isColumnRowGroup &&
+      !hasExplicitMobileDir &&
+      children.some((c) => ['copyright', 'policy-links', 'payment-icons', 'localization'].includes(c.nodeType));
 
     const groupOverlayColor = groupProps.backgroundOverlayColor || '#000000';
     const groupOverlayAlpha = Math.max(0, Math.min(95, groupProps.backgroundOverlayOpacity ?? 28)) / 100;
@@ -604,12 +634,24 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
     const groupOverlayRgba = hexToRgba(groupOverlayColor, groupOverlayAlpha);
     const groupMargin = baseLayout.margin;
 
+    // On mobile device preview, render link-column rows as a crisp 2-column grid instead of 1 giant stack
+    const useMobileTwoColGrid = isMobile && isColumnRowGroup;
+
     const groupStyle: React.CSSProperties = {
-      display: 'flex',
-      flexDirection: mobileDefaultStack ? 'column' : direction === 'horizontal' ? 'row' : 'column',
+      display: useMobileTwoColGrid ? 'grid' : 'flex',
+      gridTemplateColumns: useMobileTwoColGrid ? 'repeat(2, minmax(0, 1fr))' : undefined,
+      flexDirection: useMobileTwoColGrid
+        ? undefined
+        : mobileDefaultStack
+          ? 'column'
+          : direction === 'horizontal'
+            ? 'row'
+            : 'column',
       justifyContent: justifyContentMap[mainAxis] || 'flex-start',
-      alignItems: alignItemsMap[crossAxis] || (direction === 'horizontal' ? (isMobile ? 'stretch' : 'center') : 'stretch'),
-      gap: `${gap}px`,
+      alignItems: useMobileTwoColGrid
+        ? 'start'
+        : alignItemsMap[crossAxis] || (direction === 'horizontal' ? (isMobile ? 'stretch' : 'center') : 'stretch'),
+      gap: useMobileTwoColGrid ? `${Math.min(gap, 24)}px 16px` : `${gap}px`,
       paddingTop: `${padding.top}px`,
       paddingRight: `${padding.right}px`,
       paddingBottom: `${padding.bottom}px`,
@@ -655,6 +697,16 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
     return (
       <div
         data-footer-node-id={node.id}
+        data-footer-row-kind={
+          isColumnRowGroup
+            ? 'columns'
+            : isBottomUtilityRow
+              ? 'utility-row'
+              : direction === 'horizontal'
+                ? 'row'
+                : 'col'
+        }
+        data-footer-wide-span={isHorizontalParent && isWideChild(node) ? 'true' : undefined}
         style={{ ...groupStyle, ...editorOutlineStyle }}
         role={groupProps.link && !isEditorInteractive ? 'link' : undefined}
         tabIndex={groupProps.link && !isEditorInteractive ? 0 : undefined}
@@ -736,7 +788,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
           <NodeRenderer
             key={child.id}
             node={child}
-            parentDirection={mobileDefaultStack ? 'vertical' : direction}
+            parentDirection={useMobileTwoColGrid ? 'vertical' : mobileDefaultStack ? 'vertical' : direction}
             ensureForeground={Boolean(groupBackgroundImageUrl && styling.bgType === 'image')}
             isEditorInteractive={isEditorInteractive}
             device={device}
@@ -939,11 +991,13 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
         const logoWidth = props.logoWidth || props.desktopWidth || props.width || 140;
         const logoWidthCss = props.sizeUnit === '%' ? `${logoWidth}%` : `${logoWidth}px`;
         const logoFontFamily = ({
-          body: 'var(--font-body-family, inherit)',
-          subheading: 'var(--font-subheading-family, var(--font-body-family, inherit))',
-          heading: 'var(--font-heading-family, inherit)',
-          accent: 'var(--font-accent-family, var(--font-heading-family, inherit))',
-        } as Record<string, string>)[props.fontPreset] || props.fontFamily || 'inherit';
+          brand: 'var(--theme-font-brand, var(--theme-font-heading, inherit))',
+          body: 'var(--theme-font-body, inherit)',
+          subheading: 'var(--theme-font-subheading, var(--theme-font-body, inherit))',
+          heading: 'var(--theme-font-heading, inherit)',
+          accent: 'var(--theme-font-accent, var(--theme-font-heading, inherit))',
+          button: 'var(--theme-font-button, var(--theme-font-body, inherit))',
+        } as Record<string, string>)[props.fontPreset || 'brand'] || props.fontFamily || 'var(--theme-font-brand, var(--theme-font-heading, inherit))';
         const imageUrl = props.imageUrl || props.image || props.src;
 
         const shape = props.shape || 'none';
@@ -2098,9 +2152,12 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
     }
   };
 
+  const isWideLeaf = ['newsletter', 'map-preview', 'custom-html', 'divider'].includes(node.nodeType);
+
   return (
     <div
       data-footer-node-id={node.id}
+      data-footer-wide-span={isHorizontalParent && isWideLeaf ? 'true' : undefined}
       style={leafContainerStyle}
       onClick={handleClick}
       onMouseOver={(e) => {
@@ -2236,6 +2293,7 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
   return (
     <footer
       role="contentinfo"
+      data-bb-footer-root="true"
       style={{
         backgroundColor: bgColor,
         backgroundImage: bgImage,
@@ -2245,6 +2303,8 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
         width: '100%',
         boxSizing: 'border-box',
         position: 'relative',
+        containerType: 'inline-size',
+        containerName: 'bb-footer',
         cursor: canSwitchFooter ? 'pointer' : undefined,
         ...(isFooterEditorActive || canSwitchFooter
           ? {
@@ -2354,6 +2414,81 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
           ))
         )}
       </div>
+      <style>{`
+        [data-bb-footer-root] * {
+          box-sizing: border-box;
+        }
+        [data-bb-footer-root] [data-footer-node-id] {
+          max-width: 100%;
+          min-width: 0;
+        }
+        /* Smooth responsive columns using real container width (works in editor resize AND real devices!) */
+        @container bb-footer (min-width: 901px) {
+          [data-footer-row-kind="columns"] {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+          }
+          [data-footer-row-kind="columns"] > [data-footer-node-id] {
+            flex: 1 1 150px !important;
+            min-width: 130px !important;
+            width: auto !important;
+          }
+        }
+        @container bb-footer (min-width: 561px) and (max-width: 900px) {
+          [data-footer-row-kind="columns"] {
+            display: grid !important;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important;
+            align-items: start !important;
+            gap: 28px 24px !important;
+          }
+          [data-footer-row-kind="columns"] > [data-footer-node-id] {
+            width: 100% !important;
+            min-width: 0 !important;
+            flex: none !important;
+          }
+          [data-footer-row-kind="columns"] > [data-footer-wide-span="true"] {
+            grid-column: 1 / -1 !important;
+          }
+        }
+        @container bb-footer (max-width: 560px) {
+          [data-footer-row-kind="columns"] {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            align-items: start !important;
+            gap: 24px 16px !important;
+          }
+          [data-footer-row-kind="columns"] > [data-footer-node-id] {
+            width: 100% !important;
+            min-width: 0 !important;
+            flex: none !important;
+          }
+          [data-footer-row-kind="columns"] > [data-footer-wide-span="true"] {
+            grid-column: 1 / -1 !important;
+          }
+          [data-footer-row-kind="utility-row"] {
+            flex-direction: column !important;
+            align-items: center !important;
+            text-align: center !important;
+            gap: 14px !important;
+          }
+          [data-footer-row-kind="utility-row"] > [data-footer-node-id] {
+            width: 100% !important;
+            display: flex !important;
+            justify-content: center !important;
+            flex: none !important;
+          }
+        }
+        @container bb-footer (max-width: 360px) {
+          [data-footer-row-kind="columns"] {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+        }
+        /* Mobile editor preview explicit fallback */
+        [data-footer-row-kind="columns"] > [data-footer-wide-span="true"] {
+          grid-column: 1 / -1;
+        }
+      `}</style>
       {rootRow?.styling?.customCss ? (
         <style id="footer-custom-css" dangerouslySetInnerHTML={{ __html: rootRow.styling.customCss }} />
       ) : null}

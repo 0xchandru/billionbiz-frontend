@@ -1,6 +1,6 @@
 // ============================================================
 // THEME CONTRAST & COMPOUND COLOR SCHEME ENGINE
-// Real-time WCAG 2.1 contrast checks + Shopify-2.0 style color schemes
+// Real-time WCAG 2.1 contrast checks + semantic color schemes
 // ============================================================
 
 import type { ThemeColorPalette } from './themePresets';

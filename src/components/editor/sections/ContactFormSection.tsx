@@ -48,18 +48,12 @@ const ContactFormSection: React.FC<{ props: Record<string, any> }> = ({ props })
         }}>
         <div style={{ textAlign: 'center', marginBottom: '40px' }}>
           <h2 style={{
-            fontSize: isMobile ? '32px' : '40px',
-            fontWeight: 700,
-            letterSpacing: '-1px',
             color: headingColor,
             marginBottom: '16px',
-            fontFamily: 'var(--theme-font-heading), sans-serif',
           }}>
             {heading}
           </h2>
           <p style={{
-            fontSize: '17px',
-            lineHeight: 1.6,
             color: textColor,
             opacity: 0.85,
           }}>

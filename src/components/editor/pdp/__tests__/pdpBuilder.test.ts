@@ -230,8 +230,8 @@ describe('Universal PDP Builder — Automated Verification', () => {
     });
   });
 
-  // ── TEST 5: SHOPIFY ONLINE STORE 2.0 ARCHITECTURE ──
-  describe('Rule: Shopify Online Store 2.0 Theme Editor Architecture', () => {
+  // ── TEST 5: THEME EDITOR ARCHITECTURE ──
+  describe('Rule: Unified Theme Editor Architecture', () => {
     it('accurately identifies Product information blocks vs Template sections', () => {
       const titleBlock = createPdpBlock('info_title');
       const priceBlock = createPdpBlock('price_display');

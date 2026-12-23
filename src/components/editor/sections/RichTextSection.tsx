@@ -29,19 +29,12 @@ const RichTextSection: React.FC<{ props: Record<string, any> }> = ({ props }) =>
       }}>
       <div style={{ maxWidth: '800px', margin: alignment === 'center' ? '0 auto' : '0' }}>
         <h2 style={{
-          fontSize: isMobile ? '32px' : '40px',
-          fontWeight: 700,
-          letterSpacing: '-1px',
           color: headingColor,
           marginBottom: '24px',
-          lineHeight: 1.2,
-          fontFamily: 'var(--theme-font-heading), sans-serif',
         }}>
           {heading}
         </h2>
         <p style={{
-          fontSize: isMobile ? '16px' : '18px',
-          lineHeight: 1.8,
           color: textColor,
           opacity: 0.85,
         }}>

@@ -1,5 +1,5 @@
 // ============================================================
-// LAYOUT & SPACING TOKEN PANEL (SHOPIFY 2.0+ COMPOUND TOKENS)
+// LAYOUT & SPACING TOKEN PANEL (COMPOUND DESIGN TOKENS)
 // Global container width, vertical section rhythm, grid gutter & radii
 // ============================================================
 

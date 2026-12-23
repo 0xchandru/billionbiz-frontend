@@ -65,26 +65,37 @@ export interface ThemeColorPalette {
   };
 }
 
+export type TypographyFontRole = 'brand' | 'heading' | 'subheading' | 'body' | 'button' | 'accent';
+
 export interface TypographyScaleItem {
   fontSize: number;
   fontWeight: number;
   lineHeight: number;
   letterSpacing: number;
-  fontFamily?: 'heading' | 'body' | 'accent' | 'button';
+  textTransform?: 'none' | 'uppercase' | 'capitalize' | 'lowercase';
+  fontFamily?: TypographyFontRole;
 }
 
 export interface ThemeTypography {
+  brandFont?: string;
   headingFont: string;
+  subheadingFont?: string;
   bodyFont: string;
   buttonFont: string;
   accentFont: string;
   baseSize: number;
+  headingScale?: number;
+  bodyScale?: number;
   styles: {
     h1: TypographyScaleItem;
     h2: TypographyScaleItem;
     h3: TypographyScaleItem;
     h4: TypographyScaleItem;
+    h5?: TypographyScaleItem;
+    h6?: TypographyScaleItem;
+    subheading?: TypographyScaleItem;
     body: TypographyScaleItem;
+    eyebrow?: TypographyScaleItem;
     small: TypographyScaleItem;
     caption: TypographyScaleItem;
     label: TypographyScaleItem;
@@ -102,6 +113,9 @@ export interface ThemeButtonVariantStyle {
   border: string;
   borderRadius: string;
   fontWeight?: number;
+  borderWidth?: number;
+  borderStyle?: 'solid' | 'dashed' | 'dotted' | 'none';
+  borderColor?: string;
   hoverBg?: string;
   hoverText?: string;
   hoverBorder?: string;
@@ -119,10 +133,28 @@ export interface ThemeButtonVariantStyle {
   hoverOpacity?: number;
 }
 
+export interface ThemeInputsStyle {
+  bg: string;
+  text: string;
+  placeholder: string;
+  borderColor: string;
+  borderWidth: number;
+  borderStyle: 'all' | 'underline' | 'none';
+  borderRadius: number;
+  paddingX: number;
+  paddingY: number;
+  fontSize: number;
+  focusBorderColor: string;
+  focusRingColor: string;
+  focusRingWidth: number;
+  shadow: 'none' | 'soft' | 'inset';
+}
+
 export interface ThemeButtons {
   primary: ThemeButtonVariantStyle & { fontWeight: number };
   secondary: ThemeButtonVariantStyle;
   ghost?: ThemeButtonVariantStyle;
+  inputs?: ThemeInputsStyle;
   states: {
     hoverOpacity: number;
     hoverLift: boolean;
@@ -199,19 +231,25 @@ export interface GlobalThemeData {
   customCss?: string;
 }
 
-const defaultTypographyStyles: ThemeTypography['styles'] = {
-  h1: { fontSize: 44, fontWeight: 700, lineHeight: 1.15, letterSpacing: -1, fontFamily: 'heading' },
-  h2: { fontSize: 34, fontWeight: 700, lineHeight: 1.2, letterSpacing: -0.5, fontFamily: 'heading' },
-  h3: { fontSize: 26, fontWeight: 600, lineHeight: 1.25, letterSpacing: -0.3, fontFamily: 'heading' },
-  h4: { fontSize: 20, fontWeight: 600, lineHeight: 1.3, letterSpacing: 0, fontFamily: 'heading' },
-  body: { fontSize: 16, fontWeight: 400, lineHeight: 1.6, letterSpacing: 0, fontFamily: 'body' },
-  small: { fontSize: 14, fontWeight: 400, lineHeight: 1.5, letterSpacing: 0, fontFamily: 'body' },
-  caption: { fontSize: 12, fontWeight: 400, lineHeight: 1.4, letterSpacing: 0.2, fontFamily: 'body' },
-  label: { fontSize: 13, fontWeight: 600, lineHeight: 1.2, letterSpacing: 0.5, fontFamily: 'body' },
-  navigation: { fontSize: 15, fontWeight: 500, lineHeight: 1.2, letterSpacing: 0.2, fontFamily: 'body' },
-  button: { fontSize: 15, fontWeight: 600, lineHeight: 1, letterSpacing: 0.3, fontFamily: 'button' },
-  quote: { fontSize: 18, fontWeight: 500, lineHeight: 1.5, letterSpacing: 0, fontFamily: 'heading' },
+export const DEFAULT_TYPOGRAPHY_STYLES: Required<ThemeTypography['styles']> = {
+  h1: { fontSize: 44, fontWeight: 700, lineHeight: 1.15, letterSpacing: -1, textTransform: 'none', fontFamily: 'heading' },
+  h2: { fontSize: 34, fontWeight: 700, lineHeight: 1.2, letterSpacing: -0.5, textTransform: 'none', fontFamily: 'heading' },
+  h3: { fontSize: 26, fontWeight: 600, lineHeight: 1.25, letterSpacing: -0.3, textTransform: 'none', fontFamily: 'heading' },
+  h4: { fontSize: 20, fontWeight: 600, lineHeight: 1.3, letterSpacing: 0, textTransform: 'none', fontFamily: 'heading' },
+  h5: { fontSize: 17, fontWeight: 600, lineHeight: 1.35, letterSpacing: 0, textTransform: 'none', fontFamily: 'heading' },
+  h6: { fontSize: 14, fontWeight: 600, lineHeight: 1.4, letterSpacing: 0.4, textTransform: 'uppercase', fontFamily: 'heading' },
+  subheading: { fontSize: 18, fontWeight: 400, lineHeight: 1.55, letterSpacing: 0, textTransform: 'none', fontFamily: 'subheading' },
+  body: { fontSize: 16, fontWeight: 400, lineHeight: 1.6, letterSpacing: 0, textTransform: 'none', fontFamily: 'body' },
+  eyebrow: { fontSize: 12, fontWeight: 700, lineHeight: 1.2, letterSpacing: 1.2, textTransform: 'uppercase', fontFamily: 'accent' },
+  small: { fontSize: 14, fontWeight: 400, lineHeight: 1.5, letterSpacing: 0, textTransform: 'none', fontFamily: 'body' },
+  caption: { fontSize: 12, fontWeight: 400, lineHeight: 1.4, letterSpacing: 0.2, textTransform: 'none', fontFamily: 'body' },
+  label: { fontSize: 13, fontWeight: 600, lineHeight: 1.2, letterSpacing: 0.4, textTransform: 'none', fontFamily: 'body' },
+  navigation: { fontSize: 14, fontWeight: 500, lineHeight: 1.2, letterSpacing: 0.2, textTransform: 'none', fontFamily: 'body' },
+  button: { fontSize: 14, fontWeight: 600, lineHeight: 1, letterSpacing: 0.3, textTransform: 'none', fontFamily: 'button' },
+  quote: { fontSize: 18, fontWeight: 500, lineHeight: 1.55, letterSpacing: 0, textTransform: 'none', fontFamily: 'heading' },
 };
+
+const defaultTypographyStyles: ThemeTypography['styles'] = DEFAULT_TYPOGRAPHY_STYLES;
 
 const defaultButtonSizing: NonNullable<ThemeButtons['sizing']> = {
   sizePreset: 'default',
@@ -252,11 +290,15 @@ interface KitSeed {
   border: string;
   divider: string;
   footerBorder: string;
+  brandFont?: string;
   headingFont: string;
+  subheadingFont?: string;
   bodyFont: string;
   buttonFont?: string;
   accentFont?: string;
   baseSize?: number;
+  headingScale?: number;
+  bodyScale?: number;
   h1Size?: number;
   h2Size?: number;
   h1Weight?: number;
@@ -349,11 +391,15 @@ function buildThemeKit(seed: KitSeed): GlobalThemeData {
     customColors: [],
     uploadedFonts: [],
     typography: {
+      brandFont: seed.brandFont ?? seed.headingFont,
       headingFont: seed.headingFont,
+      subheadingFont: seed.subheadingFont ?? seed.bodyFont,
       bodyFont: seed.bodyFont,
       buttonFont: btnFont,
       accentFont,
       baseSize: seed.baseSize ?? 16,
+      headingScale: seed.headingScale ?? 100,
+      bodyScale: seed.bodyScale ?? 100,
       styles: {
         ...defaultTypographyStyles,
         h1: {
@@ -514,7 +560,7 @@ export const themePresets: Record<string, GlobalThemeData> = {
     border: '#e7e5e4',
     divider: '#f5f5f4',
     footerBorder: '#292524',
-    headingFont: 'DM Sans, sans-serif',
+    headingFont: "'DM Sans', sans-serif",
     bodyFont: 'Inter, sans-serif',
     btnStyle: 'filled',
     btnShape: 'square',
@@ -551,7 +597,7 @@ export const themePresets: Record<string, GlobalThemeData> = {
     border: '#e2e8f0',
     divider: '#f1f5f9',
     footerBorder: '#1e293b',
-    headingFont: 'Plus Jakarta Sans, sans-serif',
+    headingFont: "'Plus Jakarta Sans', sans-serif",
     bodyFont: 'Inter, sans-serif',
     btnStyle: 'filled',
     btnShape: 'rounded',
@@ -588,8 +634,8 @@ export const themePresets: Record<string, GlobalThemeData> = {
     border: '#e6dfd3',
     divider: '#efe9df',
     footerBorder: '#292524',
-    headingFont: 'Playfair Display, Georgia, serif',
-    bodyFont: 'Plus Jakarta Sans, sans-serif',
+    headingFont: "'Playfair Display', Georgia, serif",
+    bodyFont: "'Plus Jakarta Sans', sans-serif",
     accentFont: 'Cinzel, Georgia, serif',
     h1Size: 50,
     h1Weight: 600,
@@ -666,9 +712,9 @@ export const themePresets: Record<string, GlobalThemeData> = {
     border: '#d4d4d8',
     divider: '#e4e4e7',
     footerBorder: '#27272a',
-    headingFont: 'Space Grotesk, sans-serif',
+    headingFont: "'Space Grotesk', sans-serif",
     bodyFont: 'Inter, sans-serif',
-    accentFont: 'Space Mono, monospace',
+    accentFont: "'Space Mono', monospace",
     h1Size: 52,
     h1Weight: 800,
     h1LetterSpacing: -1.5,
@@ -711,7 +757,7 @@ export const themePresets: Record<string, GlobalThemeData> = {
     divider: '#e0f2fe',
     footerBorder: '#0c4a6e',
     headingFont: 'Outfit, sans-serif',
-    bodyFont: 'Open Sans, sans-serif',
+    bodyFont: "'Open Sans', sans-serif",
     btnStyle: 'filled',
     btnShape: 'pill',
     btnRadius: '9999px',
@@ -746,7 +792,7 @@ export const themePresets: Record<string, GlobalThemeData> = {
     border: '#fce7f3',
     divider: '#fdf2f8',
     footerBorder: '#831843',
-    headingFont: 'Cormorant Garamond, Georgia, serif',
+    headingFont: "'Cormorant Garamond', Georgia, serif",
     bodyFont: 'Poppins, sans-serif',
     h1Size: 48,
     btnStyle: 'filled',
@@ -783,7 +829,7 @@ export const themePresets: Record<string, GlobalThemeData> = {
     border: '#e2e8f0',
     divider: '#f1f5f9',
     footerBorder: '#1e293b',
-    headingFont: 'Albert Sans, sans-serif',
+    headingFont: "'Albert Sans', sans-serif",
     bodyFont: 'Inter, sans-serif',
     btnStyle: 'filled',
     btnShape: 'rounded',
@@ -821,7 +867,7 @@ export const themePresets: Record<string, GlobalThemeData> = {
     footerBorder: '#1e293b',
     headingFont: 'Sora, sans-serif',
     bodyFont: 'Inter, sans-serif',
-    accentFont: 'JetBrains Mono, monospace',
+    accentFont: "'JetBrains Mono', monospace",
     btnStyle: 'filled',
     btnShape: 'rounded',
     btnRadius: '6px',
@@ -859,7 +905,7 @@ export const themePresets: Record<string, GlobalThemeData> = {
     divider: '#f3e8ff',
     footerBorder: '#312e81',
     headingFont: 'Montserrat, sans-serif',
-    bodyFont: 'Nunito Sans, sans-serif',
+    bodyFont: "'Nunito Sans', sans-serif",
     btnStyle: 'filled',
     btnShape: 'pill',
     btnRadius: '9999px',

@@ -49,14 +49,11 @@ const PromoBannerSection: React.FC<{ props: Record<string, any> }> = ({ props })
         >
           {eyebrow && (
             <span
+              className="theme-eyebrow"
               style={{
                 display: 'inline-block',
                 padding: '5px 12px',
                 borderRadius: '999px',
-                fontSize: '11px',
-                fontWeight: 700,
-                letterSpacing: '0.8px',
-                textTransform: 'uppercase',
                 backgroundColor: 'rgba(255,255,255,0.16)',
                 color: accentColor,
               }}
@@ -67,11 +64,7 @@ const PromoBannerSection: React.FC<{ props: Record<string, any> }> = ({ props })
           <h2
             style={{
               margin: 0,
-              fontSize: isMobile ? '28px' : '38px',
-              fontWeight: 800,
-              lineHeight: 1.15,
               color: textColor,
-              fontFamily: 'var(--theme-font-heading), sans-serif',
             }}
           >
             {heading}
@@ -79,8 +72,6 @@ const PromoBannerSection: React.FC<{ props: Record<string, any> }> = ({ props })
           <p
             style={{
               margin: 0,
-              fontSize: isMobile ? '14px' : '16px',
-              lineHeight: 1.6,
               color: textColor,
               opacity: 0.9,
               maxWidth: '520px',

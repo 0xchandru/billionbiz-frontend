@@ -1308,7 +1308,7 @@
   flex-direction: column;
   background-color: var(--theme-bg);
   color: var(--theme-text);
-  font-family: var(--theme-font), sans-serif;
+  font-family: var(--theme-font-body, 'Inter'), sans-serif;
 }
 
 .announcementBar {
@@ -1331,7 +1331,7 @@
 }
 
 .phLogo {
-  font-family: var(--theme-font), 'Outfit', sans-serif;
+  font-family: var(--theme-font-heading, 'Outfit'), sans-serif;
   font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.5px;
@@ -1602,7 +1602,7 @@
 }
 
 .heroH1 {
-  font-family: var(--theme-font), 'Outfit', sans-serif;
+  font-family: var(--theme-font-heading, 'Outfit'), sans-serif;
   font-size: 72px;
   font-weight: 800;
   line-height: 1.05;
@@ -1612,7 +1612,7 @@
 }
 
 .heroP {
-  font-family: var(--theme-font), sans-serif;
+  font-family: var(--theme-font-body, 'Inter'), sans-serif;
   font-size: 20px;
   color: var(--theme-text);
   opacity: 0.8;
@@ -1732,7 +1732,7 @@
 }
 
 .fsHeader h2 {
-  font-family: var(--theme-font), 'Outfit', sans-serif;
+  font-family: var(--theme-font-heading, 'Outfit'), sans-serif;
   font-size: 40px;
   font-weight: 700;
   letter-spacing: -1px;
@@ -1751,7 +1751,7 @@
 }
 
 .fsCard h4 {
-  font-family: var(--theme-font), 'Outfit', sans-serif;
+  font-family: var(--theme-font-heading, 'Outfit'), sans-serif;
   font-size: 18px;
   font-weight: 600;
   margin-bottom: 6px;
@@ -2226,7 +2226,7 @@
 }
 
 .collectionsHeader h2 {
-  font-family: var(--theme-font), 'Outfit', sans-serif;
+  font-family: var(--theme-font-heading, 'Outfit'), sans-serif;
   font-size: 40px;
   font-weight: 800;
   margin-bottom: 12px;
@@ -2346,7 +2346,7 @@
 }
 
 .colCard h4 {
-  font-family: var(--theme-font), 'Outfit', sans-serif;
+  font-family: var(--theme-font-heading, 'Outfit'), sans-serif;
   font-size: 18px;
   font-weight: 700;
   margin-bottom: 4px;
@@ -2371,7 +2371,7 @@
 }
 
 .featureItem h4 {
-  font-family: var(--theme-font), 'Outfit', sans-serif;
+  font-family: var(--theme-font-heading, 'Outfit'), sans-serif;
   font-size: 16px;
   font-weight: 700;
   margin-bottom: 6px;
@@ -2395,7 +2395,7 @@
 }
 
 .newsletterRow h4 {
-  font-family: var(--theme-font), 'Outfit', sans-serif;
+  font-family: var(--theme-font-heading, 'Outfit'), sans-serif;
   font-size: 24px;
   font-weight: 800;
   margin-bottom: 8px;

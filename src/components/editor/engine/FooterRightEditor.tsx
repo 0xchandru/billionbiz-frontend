@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Copy, Sparkles, Trash2 } from 'lucide-react';
 import { useEditorContextStore } from '../../../store/editorContextStore';
 import { findNodeById } from './footerTreeEngine';
-import { FooterShopifySettings } from './FooterShopifySettings';
+import { FooterSettingsPanel } from './FooterSettingsPanel';
 import { RailActionButton, RailPanelHeader } from '../ui/EditorRailPrimitives';
 import styles from '../../../pages/editor/EditorLayout.module.css';
 
@@ -62,7 +62,7 @@ export const FooterRightEditor: React.FC<FooterRightEditorProps> = ({ onClose })
       )}
 
       <div ref={scrollRef} className={styles.propContent} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', minWidth: 0, padding: 0 }}>
-        <FooterShopifySettings node={selectedNode} rootRow={rootRow} />
+        <FooterSettingsPanel node={selectedNode} rootRow={rootRow} />
 
         {/* Inline bottom actions (matching PDP — no sticky footer bar) */}
         {selectedNode && (

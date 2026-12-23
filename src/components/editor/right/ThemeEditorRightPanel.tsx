@@ -2,9 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
 import type { ThemeCategoryType } from '../../../store/landingEditorStore';
+import { useSiteStore } from '../../../store/siteStore';
 import { ColorPalettePanel } from '../theme/panels/ColorPalettePanel';
-import { TypographyPanel } from '../theme/panels/TypographyPanel';
-import { ButtonsPanel } from '../theme/panels/ButtonsPanel';
+import {
+  TypographyPanel,
+  TypographyTabsBar,
+  type TypographyTabId,
+} from '../theme/panels/TypographyPanel';
+import {
+  ButtonsPanel,
+  ButtonsTabsBar,
+  type ButtonsTabId,
+} from '../theme/panels/ButtonsPanel';
 import { LayoutPanel } from '../theme/panels/LayoutPanel';
 import { EffectsPanel } from '../theme/panels/EffectsPanel';
 import { CustomCssPanel } from '../theme/panels/CustomCssPanel';
@@ -26,6 +35,9 @@ interface ThemeEditorRightPanelProps {
 
 const ThemeCategoryRightPanel: React.FC<{ isHidden?: boolean }> = ({ isHidden = false }) => {
   const { closeRightSidebar, selectedThemeCategory } = useLandingEditorStore();
+  const uploadedFontCount = useSiteStore((s) => (s.theme.uploadedFonts || []).length);
+  const [typographyTab, setTypographyTab] = useState<TypographyTabId>('families');
+  const [buttonsTab, setButtonsTab] = useState<ButtonsTabId>('primary');
   const [jsonModalState, setJsonModalState] = useState<{ scope: DesignJsonScope; mode: 'export' | 'import' } | null>(null);
 
   const categoryTitles: Record<ThemeCategoryType, string> = {
@@ -58,6 +70,31 @@ const ThemeCategoryRightPanel: React.FC<{ isHidden?: boolean }> = ({ isHidden = 
           onClose={() => closeRightSidebar()}
         />
 
+        {/* Pinned edge-to-edge underline tabs directly under Typography / Buttons headers */}
+        {activeCategory === 'typography' && (
+          <TypographyTabsBar
+            activeTab={typographyTab}
+            packCount={uploadedFontCount}
+            onChange={(tab) => {
+              setTypographyTab(tab);
+              if (scrollRef.current) {
+                scrollRef.current.scrollTop = 0;
+              }
+            }}
+          />
+        )}
+        {activeCategory === 'buttons' && (
+          <ButtonsTabsBar
+            activeTab={buttonsTab}
+            onChange={(tab) => {
+              setButtonsTab(tab);
+              if (scrollRef.current) {
+                scrollRef.current.scrollTop = 0;
+              }
+            }}
+          />
+        )}
+
         <div
           ref={scrollRef}
           className={styles.propContent}
@@ -72,8 +109,20 @@ const ThemeCategoryRightPanel: React.FC<{ isHidden?: boolean }> = ({ isHidden = 
           }}
         >
           {activeCategory === 'colors' && <ColorPalettePanel />}
-          {activeCategory === 'typography' && <TypographyPanel />}
-          {activeCategory === 'buttons' && <ButtonsPanel />}
+          {activeCategory === 'typography' && (
+            <TypographyPanel
+              activeTab={typographyTab}
+              onTabChange={setTypographyTab}
+              hideTabs
+            />
+          )}
+          {activeCategory === 'buttons' && (
+            <ButtonsPanel
+              activeTab={buttonsTab}
+              onTabChange={setButtonsTab}
+              hideTabs
+            />
+          )}
           {activeCategory === 'layout' && <LayoutPanel />}
           {activeCategory === 'effects' && <EffectsPanel />}
           {activeCategory === 'custom-css' && <CustomCssPanel />}

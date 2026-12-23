@@ -190,3 +190,92 @@ export function detectFontFormat(filename: string): UploadedFontPack['format'] {
   if (lower.endsWith('.otf')) return 'opentype';
   return 'truetype';
 }
+
+/** Returns supported font weights for a Google font stack (falls back to standard set for custom/system fonts) */
+export function getSupportedWeights(fontStack?: string): number[] {
+  if (!fontStack) return [300, 400, 500, 600, 700, 800];
+  const family = extractFontFamilyName(fontStack);
+  const entry = GOOGLE_FONT_CATALOG.find((f) => f.family.toLowerCase() === family.toLowerCase());
+  return entry?.weights?.length ? entry.weights : [300, 400, 500, 600, 700, 800];
+}
+
+export interface FontPairingPreset {
+  id: string;
+  name: string;
+  vibe: string;
+  brandFont: string;
+  headingFont: string;
+  subheadingFont: string;
+  bodyFont: string;
+  buttonFont: string;
+  accentFont: string;
+}
+
+export const FONT_PAIRING_PRESETS: FontPairingPreset[] = [
+  {
+    id: 'editorial-luxury',
+    name: 'Editorial Luxury',
+    vibe: 'Fashion & beauty',
+    brandFont: "'Cormorant Garamond', Georgia, serif",
+    headingFont: "'Playfair Display', Georgia, serif",
+    subheadingFont: "'Plus Jakarta Sans', sans-serif",
+    bodyFont: "'Plus Jakarta Sans', sans-serif",
+    buttonFont: "'Plus Jakarta Sans', sans-serif",
+    accentFont: 'Cinzel, Georgia, serif',
+  },
+  {
+    id: 'modern-commerce',
+    name: 'Modern Commerce',
+    vibe: 'Clean & versatile',
+    brandFont: "'Plus Jakarta Sans', sans-serif",
+    headingFont: "'Plus Jakarta Sans', sans-serif",
+    subheadingFont: 'Inter, sans-serif',
+    bodyFont: 'Inter, sans-serif',
+    buttonFont: "'Plus Jakarta Sans', sans-serif",
+    accentFont: "'Space Grotesk', sans-serif",
+  },
+  {
+    id: 'bold-geometric',
+    name: 'Bold Geometric',
+    vibe: 'Streetwear & drops',
+    brandFont: "'Space Grotesk', sans-serif",
+    headingFont: "'Space Grotesk', sans-serif",
+    subheadingFont: "'DM Sans', sans-serif",
+    bodyFont: "'DM Sans', sans-serif",
+    buttonFont: "'Space Grotesk', sans-serif",
+    accentFont: "'Space Mono', monospace",
+  },
+  {
+    id: 'warm-artisan',
+    name: 'Warm Artisan',
+    vibe: 'Home, craft & food',
+    brandFont: 'Fraunces, Georgia, serif',
+    headingFont: 'Fraunces, Georgia, serif',
+    subheadingFont: 'Lato, sans-serif',
+    bodyFont: 'Lato, sans-serif',
+    buttonFont: 'Lato, sans-serif',
+    accentFont: 'Lora, Georgia, serif',
+  },
+  {
+    id: 'tech-studio',
+    name: 'Tech Studio',
+    vibe: 'Hardware & gadgets',
+    brandFont: 'Sora, sans-serif',
+    headingFont: 'Sora, sans-serif',
+    subheadingFont: 'Inter, sans-serif',
+    bodyFont: 'Inter, sans-serif',
+    buttonFont: 'Sora, sans-serif',
+    accentFont: "'JetBrains Mono', monospace",
+  },
+  {
+    id: 'minimal-nordic',
+    name: 'Minimal Nordic',
+    vibe: 'Airy Scandinavian',
+    brandFont: "'Albert Sans', sans-serif",
+    headingFont: "'DM Sans', sans-serif",
+    subheadingFont: 'Karla, sans-serif',
+    bodyFont: 'Inter, sans-serif',
+    buttonFont: "'DM Sans', sans-serif",
+    accentFont: 'Karla, sans-serif',
+  },
+];

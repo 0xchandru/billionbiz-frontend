@@ -90,8 +90,12 @@ const ThemeStyles = () => {
       --theme-accent: ${theme.colors.accent};
       --theme-border: ${theme.colors.border};
       
+      --theme-font-brand: ${theme.typography.brandFont || theme.typography.headingFont};
       --theme-font-heading: ${theme.typography.headingFont};
+      --theme-font-subheading: ${theme.typography.subheadingFont || theme.typography.bodyFont};
       --theme-font-body: ${theme.typography.bodyFont};
+      --theme-font-button: ${theme.typography.buttonFont || theme.typography.bodyFont};
+      --theme-font-accent: ${theme.typography.accentFont || theme.typography.headingFont};
       --theme-base-size: ${theme.typography.baseSize}px;
       
       --theme-radius: ${theme.ui.borderRadius};
@@ -135,7 +139,7 @@ const ThemeStyles = () => {
           <div className={styles.heroTextContent}>
             <h2 className={styles.heroTitle}>Your Brand,<br/>Unleashed</h2>
             <p className={styles.heroDesc}>
-              Experience the power of real-time design tokens. Better than Shopify. Fully interactive.
+              Experience the power of real-time design tokens. World-class theme architecture. Fully interactive.
             </p>
             <div className={styles.heroActions}>
               <button 
@@ -421,7 +425,7 @@ const ThemeStyles = () => {
                 zIndex: 2,
                 position: 'relative'
               }} className="preview-glass">
-                <span style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'var(--theme-font-heading)' }}>BillionBiz</span>
+                <span style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'var(--theme-font-brand, var(--theme-font-heading))' }}>BillionBiz</span>
                 <div style={{ display: 'flex', gap: '12px', opacity: 0.8 }}>
                   <Search size={14} />
                   <User size={14} />

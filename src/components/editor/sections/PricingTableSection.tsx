@@ -60,11 +60,7 @@ const PricingTableSection: React.FC<{ props: Record<string, any> }> = ({ props }
       }}>
         <div style={{ textAlign: 'center', marginBottom: '48px' }}>
           <h2 style={{
-            fontSize: isMobile ? '32px' : '40px',
-            fontWeight: 700,
-            letterSpacing: '-1px',
             color: headingColor,
-            fontFamily: 'var(--theme-font-heading), sans-serif',
           }}>
             {heading}
           </h2>
@@ -115,7 +111,7 @@ const PricingTableSection: React.FC<{ props: Record<string, any> }> = ({ props }
                   </span>
                 )}
                 <div>
-                  <h3 style={{ fontSize: '20px', fontWeight: 700, marginBottom: '8px', color: currentTitleColor }}>
+                  <h3 style={{ marginBottom: '8px', color: currentTitleColor }}>
                     {plan.name}
                   </h3>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>

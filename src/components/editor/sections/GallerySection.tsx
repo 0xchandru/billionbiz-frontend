@@ -34,13 +34,9 @@ const GallerySection: React.FC<{ props: Record<string, any> }> = ({ props }) => 
         ...props._paddingStyle,
       }}>
       <h2 style={{
-        fontSize: isMobile ? '32px' : '40px',
-        fontWeight: 700,
-        letterSpacing: '-1px',
         color: headingColor,
         textAlign: 'center',
         marginBottom: '40px',
-        fontFamily: 'var(--theme-font-heading), sans-serif',
       }}>
         {heading}
       </h2>

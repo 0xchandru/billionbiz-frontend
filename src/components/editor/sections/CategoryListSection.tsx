@@ -46,11 +46,7 @@ const CategoryListSection: React.FC<{ props: Record<string, any> }> = ({ props }
           <h2
             style={{
               margin: 0,
-              fontSize: isMobile ? '26px' : '36px',
-              fontWeight: 700,
-              letterSpacing: '-0.8px',
               color: headingColor,
-              fontFamily: 'var(--theme-font-heading), sans-serif',
             }}
           >
             {heading}

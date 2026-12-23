@@ -481,7 +481,7 @@ export const FOOTER_DIRECTORY_COMPONENTS: ComponentPickerItem[] = [
     type: 'link-group',
     name: 'Collection Links',
     category: 'NAVIGATION',
-    description: 'Useful for Shopify-style stores to link to curated collections.',
+    description: 'Useful for curated storefronts to link directly to collections.',
     scope: 'footer-directory',
     preset: 'Collection',
     icon: 'LayoutGrid',

@@ -1,5 +1,5 @@
 // ============================================================
-// FLOATING ADD PICKER — MINIMAL TWO-PANE SHOPIFY-STYLE WIDGET
+// FLOATING ADD PICKER — MINIMAL TWO-PANE WIDGET
 // Wide split layout: vertical category rail on the left, clean
 // minimal icon + label cards (no messy descriptions) on the right.
 // Reusable across Header, Footer, Landing Page, and PDP editors.

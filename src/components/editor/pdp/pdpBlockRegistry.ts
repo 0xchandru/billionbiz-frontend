@@ -2208,7 +2208,7 @@ export function resolveBlockZone(block: PdpBlock): PdpBlockZone {
 }
 
 /**
- * Checks if a block belongs inside the "Product information" hero section (Shopify architecture)
+ * Checks if a block belongs inside the "Product information" hero section
  */
 export function isProductInfoBlock(block: PdpBlock): boolean {
   const zone = resolveBlockZone(block);
@@ -2216,7 +2216,7 @@ export function isProductInfoBlock(block: PdpBlock): boolean {
 }
 
 /**
- * Checks if a block is a full-width Template Section below Product information (Shopify architecture)
+ * Checks if a block is a full-width Template Section below Product information
  */
 export function isTemplateSection(block: PdpBlock): boolean {
   return resolveBlockZone(block) === 'full_width';

@@ -36,11 +36,7 @@ const BlogPostsSection: React.FC<{ props: Record<string, any> }> = ({ props }) =
       }}>
         <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'flex-end', marginBottom: '40px', gap: isMobile ? '16px' : '0' }}>
           <h2 style={{
-            fontSize: isMobile ? '32px' : '40px',
-            fontWeight: 700,
-            letterSpacing: '-1px',
             color: headingColor,
-            fontFamily: 'var(--theme-font-heading), sans-serif',
           }}>
             {heading}
           </h2>
@@ -76,16 +72,14 @@ const BlogPostsSection: React.FC<{ props: Record<string, any> }> = ({ props }) =
                   {post.date}
                 </span>
                 <h3 style={{
-                  fontSize: '18px',
-                  fontWeight: 700,
                   color: titleColor,
-                  lineHeight: 1.3,
                 }}>
                   {post.title}
                 </h3>
                 <p style={{
                   fontSize: '14px',
-                  lineHeight: 1.6,
+                  lineHeight: 'var(--theme-body-lh, 1.6)',
+                  letterSpacing: 'var(--theme-body-ls, 0px)',
                   color: textColor,
                 }}>
                   {post.excerpt}

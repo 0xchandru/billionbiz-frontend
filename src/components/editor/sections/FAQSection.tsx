@@ -40,13 +40,9 @@ const FAQSection: React.FC<{ props: Record<string, any> }> = ({ props }) => {
         ...props._paddingStyle,
       }}>
       <h2 style={{
-        fontSize: isMobile ? '32px' : '40px',
-        fontWeight: 700,
-        letterSpacing: '-1px',
         color: headingColor,
         textAlign: 'center',
         marginBottom: '48px',
-        fontFamily: 'var(--theme-font-heading), sans-serif',
       }}>
         {heading}
       </h2>
@@ -95,7 +91,8 @@ const FAQSection: React.FC<{ props: Record<string, any> }> = ({ props }) => {
                 <div style={{
                   padding: '0 24px 20px',
                   fontSize: '15px',
-                  lineHeight: 1.7,
+                  lineHeight: 'var(--theme-body-lh, 1.6)',
+                  letterSpacing: 'var(--theme-body-ls, 0px)',
                   color: textColor,
                   opacity: 0.85,
                 }}>

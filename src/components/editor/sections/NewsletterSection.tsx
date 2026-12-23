@@ -32,18 +32,12 @@ const NewsletterSection: React.FC<{ props: Record<string, any> }> = ({ props }) 
       }}>
       <div style={{ maxWidth: '640px', margin: '0 auto' }}>
         <h2 style={{
-          fontSize: isMobile ? '28px' : '36px',
-          fontWeight: 700,
-          letterSpacing: '-0.5px',
           color: headingColor,
           marginBottom: '16px',
-          fontFamily: 'var(--theme-font-heading), sans-serif',
         }}>
           {heading}
         </h2>
         <p style={{
-          fontSize: '16px',
-          lineHeight: 1.6,
           color: textColor,
           opacity: 0.85,
           marginBottom: '32px',
