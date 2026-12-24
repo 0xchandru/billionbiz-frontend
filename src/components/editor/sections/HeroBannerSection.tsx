@@ -108,7 +108,7 @@ const HeroBannerSection: React.FC<{ props: Record<string, any> }> = ({ props }) 
           : (isMobile ? '60px 24px' : '80px 48px'),
         gap: isMobile ? '32px' : '48px',
         textAlign: isCenter ? 'center' : (isMobile || isTablet ? 'center' : 'left'),
-        maxWidth: isFullBleed ? '1280px' : (props._layoutWidth ?? '100%'),
+        maxWidth: isFullBleed ? 'var(--theme-max-width, 1280px)' : (props._layoutWidth ?? '100%'),
         margin: '0 auto',
         ...basePaddingStyle,
         paddingTop: extendBehindHeader

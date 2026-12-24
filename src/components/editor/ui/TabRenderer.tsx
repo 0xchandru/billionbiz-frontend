@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { SectionTabConfig, SectionLayoutOption } from '../sectionConfigs/types';
 import { FieldRenderer, isConditionMet } from './FieldRenderer';
 import { CollapsibleGroup } from './CollapsibleGroup';
@@ -7,6 +7,7 @@ import { LayoutSelector } from './LayoutSelector';
 import { SpacingEditor, SectionWidthEditor } from './SpacingEditor';
 import { VisibilityEditor } from './VisibilityEditor';
 import { AdvancedEditor } from './AdvancedEditor';
+import { EffectsMotionOverrideControls } from './EffectsMotionOverrideControls';
 import { getDefaultPadding } from '../SectionRenderer';
 import { useContentState } from '../../../hooks/useContentState';
 import styles from '../../../pages/editor/EditorLayout.module.css';
@@ -26,6 +27,8 @@ interface TabRendererProps {
   sectionId?: string;
   /** Section type key (for content state tracking) */
   sectionType?: string;
+  /** Optional inline action rendered at the very end of the scrollable rail (never sticky) */
+  footerAction?: React.ReactNode;
 }
 
 export const TabRenderer: React.FC<TabRendererProps> = ({
@@ -36,6 +39,7 @@ export const TabRenderer: React.FC<TabRendererProps> = ({
   sectionName: _sectionName,
   sectionId,
   sectionType,
+  footerAction,
 }) => {
   // ---- Content State Hook ----
   const contentState = useContentState({
@@ -86,13 +90,6 @@ export const TabRenderer: React.FC<TabRendererProps> = ({
 
   // Ensure active tab is valid
   const validTabId = allTabs.find((t) => t.id === activeTabId) ? activeTabId : allTabs[0]?.id;
-
-  // Check if the current tab is a "content" tab (for showing the Clear button)
-  const isContentTab = validTabId === 'content';
-
-  // Only show Clear button when content is in default (untouched) state
-  const isHeaderOrFooter = sectionType ? ['Header', 'Footer', 'AnnouncementBar', 'UtilityBar', 'FooterMenu', 'FooterText'].includes(sectionType) : false;
-  const showClearButton = isContentTab && sectionId && sectionType && !isHeaderOrFooter && contentState.contentStatus === 'default';
 
   const scrollTabs = (direction: 'left' | 'right') => {
     if (tabsRef.current) {
@@ -314,6 +311,13 @@ export const TabRenderer: React.FC<TabRendererProps> = ({
             onChange={(v) => onPropChange('_margin', v)}
             showLeftRight={false}
           />
+          <div style={{ paddingTop: '12px', borderTop: '1px solid #f1f5f9' }}>
+            <EffectsMotionOverrideControls
+              value={props.effectsOverride}
+              onChange={(next) => onPropChange('effectsOverride', next)}
+              showMediaHover={['FeaturedCollection', 'CategoryList', 'Gallery', 'BlogPosts', 'HeroBanner', 'ImageWithText'].includes(sectionType || '')}
+            />
+          </div>
         </div>
       );
     }
@@ -475,43 +479,12 @@ export const TabRenderer: React.FC<TabRendererProps> = ({
         padding: '20px 18px',
       }}>
         {renderTabContent()}
+        {footerAction && (
+          <div style={{ marginTop: '6px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
+            {footerAction}
+          </div>
+        )}
       </div>
-
-      {/* Clear Default Content button — only visible when content is in default (untouched) state */}
-      {showClearButton && (
-        <div style={{
-          position: 'sticky',
-          bottom: 0,
-          padding: '12px 18px',
-          borderTop: '1px solid #f1f5f9',
-          backgroundColor: '#ffffff',
-          zIndex: 5,
-        }}>
-          <button
-            type="button"
-            onClick={contentState.clearContent}
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              padding: '10px 14px',
-              border: 'none',
-              borderRadius: '6px',
-              backgroundColor: '#fee2e2',
-              color: '#dc2626',
-              cursor: 'pointer',
-              fontSize: '13px',
-              fontWeight: 600,
-              transition: 'all 0.12s ease',
-            }}
-          >
-            <Trash2 size={14} />
-            Clear Default Content
-          </button>
-        </div>
-      )}
     </>
   );
 };

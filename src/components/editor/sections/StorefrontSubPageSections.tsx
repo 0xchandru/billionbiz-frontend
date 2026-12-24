@@ -8,7 +8,8 @@ import { SAMPLE_PRODUCTS } from '../pdp/types/pdpProductTypes';
 const cardBase: React.CSSProperties = {
   backgroundColor: 'var(--theme-bg-card, #ffffff)',
   border: '1px solid var(--theme-border-default, #e2e8f0)',
-  borderRadius: 'var(--theme-radius-md, 12px)',
+  borderRadius: 'var(--theme-card-radius, 12px)',
+  boxShadow: 'var(--theme-shadow, none)',
 };
 
 export const BreadcrumbsSection: React.FC<{ props: Record<string, any> }> = ({ props }) => {
@@ -16,7 +17,7 @@ export const BreadcrumbsSection: React.FC<{ props: Record<string, any> }> = ({ p
   const pageTitle = props.pageTitle || props.name || 'Shop All Products';
   return (
     <div style={{ width: '100%', padding: device === 'mobile' ? '12px 16px' : '14px 48px', borderBottom: '1px solid var(--theme-border-default, #e2e8f0)', backgroundColor: 'var(--theme-background, #ffffff)' }}>
-      <div style={{ maxWidth: props._layoutWidth || '1280px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'var(--theme-text-muted, #64748b)' }}>
+      <div style={{ maxWidth: props._layoutWidth || 'var(--theme-max-width, 1280px)', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'var(--theme-text-muted, #64748b)' }}>
         <span>Home</span>
         <ChevronRight size={13} />
         <span>Store</span>
@@ -38,12 +39,12 @@ export const ProductListingSection: React.FC<{ props: Record<string, any> }> = (
 
   return (
     <section style={{ width: '100%', padding: isMobile ? '24px 16px' : '40px 48px', backgroundColor: 'var(--theme-background, #ffffff)' }}>
-      <div style={{ maxWidth: props._layoutWidth || '1280px', margin: '0 auto' }}>
+      <div style={{ maxWidth: props._layoutWidth || 'var(--theme-max-width, 1280px)', margin: '0 auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
           <span style={{ fontSize: '13px', color: 'var(--theme-text-muted, #64748b)' }}>
             Showing <strong>{items.length}</strong> catalog products ({_pageProps.productSource || 'all'})
           </span>
-          <select style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--theme-border-default, #cbd5e1)', fontSize: '12.5px', backgroundColor: 'var(--theme-bg-card, #ffffff)' }}>
+          <select style={{ fontSize: '12.5px' }}>
             <option>Sort: Featured</option>
             <option>Price: Low to High</option>
             <option>Price: High to Low</option>
@@ -51,9 +52,9 @@ export const ProductListingSection: React.FC<{ props: Record<string, any> }> = (
           </select>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: showSidebar ? '230px minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: '28px', alignItems: 'start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: showSidebar ? '230px minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 'var(--theme-grid-gap, 28px)', alignItems: 'start' }}>
           {showSidebar && (
-            <aside style={{ ...cardBase, padding: '18px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            <aside className="bb-surface-card" style={{ ...cardBase, padding: '18px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
               <div>
                 <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--theme-text-heading, #0f172a)', marginBottom: '10px' }}>Categories</div>
                 {['Apparel', 'Electronics', 'Accessories', 'Home & Living'].map((c) => (
@@ -70,10 +71,10 @@ export const ProductListingSection: React.FC<{ props: Record<string, any> }> = (
             </aside>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: isMobile ? '14px' : '22px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: isMobile ? '14px' : 'var(--theme-grid-gap, 22px)' }}>
             {items.map((prod) => (
-              <div key={prod.id} style={{ ...cardBase, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                <div style={{ aspectRatio: '1 / 1', backgroundColor: '#f1f5f9', overflow: 'hidden' }}>
+              <div key={prod.id} className="bb-surface-card" style={{ ...cardBase, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                <div className="bb-media-frame" style={{ aspectRatio: '1 / 1', backgroundColor: 'var(--theme-bg-surface, #f1f5f9)', overflow: 'hidden' }}>
                   <img src={prod.images[0]} alt={prod.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 </div>
                 <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', gap: '6px', flex: 1 }}>
@@ -82,7 +83,7 @@ export const ProductListingSection: React.FC<{ props: Record<string, any> }> = (
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '6px' }}>
                     <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--theme-brand-primary, #0f172a)' }}>${prod.price.toFixed(2)}</span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '12px', color: 'var(--theme-text-muted, #64748b)' }}>
-                      <Star size={12} fill="currentColor" color="#f59e0b" /> {prod.rating}
+                      <Star size={12} fill="currentColor" color="var(--theme-brand-accent, #f59e0b)" /> {prod.rating}
                     </span>
                   </div>
                 </div>
@@ -101,14 +102,16 @@ export const ProductRecommendationsSection: React.FC<{ props: Record<string, any
   const items = SAMPLE_PRODUCTS.slice(0, isMobile ? 2 : 4);
   return (
     <section style={{ width: '100%', padding: isMobile ? '28px 16px' : '48px 48px', backgroundColor: 'var(--theme-bg-surface, #f8fafc)' }}>
-      <div style={{ maxWidth: props._layoutWidth || '1280px', margin: '0 auto' }}>
-        <h2 style={{ margin: '0 0 22px 0', fontSize: isMobile ? '20px' : '26px', fontWeight: 700, color: 'var(--theme-text-heading, #0f172a)', fontFamily: 'var(--theme-font-heading), sans-serif' }}>
+      <div style={{ maxWidth: props._layoutWidth || 'var(--theme-max-width, 1280px)', margin: '0 auto' }}>
+        <h2 style={{ margin: '0 0 22px 0', fontSize: isMobile ? '20px' : '26px', fontWeight: 700, color: 'var(--theme-text-heading, #0f172a)', fontFamily: 'var(--theme-h2-font, var(--theme-font-heading)), sans-serif' }}>
           {props.heading || 'You May Also Like'}
         </h2>
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${isMobile ? 2 : 4}, minmax(0, 1fr))`, gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${isMobile ? 2 : 4}, minmax(0, 1fr))`, gap: 'var(--theme-grid-gap, 16px)' }}>
           {items.map((p) => (
-            <div key={p.id} style={{ ...cardBase, overflow: 'hidden' }}>
-              <img src={p.images[0]} alt={p.name} style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover' }} />
+            <div key={p.id} className="bb-surface-card" style={{ ...cardBase, overflow: 'hidden' }}>
+              <div className="bb-media-frame" style={{ aspectRatio: '1/1', overflow: 'hidden' }}>
+                <img src={p.images[0]} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              </div>
               <div style={{ padding: '12px' }}>
                 <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--theme-text-heading, #0f172a)' }}>{p.name}</div>
                 <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--theme-brand-primary, #0f172a)', marginTop: '4px' }}>${p.price.toFixed(2)}</div>
@@ -182,22 +185,22 @@ export const CheckoutContentSection: React.FC<{ props: Record<string, any> }> = 
   return (
     <section style={{ width: '100%', padding: isMobile ? '24px 16px' : '40px 48px', backgroundColor: 'var(--theme-bg-surface, #f8fafc)' }}>
       <div style={{ maxWidth: props._layoutWidth || '1160px', margin: '0 auto', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.35fr 0.85fr', gap: '28px', alignItems: 'start' }}>
-        <div style={{ ...cardBase, padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className="bb-surface-card" style={{ ...cardBase, padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--theme-text-heading, #0f172a)' }}>
             {_pageProps.heading || 'Contact & Shipping Details'}
           </h3>
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '12px' }}>
-            <input type="text" placeholder="Full Name" readOnly value="Alex Morgan" style={{ padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--theme-border-default, #cbd5e1)', fontSize: '13px' }} />
-            <input type="email" placeholder="Email Address" readOnly value="alex@example.com" style={{ padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--theme-border-default, #cbd5e1)', fontSize: '13px' }} />
+            <input type="text" placeholder="Full Name" readOnly value="Alex Morgan" />
+            <input type="email" placeholder="Email Address" readOnly value="alex@example.com" />
           </div>
-          <input type="text" placeholder="Street Address" readOnly value="742 Evergreen Terrace" style={{ padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--theme-border-default, #cbd5e1)', fontSize: '13px' }} />
-          <div style={{ padding: '14px', borderRadius: '8px', border: '1px solid var(--theme-brand-primary, #0f172a)', backgroundColor: 'rgba(15,23,42,0.03)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <input type="text" placeholder="Street Address" readOnly value="742 Evergreen Terrace" />
+          <div style={{ padding: '14px', borderRadius: 'var(--theme-input-radius, 8px)', border: '1px solid var(--theme-brand-primary, #0f172a)', backgroundColor: 'color-mix(in srgb, var(--theme-brand-primary, #0f172a) 5%, transparent)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontSize: '13px', fontWeight: 600 }}>Express Courier (2–3 business days)</span>
             <span style={{ fontSize: '13px', fontWeight: 700 }}>Free</span>
           </div>
         </div>
 
-        <div style={{ ...cardBase, padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div className="bb-surface-card" style={{ ...cardBase, padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: 'var(--theme-text-heading, #0f172a)' }}>Order Summary</h3>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13.5px', color: 'var(--theme-text-body, #334155)' }}>
             <span>Subtotal</span><span>$289.00</span>
@@ -222,7 +225,7 @@ export const CollectionHeroSection: React.FC<{ props: Record<string, any> }> = (
   <section style={{ width: '100%', padding: '44px 32px', backgroundColor: 'var(--theme-bg-surface, #f8fafc)', borderBottom: '1px solid var(--theme-border-default, #e2e8f0)', textAlign: 'center' }}>
     <div style={{ maxWidth: '720px', margin: '0 auto' }}>
       <span style={{ fontSize: '11.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', color: 'var(--theme-brand-primary, #0f172a)' }}>Curated Collection</span>
-      <h1 style={{ margin: '8px 0 10px', fontSize: props.device === 'mobile' ? '28px' : '40px', fontWeight: 800, color: 'var(--theme-text-heading, #0f172a)', fontFamily: 'var(--theme-font-heading), sans-serif' }}>
+      <h1 style={{ margin: '8px 0 10px', fontSize: props.device === 'mobile' ? '28px' : '40px', fontWeight: 800, color: 'var(--theme-text-heading, #0f172a)', fontFamily: 'var(--theme-h1-font, var(--theme-font-heading)), sans-serif' }}>
         {props.heading || 'Signature Collection'}
       </h1>
       <p style={{ margin: 0, fontSize: '15px', color: 'var(--theme-text-muted, #64748b)' }}>
@@ -242,9 +245,9 @@ export const CollectionGridSection: React.FC<{ props: Record<string, any> }> = (
   ];
   return (
     <section style={{ width: '100%', padding: isMobile ? '28px 16px' : '48px 48px', backgroundColor: 'var(--theme-background, #ffffff)' }}>
-      <div style={{ maxWidth: props._layoutWidth || '1280px', margin: '0 auto', display: 'grid', gridTemplateColumns: `repeat(${isMobile ? 1 : 2}, minmax(0, 1fr))`, gap: '20px' }}>
+      <div style={{ maxWidth: props._layoutWidth || 'var(--theme-max-width, 1280px)', margin: '0 auto', display: 'grid', gridTemplateColumns: `repeat(${isMobile ? 1 : 2}, minmax(0, 1fr))`, gap: 'var(--theme-grid-gap, 20px)' }}>
         {collections.map((c) => (
-          <div key={c.name} style={{ ...cardBase, overflow: 'hidden', position: 'relative', height: isMobile ? '220px' : '280px' }}>
+          <div key={c.name} className="bb-surface-card bb-media-frame" style={{ ...cardBase, overflow: 'hidden', position: 'relative', height: isMobile ? '220px' : '280px' }}>
             <img src={c.img} alt={c.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 35%, rgba(15,23,42,0.8) 100%)', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', padding: '20px', color: '#ffffff' }}>
               <div style={{ fontSize: '20px', fontWeight: 700 }}>{c.name}</div>
@@ -259,16 +262,16 @@ export const CollectionGridSection: React.FC<{ props: Record<string, any> }> = (
 
 export const AuthFormSection: React.FC<{ props: Record<string, any>; mode: 'login' | 'register' }> = ({ props, mode }) => (
   <section style={{ width: '100%', padding: props.device === 'mobile' ? '32px 16px' : '64px 24px', backgroundColor: 'var(--theme-bg-surface, #f8fafc)' }}>
-    <div style={{ ...cardBase, maxWidth: '420px', margin: '0 auto', padding: '28px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: 'var(--theme-text-heading, #0f172a)', textAlign: 'center', fontFamily: 'var(--theme-font-heading), sans-serif' }}>
+    <div className="bb-surface-card" style={{ ...cardBase, maxWidth: '420px', margin: '0 auto', padding: '28px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: 'var(--theme-text-heading, #0f172a)', textAlign: 'center', fontFamily: 'var(--theme-h2-font, var(--theme-font-heading)), sans-serif' }}>
         {mode === 'login' ? 'Sign In to Your Account' : 'Create Customer Account'}
       </h2>
       {mode === 'register' && (
-        <input type="text" placeholder="Full Name" style={{ padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--theme-border-default, #cbd5e1)', fontSize: '13.5px' }} />
+        <input type="text" placeholder="Full Name" />
       )}
-      <input type="email" placeholder="Email Address" style={{ padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--theme-border-default, #cbd5e1)', fontSize: '13.5px' }} />
-      <input type="password" placeholder="Password" style={{ padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--theme-border-default, #cbd5e1)', fontSize: '13.5px' }} />
-      <button type="button" className="theme-btn-primary" style={{ width: '100%', padding: '12px', justifyContent: 'center' }}>
+      <input type="email" placeholder="Email Address" />
+      <input type="password" placeholder="Password" />
+      <button type="button" className="theme-btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
         {mode === 'login' ? 'Sign In' : 'Create Account'}
       </button>
     </div>
@@ -292,7 +295,7 @@ export const OrderSections: React.FC<{ props: Record<string, any>; kind: 'list' 
                   <div style={{ fontWeight: 700, fontSize: '13.5px' }}>{ord.id}</div>
                   <div style={{ fontSize: '12px', color: 'var(--theme-text-muted, #64748b)' }}>{ord.date}</div>
                 </div>
-                <span style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '11.5px', fontWeight: 600, background: '#ecfdf5', color: '#059669' }}>{ord.status}</span>
+                <span style={{ padding: '4px 10px', borderRadius: 'var(--theme-badge-radius, 999px)', fontSize: '11.5px', fontWeight: 600, background: 'color-mix(in srgb, var(--theme-state-success, #059669) 12%, transparent)', color: 'var(--theme-state-success, #059669)' }}>{ord.status}</span>
                 <div style={{ fontWeight: 700, fontSize: '14px' }}>{ord.total}</div>
               </div>
             ))}
@@ -341,7 +344,7 @@ export const SystemPageContentSection: React.FC<{ props: Record<string, any> }> 
             Estimated return window: <strong>{pageProps.estimatedTime || '2 Hours'}</strong>
           </p>
           <div style={{ display: 'flex', gap: '8px', maxWidth: '360px', margin: '0 auto' }}>
-            <input type="email" placeholder="Notify me when live..." style={{ flex: 1, padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
+            <input type="email" placeholder="Notify me when live..." style={{ flex: 1 }} />
             <button type="button" className="theme-btn-primary">Notify Me</button>
           </div>
         </div>
@@ -403,7 +406,7 @@ export const SystemPageContentSection: React.FC<{ props: Record<string, any> }> 
             <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700 }}>Live Order Tracking</h2>
           </div>
           <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
-            <input type="text" readOnly value="SHM-1048" style={{ flex: 1, padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
+            <input type="text" readOnly value="SHM-1048" style={{ flex: 1 }} />
             <button type="button" className="theme-btn-primary">Track</button>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13.5px', color: '#059669', fontWeight: 600 }}>
@@ -428,7 +431,7 @@ export const SystemPageContentSection: React.FC<{ props: Record<string, any> }> 
           <Icon size={28} color="var(--theme-brand-primary, #0f172a)" style={{ margin: '0 auto' }} />
           <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700 }}>{meta.title}</h2>
           {pageType !== 'email-verification' && (
-            <input type={pageType === 'reset-password' ? 'password' : 'email'} placeholder={pageType === 'reset-password' ? 'New password' : 'Email address'} style={{ padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
+            <input type={pageType === 'reset-password' ? 'password' : 'email'} placeholder={pageType === 'reset-password' ? 'New password' : 'Email address'} />
           )}
           <button type="button" className="theme-btn-primary" style={{ width: '100%', justifyContent: 'center' }}>{meta.cta}</button>
         </div>

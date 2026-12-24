@@ -187,7 +187,7 @@ export const FooterCategoryLinksSection: React.FC<FooterCategoryLinksSectionProp
     selectedTarget.rowId === activeRow?.id;
 
   const handleRowClick = (e: React.MouseEvent) => {
-    if (!isEditorInteractive && !useEditorModel) return;
+    if (!isEditorInteractive) return;
     e.stopPropagation();
 
     const executeSelect = () => {

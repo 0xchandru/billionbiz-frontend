@@ -137,11 +137,9 @@ export type HeaderElementType =
   | 'menubar'
   | 'menubar-search'
   | 'menubar-nav'
-  | 'menubar-promo'
   | 'menubar-account'
   | 'menubar-wishlist'
   | 'menubar-cta'
-  | 'menubar-nav'
   | 'mega-menu'
   | 'secondary-nav'
   | 'action-group'
@@ -221,12 +219,17 @@ export interface HeaderRowLayout {
   actionsPosition: 'left' | 'right' | 'inline' | 'separate';
   paddingX: number;
   paddingY: number;
+  minHeight?: number;
+  sticky?: boolean;
   desktopPaddingX?: number;
   tabletPaddingX?: number;
   mobilePaddingX?: number;
   gap: number;
   iconGap?: number;
   mobileIconGap?: number;
+  mobileCompact?: boolean;
+  mobileSticky?: boolean;
+  mobilePaddingY?: number;
   height: number;
   variantId?: string;
   desktopVariantId?: string;
@@ -262,13 +265,20 @@ export interface HeaderResponsiveArrangement {
   mobile: HeaderSlotArrangement;
 }
 
+import type { LocalEffectsOverride } from '../ui/EffectsMotionOverrideControls';
+
 export interface HeaderRowStyling {
   bgType: 'theme' | 'custom' | 'inherit' | 'color' | 'gradient' | 'image' | 'video';
   bgColor: string;
   bgColorMode?: 'inherit' | 'custom' | 'color';
   bgGradient?: string;
+  bgGradientFrom?: string;
+  bgGradientTo?: string;
+  bgGradientAngle?: number;
   bgGlass?: boolean;
   bgImage?: string;
+  bgOverlayColor?: string;
+  bgOverlayOpacity?: number;
   bgVideo?: string;
   bgSize?: 'cover' | 'contain' | 'auto';
   bgPosition?: string;
@@ -300,6 +310,7 @@ export interface HeaderRowStyling {
   overlayTextColor?: string;
   transparentScrollBehavior?: 'blur' | 'solid' | 'transparent';
   scrolledBgColor?: string;
+  mobileOverrides?: Partial<Omit<HeaderRowStyling, 'mobileOverrides'>>;
   scrolledTextColor?: string;
   scrolledBlurPx?: number;
   previewScrolled?: boolean;
@@ -310,6 +321,7 @@ export interface HeaderRowStyling {
   floatingSideInset?: number;
   floatingRadius?: number;
   zIndex?: number;
+  effectsOverride?: LocalEffectsOverride;
 }
 
 export interface HeaderRow {

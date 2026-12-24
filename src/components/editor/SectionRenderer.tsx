@@ -686,7 +686,7 @@ export const SectionRenderer: React.FC<{
     );
   }
 
-  // Layout & Spacing
+  // Layout & Spacing (inherits global /editor/design → Layout & Spacing tokens when unset)
   const layoutMap = {
     narrow: '720px',
     standard: '1100px',
@@ -695,16 +695,33 @@ export const SectionRenderer: React.FC<{
   };
 
   const widthProp = section.props.sectionWidth || section.props.pageWidth || pageProps?.pageWidth || section.props.layout?.width;
-  const layoutWidth = widthProp ? layoutMap[widthProp as keyof typeof layoutMap] || layoutMap['wide'] : layoutMap['wide'];
+  const layoutWidth = widthProp
+    ? layoutMap[widthProp as keyof typeof layoutMap] || 'var(--theme-max-width, 1280px)'
+    : 'var(--theme-max-width, 1280px)';
 
-  const devicePadding = section.props._padding?.[device] || getDefaultPadding(section.type)[device];
+  const edgeToEdgeSections = ['Gallery', 'AnnouncementBar', 'UtilityBar', 'Footer', 'Video', 'Map'];
+  const isEdgeToEdge = edgeToEdgeSections.includes(section.type);
+  const explicitDevicePadding = section.props._padding?.[device];
+  const defaultPad = getDefaultPadding(section.type)[device];
+  const themeSpacingFactor = device === 'mobile' ? 0.55 : device === 'tablet' ? 0.78 : 1;
+  const themeSpacingExpr =
+    themeSpacingFactor === 1
+      ? 'var(--theme-section-spacing, 64px)'
+      : `calc(var(--theme-section-spacing, 64px) * ${themeSpacingFactor})`;
 
-  const paddingStyle: React.CSSProperties = {
-    paddingTop: devicePadding.top !== undefined ? `${devicePadding.top}px` : undefined,
-    paddingBottom: devicePadding.bottom !== undefined ? `${devicePadding.bottom}px` : undefined,
-    paddingLeft: devicePadding.left !== undefined ? `${devicePadding.left}px` : undefined,
-    paddingRight: devicePadding.right !== undefined ? `${devicePadding.right}px` : undefined,
-  };
+  const paddingStyle: React.CSSProperties = explicitDevicePadding
+    ? {
+        paddingTop: explicitDevicePadding.top !== undefined ? `${explicitDevicePadding.top}px` : undefined,
+        paddingBottom: explicitDevicePadding.bottom !== undefined ? `${explicitDevicePadding.bottom}px` : undefined,
+        paddingLeft: explicitDevicePadding.left !== undefined ? `${explicitDevicePadding.left}px` : undefined,
+        paddingRight: explicitDevicePadding.right !== undefined ? `${explicitDevicePadding.right}px` : undefined,
+      }
+    : {
+        paddingTop: isEdgeToEdge ? `${defaultPad.top}px` : themeSpacingExpr,
+        paddingBottom: isEdgeToEdge ? `${defaultPad.bottom}px` : themeSpacingExpr,
+        paddingLeft: defaultPad.left !== undefined ? `${defaultPad.left}px` : undefined,
+        paddingRight: defaultPad.right !== undefined ? `${defaultPad.right}px` : undefined,
+      };
 
   const marginStyle: React.CSSProperties = section.props._margin ? {
     marginTop: section.props._margin.top !== undefined ? `${section.props._margin.top}px` : undefined,

@@ -59,6 +59,8 @@ export const DesignJsonModal: React.FC<DesignJsonModalProps> = ({
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [appliedMsg, setAppliedMsg] = useState<string | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const exportPayload = useMemo(() => {
@@ -111,15 +113,46 @@ export const DesignJsonModal: React.FC<DesignJsonModalProps> = ({
   };
 
   const readJsonFile = (file: File) => {
+    setFileError(null);
+    if (!/\.json$/i.test(file.name)) {
+      setUploadedFileName(null);
+      setRawImport('');
+      setFileError(`Unsupported file "${file.name}". Please upload a .json file only.`);
+      return;
+    }
+    if (file.size === 0) {
+      setUploadedFileName(null);
+      setRawImport('');
+      setFileError(`File "${file.name}" is empty.`);
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setUploadedFileName(null);
+      setRawImport('');
+      setFileError(`File "${file.name}" exceeds the 2 MB limit.`);
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      setUploadedFileName(null);
+      setFileError(`Failed to read "${file.name}".`);
+    };
     reader.onload = () => {
-      setRawImport(String(reader.result || ''));
+      const text = String(reader.result || '');
+      if (!text.trim()) {
+        setUploadedFileName(null);
+        setRawImport('');
+        setFileError(`File "${file.name}" contains no JSON data.`);
+        return;
+      }
+      setUploadedFileName(file.name);
+      setRawImport(text);
     };
     reader.readAsText(file);
   };
 
   const handleApplyImport = () => {
-    if (!validation || !validation.valid || validation.isIdentical || !validation.payload) return;
+    if (fileError || !validation || !validation.valid || validation.isIdentical || !validation.payload) return;
     useThemeHistoryStore.getState().pushState(theme, true);
     updateTheme(validation.payload);
     if (validation.experiencePatch) {
@@ -416,24 +449,56 @@ export const DesignJsonModal: React.FC<DesignJsonModalProps> = ({
                 }}
               >
                 <span style={{ fontSize: '12.5px', color: '#475569' }}>
-                  Drag &amp; drop a <strong>.json</strong> file, or paste valid JSON below (markdown code fences auto-stripped).
+                  Drag &amp; drop a <strong>.json</strong> file, or paste pure <strong>{getScopeLabel(scope)}</strong> JSON only (no prompt text or code fences).
                 </span>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  style={{
-                    padding: '6px 12px',
-                    borderRadius: '6px',
-                    border: '1px solid #2563eb',
-                    backgroundColor: '#eff6ff',
-                    color: '#1d4ed8',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Choose .json File
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  {uploadedFileName && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '4px 9px',
+                        borderRadius: '999px',
+                        backgroundColor: '#e2e8f0',
+                        color: '#1e293b',
+                        fontSize: '11.5px',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <FileJson size={12} />
+                      {uploadedFileName}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUploadedFileName(null);
+                          setRawImport('');
+                          setFileError(null);
+                        }}
+                        aria-label="Clear uploaded file"
+                        style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', color: '#475569', display: 'flex' }}
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '6px',
+                      border: '1px solid #2563eb',
+                      backgroundColor: '#eff6ff',
+                      color: '#1d4ed8',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Choose .json File
+                  </button>
+                </div>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -447,10 +512,34 @@ export const DesignJsonModal: React.FC<DesignJsonModalProps> = ({
                 />
               </div>
 
+              {fileError && (
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: '8px',
+                    backgroundColor: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    color: '#b91c1c',
+                  }}
+                >
+                  <AlertCircle size={16} />
+                  <span>{fileError}</span>
+                </div>
+              )}
+
               <textarea
-                placeholder={`Paste exported JSON or raw design tokens here...\n\n{\n  "name": "Custom Theme",\n  "platform": "billionbiz",\n  "scope": "${scope}",\n  "tokens": { ... }\n}`}
+                placeholder={`Paste pure ${getScopeLabel(scope)} JSON only (no prompt text or code fences)...\n\n{\n  "name": "Custom Theme",\n  "platform": "billionbiz",\n  "scope": "${scope}",\n  "tokens": { ... }\n}`}
                 value={rawImport}
-                onChange={(e) => setRawImport(e.target.value)}
+                onChange={(e) => {
+                  setFileError(null);
+                  setUploadedFileName(null);
+                  setRawImport(e.target.value);
+                }}
                 style={{
                   width: '100%',
                   minHeight: '200px',
@@ -494,11 +583,6 @@ export const DesignJsonModal: React.FC<DesignJsonModalProps> = ({
                           <AlertTriangle size={16} />
                           No Changes Detected — Same as Current {getScopeLabel(scope)}
                         </span>
-                        {validation.rawCodeFencesStripped && (
-                          <span style={{ fontSize: '11px', fontWeight: 600, color: '#1d4ed8', background: '#dbeafe', padding: '2px 7px', borderRadius: '999px' }}>
-                            Auto-cleaned markdown fences
-                          </span>
-                        )}
                       </div>
                       <span style={{ fontSize: '12px', color: '#92400e', lineHeight: 1.45 }}>
                         Every imported field matches your currently active design. Modify at least one value before importing.
@@ -539,11 +623,6 @@ export const DesignJsonModal: React.FC<DesignJsonModalProps> = ({
                           <CheckCircle2 size={16} />
                           Valid JSON — Ready to Import ({getScopeLabel(validation.detectedScope === 'unknown' ? scope : validation.detectedScope)})
                         </span>
-                        {validation.rawCodeFencesStripped && (
-                          <span style={{ fontSize: '11px', fontWeight: 600, color: '#1d4ed8', background: '#dbeafe', padding: '2px 7px', borderRadius: '999px' }}>
-                            Auto-cleaned markdown fences
-                          </span>
-                        )}
                       </div>
 
                       {validation.swatchColors.length > 0 && (
@@ -673,17 +752,17 @@ export const DesignJsonModal: React.FC<DesignJsonModalProps> = ({
           {mode === 'import' && (
             <button
               type="button"
-              disabled={!validation?.valid || validation?.isIdentical}
+              disabled={Boolean(fileError) || !validation?.valid || validation?.isIdentical}
               onClick={handleApplyImport}
               style={{
                 padding: '8px 18px',
                 borderRadius: '7px',
                 border: 'none',
-                backgroundColor: validation?.valid && !validation?.isIdentical ? '#2563eb' : '#94a3b8',
+                backgroundColor: !fileError && validation?.valid && !validation?.isIdentical ? '#2563eb' : '#94a3b8',
                 color: '#ffffff',
                 fontSize: '13px',
                 fontWeight: 600,
-                cursor: validation?.valid && !validation?.isIdentical ? 'pointer' : 'not-allowed',
+                cursor: !fileError && validation?.valid && !validation?.isIdentical ? 'pointer' : 'not-allowed',
               }}
             >
               {validation?.isIdentical ? 'No Changes to Apply' : `Apply ${getScopeLabel(scope)}`}

@@ -397,7 +397,7 @@ const MobileExperienceView: React.FC = () => {
   const mobileSearchMode = settings.mobileSearchMode || 'expandable';
   const mobileStickyBuy = settings.mobileStickyBuy !== false;
   const mobileMenuAnimation = settings.mobileMenuAnimation || 'slide-left';
-  const appInstallBanner = settings.appInstallBanner !== false;
+  const appInstallBanner = Boolean(settings.appInstallBanner);
   const iosSafeArea = settings.iosSafeArea !== false;
   const appSplashScreen = settings.appSplashScreen || false;
 

@@ -46,8 +46,8 @@ export const HEADER_SECTION_CATALOG: HeaderSectionDefinition[] = [
   },
   {
     type: 'custom-section',
-    name: 'Custom Code (HTML + CSS)',
-    description: 'Add a custom HTML & CSS code block inside the header.',
+    name: 'Custom Code',
+    description: 'Embed custom HTML snippets, promo strips, or trust bars inside the header.',
   },
 ];
 
@@ -784,10 +784,6 @@ export function migrateHeaderRowBlocks(row: HeaderRow): HeaderRow {
             showWishlistInDrawer: legacyMenuProps.showWishlistInDrawer ?? true,
             showLocalizationInDrawer: legacyMenuProps.showLocalizationInDrawer ?? false,
             showSocialInDrawer: false,
-            showPromoInDrawer: false,
-            promoText: 'Free express shipping on orders over $99',
-            promoBgColor: '#eff6ff',
-            promoTextColor: '#1d4ed8',
             showCtaInDrawer: legacyMenuProps.showCtaInDrawer ?? true,
             drawerCtaText: legacyMenuProps.drawerCtaText || 'Shop All',
             drawerCtaUrl: legacyMenuProps.drawerCtaUrl || '/shop',

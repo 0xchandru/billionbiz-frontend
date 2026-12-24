@@ -33,6 +33,7 @@ import type { PdpBlock } from './types/pdpBlockTypes';
 import { resolveBlockZone, isProductInfoBlock, isTemplateSection } from './pdpBlockRegistry';
 import { evaluateBlockVisibility } from './pdpVisibilityEngine';
 import { RenderedPlatformIcon } from '../ui/IconPickerControl';
+import { getEffectsOverrideAttrs, getEffectsOverrideCss } from '../ui/EffectsMotionOverrideControls';
 import styles from './pdp.module.css';
 
 const COLOR_HEX_MAP: Record<string, string> = {
@@ -1604,6 +1605,7 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
         const iconGap = c.iconGap ?? 8;
         const iconAlign = (c.iconAlign as string) || 'center';
 
+        const inheritPrimaryMedia = !isSoldOut && styleVariant === 'theme' && (!rawBg || rawBg === 'inherit');
         const bg = isSoldOut
           ? '#cbd5e1'
           : styleVariant === 'outline'
@@ -1655,11 +1657,19 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
               style={{
                 width: btnWidth,
                 maxWidth: btnMaxWidth,
-                minHeight: '44px',
+                minHeight: 'max(44px, var(--theme-btn-primary-min-height, 44px))',
                 padding: btnPadding,
                 borderRadius: radius,
                 border,
                 background: bg,
+                ...(inheritPrimaryMedia
+                  ? {
+                      backgroundImage: 'var(--theme-btn-primary-bg-image, none)',
+                      backgroundSize: 'var(--theme-btn-primary-bg-size, auto)',
+                      backgroundPosition: 'var(--theme-btn-primary-bg-position, center)',
+                      backgroundRepeat: 'var(--theme-btn-primary-bg-repeat, no-repeat)',
+                    }
+                  : {}),
                 color,
                 fontFamily: 'var(--theme-font-button), sans-serif',
                 fontSize: btnFontSize,
@@ -1672,7 +1682,7 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
                 alignItems: 'center',
                 justifyContent: justify,
                 gap: `${iconGap}px`,
-                boxShadow: isSoldOut ? 'none' : 'var(--theme-btn-shadow, 0 2px 8px rgba(0, 0, 0, 0.08))',
+                boxShadow: isSoldOut ? 'none' : 'var(--theme-btn-primary-shadow, var(--theme-btn-shadow, 0 2px 8px rgba(0, 0, 0, 0.08)))',
                 boxSizing: 'border-box',
                 ['--pdp-btn-hover-bg' as any]: rawHoverBg || (styleVariant === 'outline' ? btnBg : 'var(--theme-btn-hover-bg, #1f2937)'),
                 ['--pdp-btn-hover-text' as any]: styleVariant === 'outline' ? '#ffffff' : `var(--theme-btn-hover-text, ${btnText})`,
@@ -1730,6 +1740,7 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
         const flexDir = iconPos === 'top' ? 'column' : iconPos === 'right' ? 'row-reverse' : 'row';
         const justify = iconAlign === 'left' ? 'flex-start' : iconAlign === 'right' ? 'flex-end' : 'center';
 
+        const inheritSecondaryMedia = styleVariant === 'theme' && (!rawBg || rawBg === 'inherit' || rawBg === 'transparent');
         const bg =
           styleVariant === 'outline'
             ? 'transparent'
@@ -1775,11 +1786,19 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
               style={{
                 width: btnWidth,
                 maxWidth: btnMaxWidth,
-                minHeight: '44px',
+                minHeight: 'max(44px, var(--theme-btn-secondary-min-height, 44px))',
                 padding: btnPadding,
                 borderRadius: radius,
                 border,
                 background: bg,
+                ...(inheritSecondaryMedia
+                  ? {
+                      backgroundImage: 'var(--theme-btn-secondary-bg-image, none)',
+                      backgroundSize: 'var(--theme-btn-secondary-bg-size, auto)',
+                      backgroundPosition: 'var(--theme-btn-secondary-bg-position, center)',
+                      backgroundRepeat: 'var(--theme-btn-secondary-bg-repeat, no-repeat)',
+                    }
+                  : {}),
                 color: btnText,
                 fontFamily: 'var(--theme-font-button), sans-serif',
                 fontSize: btnFontSize,
@@ -1792,7 +1811,7 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
                 alignItems: 'center',
                 justifyContent: justify,
                 gap: `${iconGap}px`,
-                boxShadow: 'var(--theme-btn-shadow, 0 2px 6px rgba(0, 0, 0, 0.05))',
+                boxShadow: 'var(--theme-btn-secondary-shadow, var(--theme-btn-shadow, 0 2px 6px rgba(0, 0, 0, 0.05)))',
                 boxSizing: 'border-box',
                 ['--pdp-btn-hover-bg' as any]: rawHoverBg || 'var(--theme-btn-secondary-hover-bg, var(--theme-bg-surface, #f8fafc))',
                 ['--pdp-btn-hover-text' as any]: `var(--theme-btn-secondary-hover-text, ${btnText})`,
@@ -3132,6 +3151,7 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
               return (
                 <div
                   key={child.id}
+                  {...getEffectsOverrideAttrs(child.design?.effectsOverride)}
                   className={`${styles.interactiveBlockWrapper} ${isChildSelected ? styles.interactiveBlockSelected : ''}`}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -3168,20 +3188,33 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
     currentDevice === 'mobile' ? '100%'
       : activeTemplate.pageWidth === 'narrow' ? '960px'
       : activeTemplate.pageWidth === 'wide' ? '1440px'
-      : '1240px';
+      : 'var(--theme-max-width, 1240px)';
 
   return (
-    <div style={{ width: '100%', backgroundColor: 'var(--theme-bg-background, #ffffff)', color: 'var(--theme-text-body, #0f172a)', fontFamily: 'var(--theme-font-body), sans-serif', overflowX: 'clip' }}>
+    <div data-pdp-effects-root="" style={{ width: '100%', backgroundColor: 'var(--theme-bg-background, #ffffff)', color: 'var(--theme-text-body, #0f172a)', fontFamily: 'var(--theme-font-body), sans-serif', overflowX: 'clip' }}>
       {activeTemplate.customCss ? (
         <style id={`pdp-custom-css-${activeTemplate.id}`} dangerouslySetInnerHTML={{ __html: activeTemplate.customCss }} />
       ) : null}
       <style>{`
+        @keyframes bbStoreRevealFade { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes bbStoreRevealSlideUp { from { opacity: 0; transform: translateY(var(--theme-reveal-distance, 22px)); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes bbStoreRevealZoom { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        @keyframes bbStoreRevealBlur { from { opacity: 0; filter: blur(6px); transform: translateY(10px); } to { opacity: 1; filter: blur(0); transform: translateY(0); } }
+        [data-pdp-effects-root] [data-bb-reveal="fade"] { animation: bbStoreRevealFade var(--theme-reveal-duration, 520ms) var(--theme-motion-ease, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+        [data-pdp-effects-root] [data-bb-reveal="slide-up"] { animation: bbStoreRevealSlideUp var(--theme-reveal-duration, 520ms) var(--theme-motion-ease, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+        [data-pdp-effects-root] [data-bb-reveal="zoom"] { animation: bbStoreRevealZoom var(--theme-reveal-duration, 520ms) var(--theme-motion-ease, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+        [data-pdp-effects-root] [data-bb-reveal="blur-in"] { animation: bbStoreRevealBlur var(--theme-reveal-duration, 520ms) var(--theme-motion-ease, cubic-bezier(0.16, 1, 0.3, 1)) both; }
+        ${getEffectsOverrideCss('[data-pdp-effects-root]')}
         .pdp-cta-btn {
           transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, filter 0.18s ease, color 0.18s ease;
         }
         .pdp-cta-btn:hover:not(:disabled) {
           background: var(--pdp-btn-hover-bg, var(--theme-btn-hover-bg, #1f2937)) !important;
           color: var(--pdp-btn-hover-text, inherit) !important;
+        }
+        .pdp-cta-btn:focus-visible {
+          outline: 2px solid var(--theme-btn-focus-ring, var(--theme-brand-primary, #2563eb));
+          outline-offset: 2px;
         }
         .pdp-hover-lift:hover:not(:disabled) {
           transform: translateY(-2px);
@@ -3262,6 +3295,7 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
                   <div
                     key={block.id}
                     data-pdp-block-id={block.id}
+                    {...getEffectsOverrideAttrs(block.design?.effectsOverride)}
                     className={`${styles.interactiveBlockWrapper} ${isSelected ? styles.interactiveBlockSelected : ''}`}
                     onClick={(e) => handleBlockClick(block.id, e)}
                     style={{
@@ -3323,6 +3357,7 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
                     <div
                       key={block.id}
                       data-pdp-block-id={block.id}
+                      {...getEffectsOverrideAttrs(block.design?.effectsOverride)}
                       className={`${styles.interactiveBlockWrapper} ${isSelected ? styles.interactiveBlockSelected : ''}`}
                       onClick={(e) => handleBlockClick(block.id, e)}
                       style={{
@@ -3406,6 +3441,7 @@ export const PdpLivePreview: React.FC<PdpLivePreviewProps> = ({ overrideDevice }
                     <div
                       key={block.id}
                       data-pdp-block-id={block.id}
+                      {...getEffectsOverrideAttrs(block.design?.effectsOverride)}
                       className={`${styles.interactiveBlockWrapper} ${isSelected ? styles.interactiveBlockSelected : ''}`}
                       onClick={(e) => handleBlockClick(block.id, e)}
                       style={{

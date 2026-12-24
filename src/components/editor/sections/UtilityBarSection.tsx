@@ -370,7 +370,7 @@ export const UtilityBarSection: React.FC<UtilityBarSectionProps> = ({
     : (layout.barHeight ? `${layout.barHeight}px` : '34px');
   const fontSize = device === 'mobile' && responsive.mobileFontSize ? `${responsive.mobileFontSize}px` : (design.fontSize ? `${design.fontSize}px` : '11px');
   const fontWeight = Number(design.fontWeight) || 500;
-  const fontFamily = design.fontFamily === 'inherit' ? undefined : design.fontFamily;
+  const fontFamily = design.fontFamily === 'inherit' ? 'var(--theme-font-body)' : design.fontFamily;
 
   // Border computation
   const borderPosition = design.borderPosition || 'bottom';

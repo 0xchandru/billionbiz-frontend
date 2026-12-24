@@ -10,20 +10,13 @@ const ContactFormSection: React.FC<{ props: Record<string, any> }> = ({ props })
   const bgColor = props.bgColor || props.backgroundColor || 'var(--theme-bg-section, var(--theme-background))';
   const headingColor = props.headingColor || 'var(--theme-text-heading)';
   const textColor = props.textColor || 'var(--theme-text-body)';
-  const inputBg = props.inputBg || 'var(--theme-bg-surface, #f8fafc)';
-  const borderColor = props.borderColor || 'var(--theme-border-border, #e2e8f0)';
-  const inputColor = props.inputColor || 'var(--theme-text-body)';
-  const buttonBg = props.buttonBg || 'var(--theme-btn-primary-bg, var(--theme-brand-primary))';
-  const buttonColor = props.buttonColor || 'var(--theme-btn-primary-text, #ffffff)';
+  const buttonBg = props.buttonBg;
+  const buttonColor = props.buttonColor;
 
   const inputStyle: React.CSSProperties = {
-    padding: '14px 16px',
-    borderRadius: '8px',
-    border: `1px solid ${borderColor}`,
-    fontSize: '15px',
-    fontFamily: 'inherit',
-    backgroundColor: inputBg,
-    color: inputColor,
+    backgroundColor: props.inputBg || undefined,
+    color: props.inputColor || undefined,
+    borderColor: props.borderColor || undefined,
     outline: 'none',
   };
 
@@ -92,17 +85,16 @@ const ContactFormSection: React.FC<{ props: Record<string, any> }> = ({ props })
               resize: 'vertical',
             }}
           />
-          <button style={{
-            padding: '16px',
-            backgroundColor: buttonBg,
-            color: buttonColor,
-            border: 'none',
-            borderRadius: 'var(--theme-btn-primary-radius, 8px)',
-            fontSize: '16px',
-            fontWeight: 600,
-            cursor: 'pointer',
-            marginTop: '8px',
-          }}>
+          <button
+            type="submit"
+            className="theme-btn-primary"
+            style={{
+              width: '100%',
+              marginTop: '8px',
+              ...(buttonBg ? { background: buttonBg } : {}),
+              ...(buttonColor ? { color: buttonColor } : {}),
+            }}
+          >
             {buttonText}
           </button>
         </form>

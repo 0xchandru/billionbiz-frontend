@@ -7,11 +7,13 @@
 
 import React, { useState } from 'react';
 import { useSiteStore } from '../../../../store/siteStore';
-import type {
-  ButtonHoverEffect,
-  ThemeButtons,
-  ThemeButtonVariantStyle,
-  ThemeInputsStyle,
+import {
+  buildButtonBgCss,
+  resolveButtonVariantTokens,
+  type ButtonHoverEffect,
+  type ThemeButtons,
+  type ThemeButtonVariantStyle,
+  type ThemeInputsStyle,
 } from '../themePresets';
 import { ColorPickerPopover } from '../../ui/ColorPickerPopover';
 
@@ -141,28 +143,28 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
   const textInverse = theme.palette?.text?.inverse || '#ffffff';
   const textHeading = theme.palette?.text?.heading || '#000000';
   const bgSurface = theme.palette?.background?.surface || '#f4f4f5';
+  const borderDefault = theme.palette?.border?.border || '#cbd5e1';
 
-  const sharedSizing = {
-    sizePreset: 'default' as const,
-    widthMode: 'default' as const,
-    maxWidth: 420,
-    customWidth: 220,
-    paddingX: 22,
-    paddingY: 12,
-    fontSize: 14,
-    letterSpacing: 0.2,
-    textTransform: 'none' as const,
-    borderWidth: 1,
-    shadow: 'none' as const,
-    iconGap: 8,
-    ...(buttons.sizing || {}),
-  };
+  const typoButton = theme.typography?.styles?.button;
+
+  const resolveVariant = (key: 'primary' | 'secondary' | 'ghost') =>
+    resolveButtonVariantTokens(key, buttons, theme.palette, typoButton);
+
+  const primaryResolved = resolveVariant('primary');
+  const secondaryResolved = resolveVariant('secondary');
+  const ghostResolved = resolveVariant('ghost');
+  const resolvedMap = {
+    primary: primaryResolved,
+    secondary: secondaryResolved,
+    ghost: ghostResolved,
+  } as const;
 
   const ghostDefaults: ThemeButtonVariantStyle = {
+    surfaceMode: 'ghost',
     bg: 'transparent',
     text: brandPrimary,
     border: '1px solid transparent',
-    borderRadius: buttons.primary?.borderRadius || '8px',
+    borderRadius: '8px',
     fontWeight: 600,
     hoverBg: bgSurface,
     hoverText: textHeading,
@@ -172,20 +174,7 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
   const ghost: ThemeButtonVariantStyle = { ...ghostDefaults, ...(buttons.ghost || {}) };
   const inputStyle: ThemeInputsStyle = { ...DEFAULT_INPUT_STYLE, ...(buttons.inputs || {}) };
 
-  const resolveVariantSizing = (v: ThemeButtonVariantStyle) => ({
-    sizePreset: v.sizePreset ?? sharedSizing.sizePreset ?? 'default',
-    widthMode: v.widthMode ?? sharedSizing.widthMode ?? 'default',
-    maxWidth: v.maxWidth ?? sharedSizing.maxWidth ?? 420,
-    customWidth: v.customWidth ?? sharedSizing.customWidth ?? 220,
-    paddingX: v.paddingX ?? sharedSizing.paddingX ?? 22,
-    paddingY: v.paddingY ?? sharedSizing.paddingY ?? 12,
-    fontSize: v.fontSize ?? theme.typography?.styles?.button?.fontSize ?? sharedSizing.fontSize ?? 14,
-    letterSpacing: v.letterSpacing ?? theme.typography?.styles?.button?.letterSpacing ?? sharedSizing.letterSpacing ?? 0.2,
-    textTransform: v.textTransform ?? sharedSizing.textTransform ?? 'none',
-    shadow: v.shadow ?? sharedSizing.shadow ?? 'none',
-    hoverOpacity: v.hoverOpacity ?? buttons.states?.hoverOpacity ?? 0.94,
-  });
-
+  /** Strictly isolated update: editing Primary NEVER affects Secondary or Ghost (and vice versa). */
   const updateVariant = (
     variant: 'primary' | 'secondary' | 'ghost',
     updates: Partial<ThemeButtonVariantStyle>,
@@ -195,25 +184,70 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
     const nextButtons: ThemeButtons = {
       ...buttons,
       [variant]: nextVariant,
+      ...(variant === 'primary' && updates.surfaceMode ? { style: updates.surfaceMode } : {}),
     };
-
-    if (variant === 'primary') {
-      nextButtons.sizing = {
-        ...sharedSizing,
-        ...(updates.sizePreset !== undefined ? { sizePreset: updates.sizePreset } : {}),
-        ...(updates.widthMode !== undefined ? { widthMode: updates.widthMode } : {}),
-        ...(updates.maxWidth !== undefined ? { maxWidth: updates.maxWidth } : {}),
-        ...(updates.customWidth !== undefined ? { customWidth: updates.customWidth } : {}),
-        ...(updates.paddingX !== undefined ? { paddingX: updates.paddingX } : {}),
-        ...(updates.paddingY !== undefined ? { paddingY: updates.paddingY } : {}),
-        ...(updates.fontSize !== undefined ? { fontSize: updates.fontSize } : {}),
-        ...(updates.letterSpacing !== undefined ? { letterSpacing: updates.letterSpacing } : {}),
-        ...(updates.textTransform !== undefined ? { textTransform: updates.textTransform } : {}),
-        ...(updates.shadow !== undefined ? { shadow: updates.shadow } : {}),
-      };
-    }
-
     updateTheme({ buttons: nextButtons });
+  };
+
+  /** Intentional 1-click copy from another variant (only when user explicitly chooses). */
+  const copyStyleFrom = (from: 'primary' | 'secondary' | 'ghost', to: 'primary' | 'secondary' | 'ghost') => {
+    if (from === to) return;
+    const src = resolvedMap[from];
+    const rawSrc = from === 'ghost' ? ghost : buttons[from];
+    updateVariant(to, {
+      ...rawSrc,
+      surfaceMode: src.surfaceMode,
+      bg: rawSrc.bg || src.baseBg,
+      text: rawSrc.text || src.text,
+      border: src.border,
+      borderRadius: src.borderRadius,
+      fontWeight: src.fontWeight,
+      sizePreset: src.sizePreset,
+      widthMode: src.widthMode,
+      maxWidth: src.maxWidth,
+      customWidth: src.customWidth,
+      paddingX: src.paddingX,
+      paddingY: src.paddingY,
+      minHeight: src.minHeight,
+      iconGap: src.iconGap,
+      fontSize: src.fontSize,
+      letterSpacing: src.letterSpacing,
+      textTransform: src.textTransform,
+      shadow: src.shadow,
+      hoverEffect: src.hoverEffect,
+      hoverOpacity: src.hoverOpacity,
+      pressedScale: src.pressedScale,
+      focusRingColor: src.focusRingColor,
+    });
+  };
+
+  /** Intentional 1-click sync of Size, Corners & Spacing from active variant to all 3 variants. */
+  const syncSizingToAll = (from: 'primary' | 'secondary' | 'ghost') => {
+    const src = resolvedMap[from];
+    const sharedPatch: Partial<ThemeButtonVariantStyle> = {
+      borderRadius: src.borderRadius,
+      sizePreset: src.sizePreset,
+      widthMode: src.widthMode,
+      maxWidth: src.maxWidth,
+      customWidth: src.customWidth,
+      paddingX: src.paddingX,
+      paddingY: src.paddingY,
+      minHeight: src.minHeight,
+      iconGap: src.iconGap,
+      fontSize: src.fontSize,
+      fontWeight: src.fontWeight,
+      letterSpacing: src.letterSpacing,
+      textTransform: src.textTransform,
+      shadow: src.shadow,
+    };
+    updateTheme({
+      buttons: {
+        ...buttons,
+        primary: { ...buttons.primary, ...sharedPatch },
+        secondary: { ...buttons.secondary, ...sharedPatch },
+        ghost: { ...ghost, ...sharedPatch },
+      },
+    });
   };
 
   const updateInputs = (updates: Partial<ThemeInputsStyle>) => {
@@ -243,68 +277,56 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
     }
   };
 
-  const getShadowCss = (mode: 'none' | 'sm' | 'md' | 'lg') =>
-    mode === 'sm'
-      ? '0 2px 6px rgba(15,23,42,0.08)'
-      : mode === 'md'
-        ? '0 6px 14px rgba(15,23,42,0.12)'
-        : mode === 'lg'
-          ? '0 12px 24px rgba(15,23,42,0.18)'
-          : 'none';
-
-  const getVariantPreviewStyle = (key: 'primary' | 'secondary' | 'ghost'): React.CSSProperties => {
-    const v = key === 'ghost' ? ghost : buttons[key];
-    const s = resolveVariantSizing(v);
-    const isOutlinePrimary = key === 'primary' && (buttons.style === 'outline' || buttons.style === 'ghost');
-    const isSoftPrimary = key === 'primary' && buttons.style === 'soft';
-
-    const bg = isOutlinePrimary
-      ? simulateHover ? v.hoverBg || v.bg : 'transparent'
-      : isSoftPrimary
-        ? `color-mix(in srgb, ${v.bg} 14%, transparent)`
-        : simulateHover ? v.hoverBg || v.bg : v.bg;
-
-    const color = (isOutlinePrimary || isSoftPrimary) && !simulateHover
-      ? v.bg
-      : simulateHover ? v.hoverText || v.text : v.text;
-
-    const border = key === 'primary' && buttons.style === 'ghost'
-      ? '1px solid transparent'
-      : simulateHover && v.hoverBorder && v.hoverBorder !== 'transparent'
-        ? `1px solid ${v.hoverBorder}`
-        : v.border;
-
-    const eff = v.hoverEffect || 'lift';
-    const baseShadow = getShadowCss(s.shadow);
-    const boxShadow = !simulateHover
-      ? baseShadow
-      : eff === 'glow'
-        ? `0 0 0 4px color-mix(in srgb, ${v.bg === 'transparent' ? v.text : v.bg} 25%, transparent)`
-        : eff === 'shadow-pop'
-          ? '4px 4px 0px #0f172a'
-          : eff === 'lift'
-            ? '0 8px 18px rgba(15,23,42,0.14)'
-            : baseShadow;
+  const getVariantPreviewStyle = (
+    key: 'primary' | 'secondary' | 'ghost',
+    compact = false,
+  ): React.CSSProperties => {
+    const r = resolvedMap[key];
+    const useMedia = r.bgMedia.hasCustomMedia;
+    const isHover = !compact && simulateHover;
 
     return {
-      width: s.widthMode === 'full' ? '100%' : s.widthMode === 'custom' ? `${s.customWidth || 200}px` : 'auto',
-      maxWidth: s.widthMode === 'full' && s.maxWidth ? `${s.maxWidth}px` : '100%',
-      backgroundColor: bg,
-      color,
-      border,
-      borderRadius: v.borderRadius,
-      fontWeight: v.fontWeight ?? 600,
-      fontSize: `${s.fontSize}px`,
-      letterSpacing: `${s.letterSpacing}px`,
-      textTransform: s.textTransform,
-      padding: `${s.paddingY}px ${s.paddingX}px`,
+      width: compact ? 'auto' : r.widthMode === 'full' ? '100%' : r.widthMode === 'custom' ? `${r.customWidth}px` : 'auto',
+      maxWidth: compact ? '100%' : r.widthMode === 'full' && r.maxWidth ? `${r.maxWidth}px` : '100%',
+      minHeight: !compact && r.minHeight ? `${r.minHeight}px` : undefined,
+      backgroundColor: isHover && !useMedia ? r.hoverBg : r.bg,
+      ...(useMedia
+        ? {
+            backgroundImage: r.bgMedia.backgroundImage,
+            backgroundSize: r.bgMedia.backgroundSize,
+            backgroundPosition: r.bgMedia.backgroundPosition,
+            backgroundRepeat: r.bgMedia.backgroundRepeat,
+          }
+        : {}),
+      filter: isHover && useMedia ? 'brightness(0.94)' : undefined,
+      color: isHover ? r.hoverText : r.text,
+      border: isHover ? r.hoverBorder : r.border,
+      borderRadius: r.borderRadius,
+      fontWeight: r.fontWeight,
+      fontSize: compact ? '11px' : `${r.fontSize}px`,
+      letterSpacing: compact ? '0px' : `${r.letterSpacing}px`,
+      textTransform: r.textTransform,
+      padding: compact ? '5px 10px' : `${r.paddingY}px ${r.paddingX}px`,
+      gap: compact ? '4px' : `${r.iconGap}px`,
       fontFamily: theme.typography.buttonFont || theme.typography.bodyFont,
-      boxShadow,
-      opacity: simulateHover ? s.hoverOpacity : 1,
-      transform: !simulateHover ? 'none' : eff === 'lift' ? 'translateY(-2px)' : eff === 'scale' ? 'scale(1.03)' : eff === 'shadow-pop' ? 'translate(-1px,-2px)' : 'none',
+      boxShadow: isHover ? r.hoverShadowCss : r.shadowCss,
+      opacity: isHover ? r.hoverOpacity : 1,
+      transform: !isHover
+        ? 'none'
+        : r.hoverEffect === 'lift'
+          ? 'translateY(-2px)'
+          : r.hoverEffect === 'scale'
+            ? 'scale(1.03)'
+            : r.hoverEffect === 'shadow-pop'
+              ? 'translate(-1px,-2px)'
+              : 'none',
       cursor: 'pointer',
       transition: 'all 0.16s ease',
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
       boxSizing: 'border-box',
+      whiteSpace: 'nowrap',
     };
   };
 
@@ -450,14 +472,16 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
     );
   }
 
-  // ── BUTTONS TABS: PRIMARY / SECONDARY / GHOST ──
+  // ── BUTTONS TABS: PRIMARY / SECONDARY / GHOST (100% Independent & Symmetrical) ──
   const currentVariant: ThemeButtonVariantStyle = activeTab === 'ghost' ? ghost : buttons[activeTab];
-  const currentSizing = resolveVariantSizing(currentVariant);
+  const currentSizing = resolvedMap[activeTab];
   const parsedBorder = parseBorderCss(currentVariant.border);
   const borderWidth = currentVariant.borderWidth ?? parsedBorder.width;
   const borderStyle = currentVariant.borderStyle ?? parsedBorder.style;
   const borderColor = currentVariant.borderColor ?? parsedBorder.color;
   const radiusPx = parseRadiusPx(currentVariant.borderRadius);
+  const variantLabel = activeTab === 'primary' ? 'Primary' : activeTab === 'secondary' ? 'Secondary' : 'Ghost';
+  const otherVariants = (['primary', 'secondary', 'ghost'] as const).filter((k) => k !== activeTab);
 
   const setBorderParts = (next: { width?: number; style?: 'solid' | 'dashed' | 'dotted' | 'none'; color?: string }) => {
     const w = next.width ?? borderWidth;
@@ -471,10 +495,10 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       {!hideTabs && <ButtonsTabsBar activeTab={activeTab} onChange={setActiveTab} />}
 
-      {/* Live Preview */}
+      {/* Live Preview + All-Variant Isolation Strip */}
       <div style={cardStyle}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={sectionHeadingStyle}>Live Button Preview</span>
+          <span style={sectionHeadingStyle}>{variantLabel} Preview</span>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 600, color: '#475569', cursor: 'pointer' }}>
             <input
               type="checkbox"
@@ -485,52 +509,389 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
             Simulate Hover
           </label>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '6px 0' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '10px 0' }}>
           <button type="button" style={getVariantPreviewStyle(activeTab)}>
             {activeTab === 'primary' ? 'Shop Now' : activeTab === 'secondary' ? 'Learn More' : 'View All'}
           </button>
         </div>
+
+        {/* All 3 variants side-by-side so independence is immediately visible */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '6px',
+            paddingTop: '10px',
+            borderTop: '1px solid #f1f5f9',
+            flexWrap: 'wrap',
+          }}
+        >
+          {(['primary', 'secondary', 'ghost'] as const).map((k) => {
+            const isActive = activeTab === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setActiveTab(k)}
+                title={`Edit ${k} button independently`}
+                style={{
+                  ...getVariantPreviewStyle(k, true),
+                  outline: isActive ? '2px solid #2563eb' : 'none',
+                  outlineOffset: '2px',
+                  textTransform: 'capitalize',
+                }}
+              >
+                {k}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Intentional Cross-Variant Actions (No hidden coupling!) */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '6px',
+            paddingTop: '6px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ fontSize: '10.5px', color: '#64748b', fontWeight: 600 }}>Copy:</span>
+            {otherVariants.map((srcKey) => (
+              <button
+                key={srcKey}
+                type="button"
+                onClick={() => copyStyleFrom(srcKey, activeTab)}
+                style={{
+                  border: '1px solid #e2e8f0',
+                  background: '#f8fafc',
+                  color: '#334155',
+                  borderRadius: '5px',
+                  padding: '2px 6px',
+                  fontSize: '10.5px',
+                  fontWeight: 600,
+                  textTransform: 'capitalize',
+                  cursor: 'pointer',
+                }}
+              >
+                {srcKey}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => syncSizingToAll(activeTab)}
+            title="Copy this variant's size, spacing, radius, and font to all 3 buttons"
+            style={{
+              border: '1px solid #bfdbfe',
+              background: '#eff6ff',
+              color: '#1d4ed8',
+              borderRadius: '5px',
+              padding: '2px 7px',
+              fontSize: '10.5px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Sync Size to All
+          </button>
+        </div>
+        <span style={{ fontSize: '10.5px', color: '#94a3b8', lineHeight: 1.35 }}>
+          Independent mode: edits here affect only the <strong style={{ color: '#64748b' }}>{variantLabel}</strong> button.
+        </span>
       </div>
 
       {/* Style & Colors */}
       <div style={cardStyle}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={sectionHeadingStyle}>Style &amp; Colors</span>
-          {activeTab === 'primary' && currentVariant.bg !== brandPrimary && (
-            <button
-              type="button"
-              onClick={() => updateVariant('primary', { bg: brandPrimary, borderColor: brandPrimary, border: `${borderWidth}px ${borderStyle} ${brandPrimary}`, hoverBg: brandSecondary })}
-              style={{ border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', borderRadius: '5px', padding: '2px 7px', fontSize: '10.5px', fontWeight: 600, cursor: 'pointer' }}
-            >
-              Sync Brand
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (activeTab === 'primary') {
+                updateVariant('primary', { surfaceMode: 'filled', bgType: 'solid', bg: brandPrimary, text: textInverse, borderColor: brandPrimary, borderWidth: 1, borderStyle: 'solid', border: `1px solid ${brandPrimary}`, hoverBg: brandSecondary, hoverText: textInverse });
+              } else if (activeTab === 'secondary') {
+                updateVariant('secondary', { surfaceMode: 'filled', bgType: 'solid', bg: '#ffffff', text: textHeading, borderColor: borderDefault, borderWidth: 1, borderStyle: 'solid', border: `1px solid ${borderDefault}`, hoverBg: bgSurface, hoverText: textHeading });
+              } else {
+                updateVariant('ghost', { surfaceMode: 'ghost', bgType: 'solid', bg: 'transparent', text: brandPrimary, borderColor: 'transparent', borderWidth: 0, borderStyle: 'none', border: '1px solid transparent', hoverBg: bgSurface, hoverText: textHeading });
+              }
+            }}
+            style={{ border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', borderRadius: '5px', padding: '2px 7px', fontSize: '10.5px', fontWeight: 600, cursor: 'pointer' }}
+          >
+            Sync Brand
+          </button>
         </div>
 
-        {activeTab === 'primary' && (
-          <Segmented
-            label="Surface Mode"
-            value={buttons.style}
-            options={[
-              { label: 'Filled', value: 'filled' },
-              { label: 'Outline', value: 'outline' },
-              { label: 'Soft', value: 'soft' },
-              { label: 'Ghost', value: 'ghost' },
-            ]}
-            onChange={(v) => updateTheme({ buttons: { ...buttons, style: v as ThemeButtons['style'] } })}
+        <Segmented
+          label="Surface Mode"
+          value={currentSizing.surfaceMode}
+          options={[
+            { label: 'Filled', value: 'filled' },
+            { label: 'Outline', value: 'outline' },
+            { label: 'Soft', value: 'soft' },
+            { label: 'Ghost', value: 'ghost' },
+          ]}
+          onChange={(v) => {
+            const nextMode = v as 'filled' | 'outline' | 'soft' | 'ghost';
+            if (nextMode === 'filled') {
+              updateVariant(activeTab, {
+                surfaceMode: 'filled',
+                bgType: currentVariant.bgImage
+                  ? 'image'
+                  : currentVariant.bgGradient
+                    ? 'gradient'
+                    : currentVariant.bgType || 'solid',
+              });
+            } else {
+              updateVariant(activeTab, {
+                surfaceMode: nextMode,
+                bgType: 'solid',
+              });
+            }
+          }}
+        />
+
+        <Segmented
+          label="Background Type"
+          value={currentVariant.bgType || 'solid'}
+          options={[
+            { label: 'Solid', value: 'solid' },
+            { label: 'Gradient', value: 'gradient' },
+            { label: 'Image', value: 'image' },
+          ]}
+          onChange={(v) => {
+            const nextBgType = v as 'solid' | 'gradient' | 'image';
+            updateVariant(activeTab, {
+              bgType: nextBgType,
+              ...(nextBgType !== 'solid' ? { surfaceMode: 'filled' } : {}),
+              ...(nextBgType === 'gradient'
+                ? {
+                    bgGradientFrom: currentVariant.bgGradientFrom || (activeTab === 'primary' ? brandPrimary : '#2563eb'),
+                    bgGradientTo: currentVariant.bgGradientTo || brandSecondary,
+                    bgGradientAngle: currentVariant.bgGradientAngle ?? 90,
+                  }
+                : {}),
+            });
+          }}
+        />
+
+        {(currentVariant.bgType || 'solid') === 'solid' && (
+          <ColorRow
+            label="Background"
+            value={currentVariant.bg}
+            inheritValue={activeTab === 'primary' ? brandPrimary : activeTab === 'secondary' ? '#ffffff' : 'transparent'}
+            onChange={(v) => {
+              if (!borderColor || borderColor === currentVariant.bg) {
+                updateVariant(activeTab, { bg: v, borderColor: v, border: `${borderWidth}px ${borderStyle} ${v}` });
+              } else {
+                updateVariant(activeTab, { bg: v });
+              }
+            }}
           />
         )}
 
-        <ColorRow
-          label="Background"
-          value={currentVariant.bg}
-          inheritValue={activeTab === 'primary' ? brandPrimary : 'transparent'}
-          onChange={(v) =>
-            activeTab === 'primary'
-              ? updateVariant('primary', { bg: v, borderColor: v, border: `${borderWidth}px ${borderStyle} ${v}` })
-              : updateVariant(activeTab, { bg: v })
-          }
-        />
+        {currentVariant.bgType === 'gradient' && (
+          <>
+            <div
+              style={{
+                width: '100%',
+                height: '26px',
+                borderRadius: '6px',
+                border: '1px solid #e2e8f0',
+                backgroundImage: buildButtonBgCss(currentVariant, currentVariant.bg, brandSecondary).backgroundImage,
+              }}
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}>Linear Gradient CSS</span>
+                {currentVariant.bgGradient && (
+                  <button
+                    type="button"
+                    onClick={() => updateVariant(activeTab, { bgGradient: '' })}
+                    style={{ border: 'none', background: 'none', color: '#2563eb', fontSize: '11px', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <textarea
+                rows={2}
+                spellCheck={false}
+                placeholder="linear-gradient(90deg, #0f172a 0%, #2563eb 100%)"
+                value={currentVariant.bgGradient || ''}
+                onChange={(e) => updateVariant(activeTab, { bgType: 'gradient', bgGradient: e.target.value })}
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: '6px 8px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#f8fafc',
+                  fontSize: '11px',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                  lineHeight: 1.4,
+                  resize: 'vertical',
+                  outline: 'none',
+                }}
+              />
+            </div>
+            <ColorRow
+              label="Start Color"
+              value={currentVariant.bgGradientFrom || brandPrimary}
+              onChange={(v) => updateVariant(activeTab, { bgType: 'gradient', bgGradient: '', bgGradientFrom: v })}
+            />
+            <ColorRow
+              label="End Color"
+              value={currentVariant.bgGradientTo || brandSecondary}
+              onChange={(v) => updateVariant(activeTab, { bgType: 'gradient', bgGradient: '', bgGradientTo: v })}
+            />
+            <RangeRow
+              label="Gradient Angle"
+              value={currentVariant.bgGradientAngle ?? 90}
+              min={0}
+              max={360}
+              step={5}
+              unit="°"
+              onChange={(v) => updateVariant(activeTab, { bgType: 'gradient', bgGradient: '', bgGradientAngle: v })}
+            />
+          </>
+        )}
+
+        {currentVariant.bgType === 'image' && (
+          <>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+              <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}>Background Image URL</span>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input
+                  type="text"
+                  placeholder="https://... or upload image"
+                  value={currentVariant.bgImage || ''}
+                  onChange={(e) => updateVariant(activeTab, { bgType: 'image', bgImage: e.target.value })}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    padding: '6px 9px',
+                    borderRadius: '6px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '12px',
+                    outline: 'none',
+                  }}
+                />
+                {currentVariant.bgImage && (
+                  <button
+                    type="button"
+                    onClick={() => updateVariant(activeTab, { bgImage: '' })}
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid #fecaca',
+                      backgroundColor: '#fef2f2',
+                      color: '#dc2626',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '7px 10px',
+                  borderRadius: '6px',
+                  border: '1px dashed #93c5fd',
+                  backgroundColor: '#eff6ff',
+                  color: '#1d4ed8',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Upload Button Image (max 2 MB)
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file || file.size > 2 * 1024 * 1024) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      updateVariant(activeTab, { bgType: 'image', bgImage: String(reader.result || '') });
+                    };
+                    reader.readAsDataURL(file);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+            <Segmented
+              label="Image Fit"
+              value={currentVariant.bgSize || 'cover'}
+              options={[
+                { label: 'Cover', value: 'cover' },
+                { label: 'Contain', value: 'contain' },
+                { label: 'Auto', value: 'auto' },
+              ]}
+              onChange={(v) => updateVariant(activeTab, { bgSize: v as 'cover' | 'contain' | 'auto' })}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+              <span style={{ fontSize: '12px', color: '#334155' }}>Image Position</span>
+              <select
+                value={currentVariant.bgPosition || 'center'}
+                onChange={(e) => updateVariant(activeTab, { bgPosition: e.target.value })}
+                style={{ padding: '5px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', background: '#fff' }}
+              >
+                <option value="center">Center</option>
+                <option value="top">Top</option>
+                <option value="bottom">Bottom</option>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+                <option value="top left">Top Left</option>
+                <option value="top right">Top Right</option>
+                <option value="bottom left">Bottom Left</option>
+                <option value="bottom right">Bottom Right</option>
+              </select>
+            </div>
+            <Segmented
+              label="Repeat"
+              value={currentVariant.bgRepeat || 'no-repeat'}
+              options={[
+                { label: 'No Repeat', value: 'no-repeat' },
+                { label: 'Tile / Repeat', value: 'repeat' },
+              ]}
+              onChange={(v) => updateVariant(activeTab, { bgRepeat: v as 'no-repeat' | 'repeat' })}
+            />
+            <ColorRow
+              label="Overlay Tint"
+              value={currentVariant.bgOverlayColor || '#0f172a'}
+              onChange={(v) => updateVariant(activeTab, { bgOverlayColor: v })}
+            />
+            <RangeRow
+              label="Overlay Opacity"
+              value={currentVariant.bgOverlayOpacity ?? 35}
+              min={0}
+              max={90}
+              step={5}
+              unit="%"
+              onChange={(v) => updateVariant(activeTab, { bgOverlayOpacity: v })}
+            />
+            <ColorRow
+              label="Fallback Color"
+              value={currentVariant.bg}
+              inheritValue={activeTab === 'primary' ? brandPrimary : 'transparent'}
+              onChange={(v) => updateVariant(activeTab, { bg: v })}
+            />
+          </>
+        )}
         <ColorRow
           label="Text Color"
           value={currentVariant.text}
@@ -629,6 +990,8 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
         )}
         <RangeRow label="Horizontal Padding" value={currentSizing.paddingX} min={8} max={44} unit="px" onChange={(v) => updateVariant(activeTab, { paddingX: v, sizePreset: 'custom' })} />
         <RangeRow label="Vertical Padding" value={currentSizing.paddingY} min={6} max={24} unit="px" onChange={(v) => updateVariant(activeTab, { paddingY: v, sizePreset: 'custom' })} />
+        <RangeRow label="Min Height (0 = auto)" value={currentVariant.minHeight ?? 0} min={0} max={72} unit={currentVariant.minHeight ? 'px' : ''} onChange={(v) => updateVariant(activeTab, { minHeight: v })} />
+        <RangeRow label="Icon Gap" value={currentSizing.iconGap} min={0} max={20} unit="px" onChange={(v) => updateVariant(activeTab, { iconGap: v })} />
         <RangeRow label="Font Size" value={currentSizing.fontSize} min={11} max={22} unit="px" onChange={(v) => updateVariant(activeTab, { fontSize: v, sizePreset: 'custom' })} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ fontSize: '12px', color: '#334155' }}>Font Weight</span>
@@ -692,23 +1055,20 @@ export const ButtonsPanel: React.FC<ButtonsPanelProps> = ({
           onChange={(v) => updateVariant(activeTab, { hoverBorder: v })}
         />
         <RangeRow label="Hover Opacity" value={currentSizing.hoverOpacity} min={0.6} max={1.0} step={0.02} onChange={(v) => updateVariant(activeTab, { hoverOpacity: v })} />
-        {activeTab === 'primary' && (
-          <>
-            <RangeRow
-              label="Pressed Scale"
-              value={buttons.states?.pressedScale ?? 0.98}
-              min={0.9}
-              max={1.0}
-              step={0.01}
-              onChange={(v) => updateTheme({ buttons: { ...buttons, states: { ...buttons.states, pressedScale: v } } })}
-            />
-            <ColorRow
-              label="Focus Ring"
-              value={buttons.states?.focusRingColor || brandPrimary}
-              onChange={(v) => updateTheme({ buttons: { ...buttons, states: { ...buttons.states, focusRingColor: v } } })}
-            />
-          </>
-        )}
+        <RangeRow
+          label="Pressed Scale"
+          value={currentSizing.pressedScale}
+          min={0.9}
+          max={1.0}
+          step={0.01}
+          onChange={(v) => updateVariant(activeTab, { pressedScale: v })}
+        />
+        <ColorRow
+          label="Focus Ring"
+          value={currentSizing.focusRingColor}
+          inheritValue={brandPrimary}
+          onChange={(v) => updateVariant(activeTab, { focusRingColor: v })}
+        />
       </div>
     </div>
   );

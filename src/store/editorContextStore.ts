@@ -534,41 +534,44 @@ export const useEditorContextStore = create<EditorContextState>()(
         let defaultAlignment: HeaderRowLayout['alignment'] = 'space-between';
 
         if (type === 'announcement') {
-          defaultBg = '#198754';
-          defaultTextColor = '#ffffff';
-          defaultHeight = 38;
-          defaultContainer = 'full';
-          defaultAlignment = 'center';
-          defaultElements = [
-            {
-              id: `el-announcement-${Date.now().toString(36)}`,
-              type: 'promo-text',
-              name: 'Announcement Notice',
-              props: {
-                text: '✨ Free worldwide shipping on orders over $99! Use code FREESHIP',
-                link: '/collections/sale',
-                badge: 'SALE',
-                ctaText: 'Shop Now',
-                showCountdown: true,
-              },
-            },
-          ];
-        } else if (type === 'custom-section') {
-          defaultBg = '#ffffff';
-          defaultTextColor = '#0f172a';
+          defaultBg = 'inherit';
+          defaultTextColor = 'inherit';
           defaultHeight = 40;
           defaultContainer = 'full';
           defaultAlignment = 'center';
           defaultElements = [
             {
-              id: `el-custom-html-${Date.now().toString(36)}`,
-              type: 'custom-html',
-              name: 'Custom HTML + CSS',
-              zone: 'left',
+              id: `el-announcement-${Date.now().toString(36)}`,
+              type: 'announcement-bar',
+              name: 'Announcement Bar',
+              zone: 'center',
               isVisible: true,
               props: {
-                html: '<div class="bb-custom-header-bar">\n  <span>Custom HTML &amp; CSS Header Section</span>\n</div>',
-                css: '.bb-custom-header-bar {\n  width: 100%;\n  padding: 8px 16px;\n  text-align: center;\n  font-size: 12.5px;\n  font-weight: 600;\n}',
+                stylePreset: 'single',
+                variant: 'single',
+                bgMode: 'theme-primary',
+                announcements: [],
+                showCountdown: false,
+                dismissible: false,
+              },
+            },
+          ];
+        } else if (type === 'custom-section') {
+          defaultBg = 'inherit';
+          defaultTextColor = 'inherit';
+          defaultHeight = 40;
+          defaultContainer = 'constrained';
+          defaultAlignment = 'center';
+          defaultElements = [
+            {
+              id: `el-custom-html-${Date.now().toString(36)}`,
+              type: 'custom-html',
+              name: 'Custom Code',
+              zone: 'center',
+              isVisible: true,
+              props: {
+                html: '',
+                css: '',
               },
             },
           ];
@@ -850,15 +853,32 @@ export const useEditorContextStore = create<EditorContextState>()(
           const device = deviceOverride || state.viewport || 'desktop';
           const newRows = state.headerRows.map((r) => {
             if (r.id !== rowId) return r;
+            const targetEl = r.elements.find((e) => e.id === elementId);
+            const legacyAliases = new Set<string>([elementId]);
+            if (targetEl) {
+              if (targetEl.type === 'navigation' || targetEl.type === 'primary-nav' || targetEl.type === 'navigation-menu') {
+                legacyAliases.add('navigation');
+                legacyAliases.add('el-nav-links');
+              } else if (targetEl.type === 'search') {
+                legacyAliases.add('search');
+              } else if (targetEl.type === 'logo') {
+                legacyAliases.add('logo');
+              } else if (targetEl.type === 'cta') {
+                legacyAliases.add('cta');
+              } else if (targetEl.type === 'menu') {
+                legacyAliases.add('menu');
+              }
+            }
             const updatedElements = updateHeaderElementDeep(r.elements, elementId, { zone });
             const arr = r.layout?.responsiveArrangement
               ? JSON.parse(JSON.stringify(r.layout.responsiveArrangement))
               : undefined;
             if (arr) {
               const slots = arr[device] || arr.desktop;
-              const prevZoneIndex = (slots[zone] || []).indexOf(elementId);
+              if (!Array.isArray(slots[zone])) slots[zone] = [];
+              const prevZoneIndex = (slots[zone] || []).findIndex((k: string) => legacyAliases.has(k));
               (['left', 'center', 'right', 'disabled'] as const).forEach((s) => {
-                slots[s] = (slots[s] || []).filter((k: string) => k !== elementId);
+                slots[s] = (slots[s] || []).filter((k: string) => !legacyAliases.has(k));
               });
               if (typeof targetIndex === 'number' && targetIndex >= 0) {
                 const adjusted =

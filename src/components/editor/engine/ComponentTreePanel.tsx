@@ -37,7 +37,27 @@ import {
   MoreVertical,
   Plus,
   Code,
+  GripVertical,
 } from 'lucide-react';
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  KeyboardSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import { CSS } from '@dnd-kit/utilities';
 import { useEditorContextStore } from '../../../store/editorContextStore';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
 import type { HeaderElement, HeaderRow, HeaderRowType } from './types';
@@ -83,7 +103,6 @@ const getElementIcon = (type: string) => {
     case 'menubar-wishlist':
       return Heart;
     case 'icon-custom':
-    case 'menubar-promo':
       return Sparkles;
     case 'cta':
     case 'menubar-cta':
@@ -214,11 +233,63 @@ const HeaderDropLine: React.FC<DropSlotLineProps> = ({
   );
 };
 
+const isNavElement = (el?: HeaderElement | null) =>
+  Boolean(el && (el.type === 'navigation' || el.type === 'primary-nav' || el.type === 'navigation-menu'));
+
+interface SortableHeaderRowShellProps {
+  rowId: string;
+  isDraggingGlobal: boolean;
+  children: (props: {
+    setHandleRef: (node: HTMLElement | null) => void;
+    handleAttributes: Record<string, any>;
+    handleListeners: Record<string, any> | undefined;
+    isDragging: boolean;
+  }) => React.ReactNode;
+}
+
+const SortableHeaderRowShell: React.FC<SortableHeaderRowShellProps> = ({
+  rowId,
+  children,
+}) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: rowId });
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition: transition || 'transform 200ms cubic-bezier(0.2, 0, 0, 1)',
+        opacity: isDragging ? 0.32 : 1,
+        position: 'relative',
+        zIndex: isDragging ? 2 : 1,
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {children({
+        setHandleRef: setActivatorNodeRef,
+        handleAttributes: attributes as Record<string, any>,
+        handleListeners: listeners as Record<string, any> | undefined,
+        isDragging,
+      })}
+    </div>
+  );
+};
+
 export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> = () => {
   const {
     headerRows,
     selectedTarget,
     selectTarget,
+    updateHeaderRow,
     toggleHeaderRowVisibility,
     duplicateHeaderRow,
     deleteHeaderRow,
@@ -229,7 +300,13 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
     duplicateHeaderElement,
     deleteHeaderElement,
     moveHeaderElementZone,
+    reorderHeaderRows,
   } = useEditorContextStore();
+
+  const rowSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const { device, isRightSidebarOpen, setRightSidebarOpen } = useLandingEditorStore();
   const activeDevice = (device === 'tablet' || device === 'mobile' ? device : 'desktop') as 'desktop' | 'tablet' | 'mobile';
@@ -274,7 +351,40 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
   });
   const [dragState, setDragState] = useState<{ rowId: string; elementId: string } | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
+  const [activeDragRowId, setActiveDragRowId] = useState<string | null>(null);
+  const [draggingMenubarId, setDraggingMenubarId] = useState<string | null>(null);
+  const [dragOverMenubarSlot, setDragOverMenubarSlot] = useState<{ id: string; pos: 'before' | 'after' } | null>(null);
+  const [dragGroupState, setDragGroupState] = useState<{ rowId: string; groupId: string; childId: string } | null>(null);
+  const [dragOverGroupSlot, setDragOverGroupSlot] = useState<{ groupId: string; childId: string; pos: 'before' | 'after' } | null>(null);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const skipAutoExpandRef = useRef<string | null>(null);
+
+  const handleRowDragStart = (event: DragStartEvent) => {
+    const id = String(event.active.id);
+    setActiveDragRowId(id);
+    setOpenRowMenuId(null);
+    // Instantly collapse all expanded sections so reordering is super crisp and smooth
+    setExpandedRowIds({});
+  };
+
+  const handleRowDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    setActiveDragRowId(null);
+    if (!over || active.id === over.id) return;
+    const fromIdx = headerRows.findIndex((r) => r.id === active.id);
+    const toIdx = headerRows.findIndex((r) => r.id === over.id);
+    if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+      reorderHeaderRows(fromIdx, toIdx);
+    }
+  };
+
+  const handleRowDragCancel = () => {
+    setActiveDragRowId(null);
+  };
+
+  const activeDragRow = activeDragRowId
+    ? normalizedRows.find((r) => r.id === activeDragRowId) || null
+    : null;
 
   // Auto-expand ancestor row, zone, and nested groups whenever a header block is selected (e.g. from preview click)
   useEffect(() => {
@@ -289,6 +399,11 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
 
     const row = normalizedRows.find((r) => r.id === targetRowId);
     if (!row) return;
+
+    if (skipAutoExpandRef.current === `row:${row.id}`) {
+      skipAutoExpandRef.current = null;
+      return;
+    }
 
     setExpandedRowIds((prev) => (prev[row.id] ? prev : { ...prev, [row.id]: true }));
 
@@ -310,7 +425,16 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
         targetElId === 'el-menubar' ||
         targetElId?.startsWith('el-menubar-')
       ) {
+        if (skipAutoExpandRef.current === 'zone:menubar') {
+          skipAutoExpandRef.current = null;
+          return;
+        }
         setExpandedZoneIds((prev) => (prev.menubar ? prev : { ...prev, menubar: true }));
+        return;
+      }
+
+      if (skipAutoExpandRef.current === `group:${targetElId}`) {
+        skipAutoExpandRef.current = null;
         return;
       }
 
@@ -327,6 +451,18 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
         }
         return null;
       };
+
+      const navEl = (row.elements || []).find(isNavElement);
+      const isNavBelow =
+        row.type === 'primary-nav' &&
+        activeDevice !== 'mobile' &&
+        Boolean(row.layout?.navPlacement === 'below' || navEl?.props?.placement === 'below');
+
+      // If Navigation is placed in the Bottom Row, expand 'bottom' directly
+      if (isNavBelow && navEl && targetElId === navEl.id) {
+        setExpandedZoneIds((prev) => (prev.bottom ? prev : { ...prev, bottom: true }));
+        return;
+      }
 
       const zones: Array<'left' | 'center' | 'right'> = ['left', 'center', 'right'];
       const arr = row.layout?.responsiveArrangement?.[activeDevice];
@@ -391,12 +527,24 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
   };
 
   const openRowSettings = (rowId: string) => {
+    const targetRow = normalizedRows.find((r) => r.id === rowId);
+    const isFlat = targetRow?.type === 'announcement' || targetRow?.type === 'custom-section';
+    skipAutoExpandRef.current = `row:${rowId}`;
+    if (!isFlat) {
+      setExpandedRowIds((prev) => ({ ...prev, [rowId]: !(prev[rowId] ?? false) }));
+    }
     selectTarget({ type: 'row', editorType: 'header', rowId });
-    setExpandedRowIds((prev) => (prev[rowId] ? prev : { ...prev, [rowId]: true }));
     setRightSidebarOpen(true);
   };
 
   const openElementSettings = (rowId: string, el: HeaderElement) => {
+    if (el.type === 'group') {
+      skipAutoExpandRef.current = `group:${el.id}`;
+      setExpandedGroupIds((prev) => ({ ...prev, [el.id]: !(prev[el.id] ?? false) }));
+    } else if (el.type === 'menubar') {
+      skipAutoExpandRef.current = 'zone:menubar';
+      setExpandedZoneIds((prev) => ({ ...prev, menubar: !(prev.menubar ?? false) }));
+    }
     selectTarget({
       type: 'element',
       editorType: 'header',
@@ -404,11 +552,6 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
       elementId: el.id,
       elementType: el.type,
     });
-    if (el.type === 'group') {
-      setExpandedGroupIds((prev) => (prev[el.id] ? prev : { ...prev, [el.id]: true }));
-    } else if (el.type === 'menubar') {
-      setExpandedZoneIds((prev) => (prev.menubar ? prev : { ...prev, menubar: true }));
-    }
     setRightSidebarOpen(true);
   };
 
@@ -431,7 +574,21 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
     return matched;
   };
 
-  const renderElementNode = (row: HeaderRow, el: HeaderElement, depth = 1): React.ReactNode => {
+  const renderElementNode = (
+    row: HeaderRow,
+    el: HeaderElement,
+    depth = 1,
+    zoneDropCtx?: {
+      zoneKey: 'left' | 'center' | 'right';
+      index: number;
+      onDropAt: (targetIdx: number) => void;
+    },
+    groupDropCtx?: {
+      groupId: string;
+      index: number;
+      onDropAt: (targetIdx: number) => void;
+    },
+  ): React.ReactNode => {
     const isSelected =
       isRightSidebarOpen &&
       selectedTarget.type === 'element' &&
@@ -444,14 +601,79 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
     const isLockedEl = Boolean(el.isLocked);
 
     const badgeText =
-      el.type === 'navigation' &&
+      isNavElement(el) &&
       (row.layout?.navPlacement === 'below' || el.props?.placement === 'below') &&
-      activeDevice !== 'mobile'
+      activeDevice !== 'mobile' &&
+      depth < 2
         ? 'Below'
+        : el.type === 'search' &&
+          activeDevice === 'mobile' &&
+          el.props?.mobileBehavior === 'menubar'
+        ? 'In Menubar'
         : undefined;
 
+    const beforeSlotKey = zoneDropCtx ? `${row.id}:${zoneDropCtx.zoneKey}:${zoneDropCtx.index}` : '';
+    const afterSlotKey = zoneDropCtx ? `${row.id}:${zoneDropCtx.zoneKey}:${zoneDropCtx.index + 1}` : '';
+    const showGroupBefore = Boolean(
+      groupDropCtx &&
+        dragGroupState &&
+        dragGroupState.groupId === groupDropCtx.groupId &&
+        dragGroupState.childId !== el.id &&
+        dragOverGroupSlot?.groupId === groupDropCtx.groupId &&
+        dragOverGroupSlot?.childId === el.id &&
+        dragOverGroupSlot?.pos === 'before',
+    );
+    const showGroupAfter = Boolean(
+      groupDropCtx &&
+        dragGroupState &&
+        dragGroupState.groupId === groupDropCtx.groupId &&
+        dragGroupState.childId !== el.id &&
+        dragOverGroupSlot?.groupId === groupDropCtx.groupId &&
+        dragOverGroupSlot?.childId === el.id &&
+        dragOverGroupSlot?.pos === 'after',
+    );
+    const showBeforeLine =
+      showGroupBefore ||
+      Boolean(zoneDropCtx && dragState && dragState.elementId !== el.id && dragOverSlot === beforeSlotKey);
+    const showAfterLine =
+      showGroupAfter ||
+      Boolean(zoneDropCtx && dragState && dragState.elementId !== el.id && dragOverSlot === afterSlotKey);
+
+    const indicatorDot = (
+      <span
+        style={{
+          position: 'absolute',
+          left: `${12 + depth * 14}px`,
+          width: '6px',
+          height: '6px',
+          borderRadius: '50%',
+          backgroundColor: '#2563eb',
+          transform: 'translate(-50%, -2px)',
+          pointerEvents: 'none',
+        }}
+      />
+    );
+
     return (
-      <div key={el.id}>
+      <div key={el.id} style={{ position: 'relative' }}>
+        {showBeforeLine && (
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: `${12 + depth * 14}px`,
+              right: '8px',
+              height: '2px',
+              backgroundColor: '#2563eb',
+              borderRadius: '2px',
+              zIndex: 20,
+              pointerEvents: 'none',
+            }}
+          >
+            {indicatorDot}
+          </div>
+        )}
         <RailBlockRow
           label={el.name}
           icon={<IconComp size={15} />}
@@ -462,10 +684,18 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
           isGroup={isGroup}
           isExpanded={isExpanded}
           depth={depth}
-          draggable={depth <= 2 && !isLockedEl}
+          draggable={!isLockedEl && (Boolean(zoneDropCtx) || Boolean(groupDropCtx) || depth <= 2)}
+          isDragging={dragState?.elementId === el.id || dragGroupState?.childId === el.id}
           onDragStart={(e) => {
-            if (depth > 2 || isLockedEl) return;
+            if (isLockedEl) return;
             e.stopPropagation();
+            if (groupDropCtx) {
+              e.dataTransfer.setData('text/plain', `group:${groupDropCtx.groupId}:${el.id}`);
+              e.dataTransfer.effectAllowed = 'move';
+              setDragGroupState({ rowId: row.id, groupId: groupDropCtx.groupId, childId: el.id });
+              return;
+            }
+            if (depth > 2) return;
             e.dataTransfer.setData('text/plain', el.id);
             e.dataTransfer.effectAllowed = 'move';
             setDragState({ rowId: row.id, elementId: el.id });
@@ -473,7 +703,58 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
           onDragEnd={() => {
             setDragState(null);
             setDragOverSlot(null);
+            setDragGroupState(null);
+            setDragOverGroupSlot(null);
           }}
+          onDragOver={
+            groupDropCtx
+              ? (e) => {
+                  if (!dragGroupState || dragGroupState.groupId !== groupDropCtx.groupId || dragGroupState.childId === el.id) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = 'move';
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  const pos: 'before' | 'after' = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                  setDragOverGroupSlot((prev) =>
+                    prev?.groupId === groupDropCtx.groupId && prev?.childId === el.id && prev?.pos === pos
+                      ? prev
+                      : { groupId: groupDropCtx.groupId, childId: el.id, pos },
+                  );
+                }
+              : zoneDropCtx
+              ? (e) => {
+                  if (!dragState || dragState.rowId !== row.id || dragState.elementId === el.id) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = 'move';
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  const isTopHalf = e.clientY - rect.top < rect.height / 2;
+                  const targetSlot = isTopHalf ? beforeSlotKey : afterSlotKey;
+                  if (dragOverSlot !== targetSlot) setDragOverSlot(targetSlot);
+                }
+              : undefined
+          }
+          onDrop={
+            groupDropCtx
+              ? (e) => {
+                  if (!dragGroupState || dragGroupState.groupId !== groupDropCtx.groupId || dragGroupState.childId === el.id) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  const isTopHalf = e.clientY - rect.top < rect.height / 2;
+                  groupDropCtx.onDropAt(isTopHalf ? groupDropCtx.index : groupDropCtx.index + 1);
+                }
+              : zoneDropCtx
+              ? (e) => {
+                  if (!dragState || dragState.rowId !== row.id || dragState.elementId === el.id) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  const isTopHalf = e.clientY - rect.top < rect.height / 2;
+                  zoneDropCtx.onDropAt(isTopHalf ? zoneDropCtx.index : zoneDropCtx.index + 1);
+                }
+              : undefined
+          }
           onClick={() => {
             openElementSettings(row.id, el);
             scrollPreviewToHeaderSection(row.id);
@@ -483,11 +764,47 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
           onDuplicate={() => duplicateHeaderElement(row.id, el.id)}
           onDelete={!isLockedEl ? () => deleteHeaderElement(row.id, el.id) : undefined}
         />
+        {showAfterLine && (
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              bottom: 0,
+              left: `${12 + depth * 14}px`,
+              right: '8px',
+              height: '2px',
+              backgroundColor: '#2563eb',
+              borderRadius: '2px',
+              zIndex: 20,
+              pointerEvents: 'none',
+            }}
+          >
+            {indicatorDot}
+          </div>
+        )}
 
-        {/* Nested Children inside Group Container (matching Footer Image 2 tree) */}
+        {/* Nested Children inside Group Container (smooth top/middle/bottom DnD) */}
         {isGroup && isExpanded && (
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {(el.children || []).map((child) => renderElementNode(row, child, depth + 1))}
+            {(el.children || []).map((child, cIdx, arr) =>
+              renderElementNode(row, child, depth + 1, undefined, {
+                groupId: el.id,
+                index: cIdx,
+                onDropAt: (targetIdx) => {
+                  if (!dragGroupState || dragGroupState.groupId !== el.id) return;
+                  const fromIdx = arr.findIndex((item) => item.id === dragGroupState.childId);
+                  if (fromIdx !== -1 && fromIdx !== targetIdx && fromIdx + 1 !== targetIdx) {
+                    const nextChildren = [...arr];
+                    const [moved] = nextChildren.splice(fromIdx, 1);
+                    const insertIdx = fromIdx < targetIdx ? targetIdx - 1 : targetIdx;
+                    nextChildren.splice(Math.max(0, Math.min(nextChildren.length, insertIdx)), 0, moved);
+                    updateHeaderElement(row.id, el.id, { children: nextChildren });
+                  }
+                  setDragGroupState(null);
+                  setDragOverGroupSlot(null);
+                },
+              }),
+            )}
             <RailDashedAddButton
               compact
               variant="inline"
@@ -520,10 +837,42 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
       { key: 'right', label: 'Right' },
     ];
     const menubarEl = (row.elements || []).find((e) => e.type === 'menubar');
+    const navEl = (row.elements || []).find(isNavElement);
+    const searchEl = (row.elements || []).find((e) => e.type === 'search');
+    const isNavBelow =
+      activeDevice !== 'mobile' &&
+      Boolean(navEl && (row.layout?.navPlacement === 'below' || navEl.props?.placement === 'below'));
+    const isSearchBelow =
+      activeDevice === 'mobile' &&
+      Boolean(searchEl && searchEl.props?.mobileBehavior === 'below');
+
+    const setNavPlacement = (placement: 'inline' | 'below') => {
+      if (!navEl) return;
+      updateHeaderRow(row.id, {
+        layout: { ...row.layout, navPlacement: placement },
+      });
+      updateHeaderElement(row.id, navEl.id, {
+        props: { ...(navEl.props || {}), placement },
+      });
+    };
+
     const zoneLists = zones.map((z) => {
-      const list = getSlotElements(row, z.key).filter((e) => e.type !== 'menubar');
+      const list = getSlotElements(row, z.key).filter(
+        (e) =>
+          e.type !== 'menubar' &&
+          !(isNavBelow && isNavElement(e)) &&
+          !(isSearchBelow && e.type === 'search'),
+      );
       return { ...z, items: list };
     });
+
+    const isDraggingNav = Boolean(
+      dragState && dragState.rowId === row.id && navEl && dragState.elementId === navEl.id,
+    );
+    const showBottomRowNode =
+      (activeDevice !== 'mobile' && (isNavBelow || isDraggingNav)) || isSearchBelow;
+    const bottomOpen = expandedZoneIds.bottom ?? false;
+    const bottomDropKey = `${row.id}:bottom:header`;
 
     const menubarSelected =
       Boolean(
@@ -558,15 +907,6 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
             toggleKey: 'showNavInDrawer',
           },
           {
-            id: 'el-menubar-promo',
-            type: 'menubar-promo',
-            name: 'Promo Banner',
-            isVisible: Boolean(mp.showPromoInDrawer),
-            isLocked: false,
-            props: mp,
-            toggleKey: 'showPromoInDrawer',
-          },
-          {
             id: 'el-menubar-account',
             type: 'menubar-account',
             name: 'Account',
@@ -595,7 +935,17 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
           },
         ]
       : [];
-    const menubarChildItems = allMenubarChildItems.filter((item) => !removedDrawerItems.includes(item.id));
+    const defaultDrawerOrder = ['el-menubar-search', 'el-menubar-nav', 'el-menubar-account', 'el-menubar-wishlist', 'el-menubar-cta'];
+    const drawerOrder: string[] = Array.isArray(mp.drawerBlockOrder) && mp.drawerBlockOrder.length > 0
+      ? [...mp.drawerBlockOrder, ...defaultDrawerOrder.filter((id) => !mp.drawerBlockOrder.includes(id))]
+      : defaultDrawerOrder;
+    const menubarChildItems = allMenubarChildItems
+      .filter((item) => !removedDrawerItems.includes(item.id))
+      .sort((a, b) => {
+        const ai = drawerOrder.indexOf(a.id);
+        const bi = drawerOrder.indexOf(b.id);
+        return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+      });
     const deletedMenubarChildItems = allMenubarChildItems.filter((item) => removedDrawerItems.includes(item.id));
 
     return (
@@ -620,6 +970,9 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
                   e.preventDefault();
                   e.stopPropagation();
                   if (dragState && dragState.rowId === row.id) {
+                    if (navEl && dragState.elementId === navEl.id && isNavBelow) {
+                      setNavPlacement('inline');
+                    }
                     moveHeaderElementZone(row.id, dragState.elementId, z.key, z.items.length, activeDevice);
                   }
                   setDragState(null);
@@ -648,7 +1001,25 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
               </div>
 
               {zoneOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <div
+                  style={{ display: 'flex', flexDirection: 'column', minHeight: '28px' }}
+                  onDragOver={(e) => {
+                    if (!dragState || dragState.rowId !== row.id) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                  }}
+                  onDrop={(e) => {
+                    if (!dragState || dragState.rowId !== row.id) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (navEl && dragState.elementId === navEl.id && isNavBelow) {
+                      setNavPlacement('inline');
+                    }
+                    moveHeaderElementZone(row.id, dragState.elementId, z.key, z.items.length, activeDevice);
+                    setDragState(null);
+                    setDragOverSlot(null);
+                  }}
+                >
                   <HeaderDropLine
                     visible={Boolean(dragState)}
                     isDragOver={dragOverSlot === `${row.id}:${z.key}:0`}
@@ -664,6 +1035,9 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
                       e.preventDefault();
                       e.stopPropagation();
                       if (dragState && dragState.rowId === row.id) {
+                        if (navEl && dragState.elementId === navEl.id && isNavBelow) {
+                          setNavPlacement('inline');
+                        }
                         moveHeaderElementZone(row.id, dragState.elementId, z.key, 0, activeDevice);
                       }
                       setDragState(null);
@@ -673,7 +1047,20 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
 
                   {z.items.map((el, idx) => (
                     <React.Fragment key={el.id}>
-                      {renderElementNode(row, el, 2)}
+                      {renderElementNode(row, el, 2, {
+                        zoneKey: z.key,
+                        index: idx,
+                        onDropAt: (targetIdx) => {
+                          if (dragState && dragState.rowId === row.id) {
+                            if (navEl && dragState.elementId === navEl.id && isNavBelow) {
+                              setNavPlacement('inline');
+                            }
+                            moveHeaderElementZone(row.id, dragState.elementId, z.key, targetIdx, activeDevice);
+                          }
+                          setDragState(null);
+                          setDragOverSlot(null);
+                        },
+                      })}
                       <HeaderDropLine
                         visible={Boolean(dragState)}
                         isDragOver={dragOverSlot === `${row.id}:${z.key}:${idx + 1}`}
@@ -689,6 +1076,9 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
                           e.preventDefault();
                           e.stopPropagation();
                           if (dragState && dragState.rowId === row.id) {
+                            if (navEl && dragState.elementId === navEl.id && isNavBelow) {
+                              setNavPlacement('inline');
+                            }
                             moveHeaderElementZone(row.id, dragState.elementId, z.key, idx + 1, activeDevice);
                           }
                           setDragState(null);
@@ -724,6 +1114,76 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
           );
         })}
 
+        {/* Dedicated Bottom Row Zone (appears when Navigation is placed Below or while dragging Navigation) */}
+        {showBottomRowNode && (
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: '2px' }}>
+            <div
+              onClick={() => toggleZoneExpand('bottom')}
+              onDragOver={(e) => {
+                if (!isDraggingNav) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setDragOverSlot(bottomDropKey);
+              }}
+              onDragLeave={() => setDragOverSlot((prev) => (prev === bottomDropKey ? null : prev))}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (isDraggingNav) {
+                  setNavPlacement('below');
+                  setExpandedZoneIds((prev) => ({ ...prev, bottom: true }));
+                }
+                setDragState(null);
+                setDragOverSlot(null);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '6px 10px 6px 22px',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                backgroundColor: dragOverSlot === bottomDropKey ? '#eff6ff' : 'transparent',
+                outline:
+                  dragOverSlot === bottomDropKey
+                    ? '1.5px dashed #2563eb'
+                    : isDraggingNav && !isNavBelow
+                    ? '1px dashed #93c5fd'
+                    : 'none',
+              }}
+            >
+              {bottomOpen ? (
+                <ChevronDown size={14} color="#64748b" />
+              ) : (
+                <ChevronRight size={14} color="#64748b" />
+              )}
+              <Folder size={15} color={isNavBelow ? '#2563eb' : '#64748b'} />
+              <span style={{ fontSize: '13px', fontWeight: 500, color: '#0f172a', flex: 1 }}>
+                Bottom Row
+              </span>
+              <span
+                style={{
+                  fontSize: '10px',
+                  fontWeight: 600,
+                  color: '#2563eb',
+                  backgroundColor: '#eff6ff',
+                  padding: '1px 6px',
+                  borderRadius: '999px',
+                }}
+              >
+                Below
+              </span>
+            </div>
+
+            {bottomOpen && (
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {isNavBelow && navEl && renderElementNode(row, navEl, 2)}
+                {isSearchBelow && searchEl && renderElementNode(row, searchEl, 2)}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Dedicated Expandable Menubar Drawer Tree Node */}
         {menubarEl && (
           <div style={{ display: 'flex', flexDirection: 'column', marginTop: '2px' }}>
@@ -743,7 +1203,31 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
               onDelete={() => deleteHeaderElement(row.id, menubarEl.id)}
             />
             {menubarOpen && (
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div
+                style={{ display: 'flex', flexDirection: 'column' }}
+                onDragOver={(e) => {
+                  if (!draggingMenubarId) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                }}
+                onDrop={(e) => {
+                  if (!draggingMenubarId || !menubarEl) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const visibleIds = menubarChildItems.map((it) => it.id);
+                  const remaining = visibleIds.filter((id) => id !== draggingMenubarId);
+                  const nextVisibleOrder = [...remaining, draggingMenubarId];
+                  const nextOrder = [
+                    ...nextVisibleOrder,
+                    ...drawerOrder.filter((id) => !nextVisibleOrder.includes(id)),
+                  ];
+                  updateHeaderElement(row.id, menubarEl.id, {
+                    props: { ...mp, drawerBlockOrder: nextOrder },
+                  });
+                  setDraggingMenubarId(null);
+                  setDragOverMenubarSlot(null);
+                }}
+              >
                 {menubarChildItems.map((child) => {
                   const IconComp = getElementIcon(child.type);
                   const isChildSelected =
@@ -751,46 +1235,131 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
                     selectedTarget.type === 'element' &&
                     selectedTarget.rowId === row.id &&
                     selectedTarget.elementId === child.id;
-                  return (
-                    <RailBlockRow
-                      key={`menubar-child-${child.id}`}
-                      label={child.name}
-                      icon={<IconComp size={15} />}
-                      isSelected={isChildSelected}
-                      isHidden={child.isVisible === false}
-                      depth={2}
-                      onClick={() => openElementSettings(row.id, child)}
-                      onToggleVisibility={() => {
-                        if (menubarEl) {
-                          updateHeaderElement(row.id, menubarEl.id, {
-                            props: { ...mp, [child.toggleKey]: !child.isVisible },
-                          });
-                        }
+                  const showMbBefore =
+                    Boolean(draggingMenubarId && draggingMenubarId !== child.id) &&
+                    dragOverMenubarSlot?.id === child.id &&
+                    dragOverMenubarSlot?.pos === 'before';
+                  const showMbAfter =
+                    Boolean(draggingMenubarId && draggingMenubarId !== child.id) &&
+                    dragOverMenubarSlot?.id === child.id &&
+                    dragOverMenubarSlot?.pos === 'after';
+                  const mbLine = (edge: 'top' | 'bottom') => (
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        position: 'absolute',
+                        [edge]: 0,
+                        left: '40px',
+                        right: '8px',
+                        height: '2px',
+                        backgroundColor: '#2563eb',
+                        borderRadius: '2px',
+                        zIndex: 20,
+                        pointerEvents: 'none',
                       }}
-                      onDelete={() => {
-                        if (menubarEl) {
-                          const nextRemoved = removedDrawerItems.includes(child.id)
-                            ? removedDrawerItems
-                            : [...removedDrawerItems, child.id];
-                          updateHeaderElement(row.id, menubarEl.id, {
-                            props: {
-                              ...mp,
-                              [child.toggleKey]: false,
-                              removedDrawerItems: nextRemoved,
-                            },
-                          });
-                          if (isChildSelected) {
-                            selectTarget({
-                              type: 'element',
-                              editorType: 'header',
-                              rowId: row.id,
-                              elementId: menubarEl.id,
-                              elementType: 'menubar',
+                    >
+                      <span
+                        style={{
+                          position: 'absolute',
+                          left: 0,
+                          width: '6px',
+                          height: '6px',
+                          borderRadius: '50%',
+                          backgroundColor: '#2563eb',
+                          transform: 'translate(-50%, -2px)',
+                        }}
+                      />
+                    </div>
+                  );
+                  return (
+                    <div key={`menubar-child-${child.id}`} style={{ position: 'relative' }}>
+                      {showMbBefore && mbLine('top')}
+                      <RailBlockRow
+                        label={child.name}
+                        icon={<IconComp size={15} />}
+                        isSelected={isChildSelected}
+                        isHidden={child.isVisible === false}
+                        depth={2}
+                        draggable
+                        isDragging={draggingMenubarId === child.id}
+                        onDragStart={(e) => {
+                          e.stopPropagation();
+                          e.dataTransfer.setData('text/plain', `menubar:${child.id}`);
+                          e.dataTransfer.effectAllowed = 'move';
+                          setDraggingMenubarId(child.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingMenubarId(null);
+                          setDragOverMenubarSlot(null);
+                        }}
+                        onDragOver={(e) => {
+                          if (!draggingMenubarId || draggingMenubarId === child.id) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          e.dataTransfer.dropEffect = 'move';
+                          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                          const pos: 'before' | 'after' = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                          setDragOverMenubarSlot((prev) =>
+                            prev?.id === child.id && prev?.pos === pos ? prev : { id: child.id, pos },
+                          );
+                        }}
+                        onDrop={(e) => {
+                          if (!draggingMenubarId || draggingMenubarId === child.id || !menubarEl) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                          const pos: 'before' | 'after' = e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+                          const visibleIds = menubarChildItems.map((it) => it.id);
+                          const withoutDragged = visibleIds.filter((id) => id !== draggingMenubarId);
+                          const anchorIdx = withoutDragged.indexOf(child.id);
+                          if (anchorIdx !== -1) {
+                            const insertIdx = pos === 'before' ? anchorIdx : anchorIdx + 1;
+                            withoutDragged.splice(insertIdx, 0, draggingMenubarId);
+                            const nextOrder = [
+                              ...withoutDragged,
+                              ...drawerOrder.filter((id) => !withoutDragged.includes(id)),
+                            ];
+                            updateHeaderElement(row.id, menubarEl.id, {
+                              props: { ...mp, drawerBlockOrder: nextOrder },
                             });
                           }
-                        }
-                      }}
-                    />
+                          setDraggingMenubarId(null);
+                          setDragOverMenubarSlot(null);
+                        }}
+                        onClick={() => openElementSettings(row.id, child)}
+                        onToggleVisibility={() => {
+                          if (menubarEl) {
+                            updateHeaderElement(row.id, menubarEl.id, {
+                              props: { ...mp, [child.toggleKey]: !child.isVisible },
+                            });
+                          }
+                        }}
+                        onDelete={() => {
+                          if (menubarEl) {
+                            const nextRemoved = removedDrawerItems.includes(child.id)
+                              ? removedDrawerItems
+                              : [...removedDrawerItems, child.id];
+                            updateHeaderElement(row.id, menubarEl.id, {
+                              props: {
+                                ...mp,
+                                [child.toggleKey]: false,
+                                removedDrawerItems: nextRemoved,
+                              },
+                            });
+                            if (isChildSelected) {
+                              selectTarget({
+                                type: 'element',
+                                editorType: 'header',
+                                rowId: row.id,
+                                elementId: menubarEl.id,
+                                elementType: 'menubar',
+                              });
+                            }
+                          }
+                        }}
+                      />
+                      {showMbAfter && mbLine('bottom')}
+                    </div>
                   );
                 })}
                 {deletedMenubarChildItems.length > 0 && (
@@ -825,77 +1394,125 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: '#ffffff', position: 'relative' }}>
-      {/* Clean Scrollable Tree Matching Footer Image 2 */}
+      {/* Clean Scrollable Tree with Smooth @dnd-kit Section Reordering */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '10px 6px 24px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-        {normalizedRows.map((row) => {
-          const isExpanded = expandedRowIds[row.id] ?? false;
-          const isRowSelected =
-            isRightSidebarOpen &&
-            selectedTarget.type === 'row' &&
-            selectedTarget.editorType === 'header' &&
-            selectedTarget.rowId === row.id;
-          const isRowHovered = hoveredRowId === row.id;
-          const isRowMenuOpen = openRowMenuId === row.id;
-          const RowIcon = getRowIcon(row.type);
-          const isRowLocked = row.type === 'primary-nav' || Boolean(row.isLocked);
+        <DndContext
+          sensors={rowSensors}
+          collisionDetection={closestCenter}
+          modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+          onDragStart={handleRowDragStart}
+          onDragEnd={handleRowDragEnd}
+          onDragCancel={handleRowDragCancel}
+        >
+          <SortableContext
+            items={normalizedRows.map((r) => r.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            {normalizedRows.map((row) => {
+              const isExpanded = activeDragRowId ? false : (expandedRowIds[row.id] ?? false);
+              const isRowSelected =
+                isRightSidebarOpen &&
+                selectedTarget.type === 'row' &&
+                selectedTarget.editorType === 'header' &&
+                selectedTarget.rowId === row.id;
+              const isRowHovered = hoveredRowId === row.id;
+              const isRowMenuOpen = openRowMenuId === row.id;
+              const RowIcon = getRowIcon(row.type);
+              const isRowLocked = row.type === 'primary-nav' || Boolean(row.isLocked);
+              const isFlatRow = row.type === 'announcement' || row.type === 'custom-section';
 
-          return (
-            <div key={row.id} style={{ display: 'flex', flexDirection: 'column' }}>
-              {/* Root Section Item Matching Footer Root Node */}
-              <div
-                ref={(el) => {
-                  rowRefs.current[row.id] = el;
-                }}
-                onMouseEnter={() => setHoveredRowId(row.id)}
-                onMouseLeave={() => setHoveredRowId(null)}
-                onClick={() => {
-                  openRowSettings(row.id);
-                  scrollPreviewToHeaderSection(row.id);
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '8px 10px',
-                  borderRadius: '6px',
-                  backgroundColor: isRowSelected
-                    ? EDITOR_CHROME_COLORS.accentTint
-                    : isRowHovered
-                    ? EDITOR_CHROME_COLORS.surfaceSubtle
-                    : 'transparent',
-                  borderLeft: isRowSelected
-                    ? `3px solid ${EDITOR_CHROME_COLORS.accent}`
-                    : '3px solid transparent',
-                  color: isRowSelected ? EDITOR_CHROME_COLORS.accentDark : EDITOR_CHROME_COLORS.textPrimary,
-                  cursor: 'pointer',
-                  transition: 'all 0.12s ease',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleRowExpand(row.id);
-                    }}
-                    style={{
-                      border: 'none',
-                      background: 'none',
-                      padding: 0,
-                      color: EDITOR_CHROME_COLORS.textMuted,
-                      display: 'flex',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                  </button>
-                  <RowIcon
-                    size={16}
-                    style={{
-                      flexShrink: 0,
-                      color: isRowSelected || isRowHovered ? EDITOR_CHROME_COLORS.accent : EDITOR_CHROME_COLORS.textMuted,
-                    }}
-                  />
+              return (
+                <SortableHeaderRowShell
+                  key={row.id}
+                  rowId={row.id}
+                  isDraggingGlobal={Boolean(activeDragRowId)}
+                >
+                  {({ setHandleRef, handleAttributes, handleListeners, isDragging: isRowDragging }) => (
+                    <>
+                      {/* Root Section Item with Smooth Drag Handle */}
+                      <div
+                        ref={(el) => {
+                          rowRefs.current[row.id] = el;
+                        }}
+                        onMouseEnter={() => setHoveredRowId(row.id)}
+                        onMouseLeave={() => setHoveredRowId(null)}
+                        onClick={() => {
+                          if (activeDragRowId) return;
+                          openRowSettings(row.id);
+                          scrollPreviewToHeaderSection(row.id);
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '8px 10px',
+                          borderRadius: '6px',
+                          backgroundColor: isRowDragging
+                            ? '#eff6ff'
+                            : isRowSelected
+                            ? EDITOR_CHROME_COLORS.accentTint
+                            : isRowHovered
+                            ? EDITOR_CHROME_COLORS.surfaceSubtle
+                            : 'transparent',
+                          borderLeft: isRowSelected
+                            ? `3px solid ${EDITOR_CHROME_COLORS.accent}`
+                            : '3px solid transparent',
+                          color: isRowSelected ? EDITOR_CHROME_COLORS.accentDark : EDITOR_CHROME_COLORS.textPrimary,
+                          cursor: 'pointer',
+                          transition: 'background-color 0.12s ease',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
+                          {isFlatRow ? (
+                            <span style={{ width: '15px', flexShrink: 0 }} aria-hidden="true" />
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleRowExpand(row.id);
+                              }}
+                              style={{
+                                border: 'none',
+                                background: 'none',
+                                padding: 0,
+                                color: EDITOR_CHROME_COLORS.textMuted,
+                                display: 'flex',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                            </button>
+                          )}
+                          <span
+                            ref={setHandleRef}
+                            {...handleAttributes}
+                            {...handleListeners}
+                            onPointerDown={(e) => {
+                              // Immediately collapse all open trees when holding the drag icon
+                              setExpandedRowIds({});
+                              handleListeners?.onPointerDown?.(e);
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                            title="Hold & drag to reorder"
+                            style={{
+                              width: '18px',
+                              height: '18px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                              cursor: isRowDragging ? 'grabbing' : 'grab',
+                              touchAction: 'none',
+                              color: isRowHovered || isRowSelected ? EDITOR_CHROME_COLORS.accent : EDITOR_CHROME_COLORS.textMuted,
+                            }}
+                          >
+                            {isRowHovered || isRowDragging ? (
+                              <GripVertical size={16} />
+                            ) : (
+                              <RowIcon size={16} />
+                            )}
+                          </span>
                   <span
                     style={{
                       fontSize: '13.5px',
@@ -1037,33 +1654,11 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
                 )}
               </div>
 
-              {/* Section Body */}
-              {isExpanded && (
+              {/* Section Body (Announcement Bar & Custom Code are flat single items) */}
+              {!isFlatRow && isExpanded && (
                 <div style={{ marginTop: '2px' }}>
                   {row.type === 'primary-nav' ? (
                     renderPrimaryZones(row)
-                  ) : row.type === 'announcement' ? (
-                    <RailBlockRow
-                      label="Announcement Content"
-                      icon={<Megaphone size={15} />}
-                      depth={1}
-                      isSelected={isRowSelected}
-                      onClick={() => {
-                  openRowSettings(row.id);
-                  scrollPreviewToHeaderSection(row.id);
-                }}
-                    />
-                  ) : row.type === 'custom-section' ? (
-                    <RailBlockRow
-                      label="Custom HTML & CSS"
-                      icon={<Code size={15} />}
-                      depth={1}
-                      isSelected={isRowSelected}
-                      onClick={() => {
-                  openRowSettings(row.id);
-                  scrollPreviewToHeaderSection(row.id);
-                }}
-                    />
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
                       {(row.elements || []).map((el) => renderElementNode(row, el, 1))}
@@ -1090,9 +1685,39 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
                   )}
                 </div>
               )}
-            </div>
-          );
-        })}
+                    </>
+                  )}
+                </SortableHeaderRowShell>
+              );
+            })}
+          </SortableContext>
+
+          <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
+            {activeDragRow ? (() => {
+              const ActiveIcon = getRowIcon(activeDragRow.type);
+              return (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '9px 12px',
+                    borderRadius: '8px',
+                    backgroundColor: '#ffffff',
+                    border: '1.5px solid #2563eb',
+                    boxShadow: '0 14px 32px rgba(15, 23, 42, 0.16), 0 4px 10px rgba(37, 99, 235, 0.14)',
+                    color: '#0f172a',
+                    cursor: 'grabbing',
+                  }}
+                >
+                  <GripVertical size={15} color="#2563eb" />
+                  <ActiveIcon size={15} color="#2563eb" />
+                  <span style={{ fontSize: '13.5px', fontWeight: 600 }}>{activeDragRow.name}</span>
+                </div>
+              );
+            })() : null}
+          </DragOverlay>
+        </DndContext>
 
         {/* Clean Single Inline Add Section Trigger -> Floating Picker */}
         <div style={{ marginTop: '4px', paddingLeft: '4px' }}>
@@ -1146,7 +1771,6 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
             const catalog = [
               { id: 'el-menubar-search', type: 'menubar-search', label: 'Search Bar', description: 'Live search input inside the drawer.' },
               { id: 'el-menubar-nav', type: 'menubar-nav', label: 'Navigation', description: 'Synced or custom menu links inside the drawer.' },
-              { id: 'el-menubar-promo', type: 'menubar-promo', label: 'Promo Banner', description: 'Highlight strip for offers or announcements.' },
               { id: 'el-menubar-account', type: 'menubar-account', label: 'Account', description: 'Quick link to customer account.' },
               { id: 'el-menubar-wishlist', type: 'menubar-wishlist', label: 'Wishlist', description: 'Quick link to saved wishlist.' },
               { id: 'el-menubar-cta', type: 'menubar-cta', label: 'Button', description: 'Primary call-to-action button at bottom.' },
@@ -1214,7 +1838,6 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
             const toggleMap: Record<string, string> = {
               'el-menubar-search': 'showSearchInDrawer',
               'el-menubar-nav': 'showNavInDrawer',
-              'el-menubar-promo': 'showPromoInDrawer',
               'el-menubar-account': 'showAccountInDrawer',
               'el-menubar-wishlist': 'showWishlistInDrawer',
               'el-menubar-cta': 'showCtaInDrawer',
@@ -1222,7 +1845,6 @@ export const ComponentTreePanel: React.FC<{ editorType?: 'header' | 'footer' }> 
             const typeMap: Record<string, string> = {
               'el-menubar-search': 'menubar-search',
               'el-menubar-nav': 'menubar-nav',
-              'el-menubar-promo': 'menubar-promo',
               'el-menubar-account': 'menubar-account',
               'el-menubar-wishlist': 'menubar-wishlist',
               'el-menubar-cta': 'menubar-cta',

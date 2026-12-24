@@ -58,7 +58,7 @@ const CategoryListSection: React.FC<{ props: Record<string, any> }> = ({ props }
             layout === 'carousel'
               ? {
                   display: 'flex',
-                  gap: '20px',
+                  gap: 'var(--theme-grid-gap, 20px)',
                   overflowX: 'auto',
                   paddingBottom: '12px',
                   scrollSnapType: 'x mandatory',
@@ -73,6 +73,7 @@ const CategoryListSection: React.FC<{ props: Record<string, any> }> = ({ props }
           {categories.map((cat: any, idx: number) => (
             <div
               key={idx}
+              className="bb-surface-card"
               style={{
                 borderRadius: 'var(--theme-radius-md, 14px)',
                 backgroundColor: cardBg,
@@ -84,7 +85,7 @@ const CategoryListSection: React.FC<{ props: Record<string, any> }> = ({ props }
                 transition: 'transform 0.2s ease',
               }}
             >
-              <div style={{ aspectRatio: '4 / 3', overflow: 'hidden', backgroundColor: '#f1f5f9' }}>
+              <div className="bb-media-frame" style={{ aspectRatio: '4 / 3', overflow: 'hidden', backgroundColor: '#f1f5f9' }}>
                 <img
                   src={cat.image}
                   alt={cat.name || 'Category'}

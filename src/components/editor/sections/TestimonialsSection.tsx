@@ -50,13 +50,13 @@ const TestimonialsSection: React.FC<{ props: Record<string, any> }> = ({ props }
         margin: '0 auto',
       }}>
         {testimonials.map((t: any, i: number) => (
-          <div key={i} style={{
+          <div key={i} className="bb-surface-card" style={{
             backgroundColor: cardBg,
             borderRadius: '16px',
             padding: '32px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '20px',
+            gap: 'var(--theme-grid-gap, 20px)',
             border: `1px solid ${borderColor}`,
           }}>
             <div style={{ display: 'flex', gap: '2px' }}>

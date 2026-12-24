@@ -68,6 +68,7 @@ import { SortableContext, verticalListSortingStrategy, useSortable } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { useLandingEditorStore } from '../../store/landingEditorStore';
 import { useSiteStore } from '../../store/siteStore';
+import { EffectsMotionOverrideControls } from './ui/EffectsMotionOverrideControls';
 import { useEditorContextStore } from '../../store/editorContextStore';
 import { FooterRightEditor } from './engine/FooterRightEditor';
 import { HeaderUnifiedInspector } from './engine/HeaderUnifiedInspector';
@@ -7905,7 +7906,7 @@ export const EditorRightSidebar: React.FC = () => {
     activePanel, pagesNavLevel
   } = useLandingEditorStore();
   const {
-    pages, updateSectionProps, theme, updateTheme, updatePageProps, duplicateSection, removeSection
+    pages, updateSectionProps, theme, updateTheme, updatePageProps, removeSection
   } = useSiteStore();
   const editorStore = useEditorContextStore();
   const selectedPdpBlockId = usePdpStore((s) => s.selectedBlockId);
@@ -8363,32 +8364,25 @@ export const EditorRightSidebar: React.FC = () => {
             sectionName={activeSection.name}
             sectionId={activeSection.id}
             sectionType={activeSection.type}
+            footerAction={
+              !isGlobalComponent ? (
+                <RailActionButton
+                  label="Delete Section"
+                  icon={<Trash2 size={14} />}
+                  variant="danger"
+                  onClick={() => {
+                    removeSection(activePage.id, activeSection.id);
+                    closeRightSidebar();
+                  }}
+                />
+              ) : undefined
+            }
           />
 
           {activeSection.isHidden && (
             <div style={{ margin: '0 18px 10px', padding: '10px 12px', backgroundColor: '#fffbeb', color: '#92400e', borderRadius: '6px', fontSize: '12.5px', display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid #fde68a' }}>
               <EyeOff size={15} style={{ flexShrink: 0 }} />
               <span>This section is currently hidden.</span>
-            </div>
-          )}
-
-          {!isGlobalComponent && (
-            <div style={{ padding: '12px 18px', borderTop: '1px solid #f1f5f9', display: 'flex', flexDirection: 'column', gap: '8px', background: '#ffffff', flexShrink: 0 }}>
-              <RailActionButton
-                label="Duplicate Section"
-                icon={<Copy size={14} />}
-                variant="secondary"
-                onClick={() => duplicateSection(activePage.id, activeSection.id)}
-              />
-              <RailActionButton
-                label="Delete Section"
-                icon={<Trash2 size={14} />}
-                variant="danger"
-                onClick={() => {
-                  removeSection(activePage.id, activeSection.id);
-                  closeRightSidebar();
-                }}
-              />
             </div>
           )}
         </>
@@ -8513,6 +8507,14 @@ export const EditorRightSidebar: React.FC = () => {
                   {editorConfig.filter(f => f.type === 'color').length === 0 && (
                     <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>This section uses the global theme colors.</p>
                   )}
+                </div>
+
+                <div className={styles.propSection} style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
+                  <EffectsMotionOverrideControls
+                    value={activeSection?.props?.effectsOverride}
+                    onChange={(next) => handlePropChange('effectsOverride', next)}
+                    showMediaHover={['FeaturedCollection', 'CategoryList', 'Gallery', 'BlogPosts', 'HeroBanner', 'ImageWithText'].includes(activeSection?.type || '')}
+                  />
                 </div>
               </>
             ) : activeEditorTab === 'visibility' ? (

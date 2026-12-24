@@ -160,7 +160,10 @@ export interface PdpBlockDesign {
     tablet?: PdpResponsiveOverride;
     mobile?: PdpResponsiveOverride;
   };
+  effectsOverride?: LocalEffectsOverride;
 }
+
+import type { LocalEffectsOverride } from '../../ui/EffectsMotionOverrideControls';
 
 export interface PdpBlockVisibility {
   desktop: boolean;

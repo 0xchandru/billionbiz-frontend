@@ -13,9 +13,6 @@ import {
   ChevronRight,
   Plus,
   Trash2,
-  Monitor,
-  Tablet,
-  Smartphone,
   ExternalLink,
   FolderOpen,
   LayoutGrid,
@@ -30,6 +27,13 @@ import { useLandingEditorStore } from '../../../store/landingEditorStore';
 import { useSiteStore } from '../../../store/siteStore';
 import { ColorPickerPopover } from '../ui/ColorPickerPopover';
 import { IconPickerControl } from '../ui/IconPickerControl';
+import { FloatingFontPicker } from '../ui/FloatingFontPicker';
+import { EffectsMotionOverrideControls } from '../ui/EffectsMotionOverrideControls';
+import {
+  resolveAnnouncementBgMode,
+  resolveAnnouncementMessages,
+  resolveAnnouncementMode,
+} from '../sections/AnnouncementBarSection';
 import { findHeaderElementById, migrateHeaderRowBlocks } from './headerBlocks';
 import type { HeaderElement, HeaderRow } from './types';
 import {
@@ -192,13 +196,13 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
     updateHeaderSettings,
   } = useEditorContextStore();
 
-  const { device, setDevice, selectedSectionId } = useLandingEditorStore();
+  const { device, selectedSectionId } = useLandingEditorStore();
   const activeDevice = (device === 'tablet' || device === 'mobile' ? device : 'desktop') as 'desktop' | 'tablet' | 'mobile';
   const theme = useSiteStore((s) => s.theme);
   const palette = theme?.palette;
+  const uploadedFonts = theme?.uploadedFonts || [];
 
-  // Navigation 2-Tab State ('links' | 'styles') + Link Slide-Over Overlay state
-  const [navTab, setNavTab] = useState<'links' | 'styles'>('links');
+  // Navigation Link Slide-Over Overlay state
   const [isAddLinkTypeModalOpen, setIsAddLinkTypeModalOpen] = useState(false);
   const [editingLinkIdx, setEditingLinkIdx] = useState<number | null>(null);
   const [hoveredLinkIdx, setHoveredLinkIdx] = useState<number | null>(null);
@@ -213,7 +217,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
     if (propScrollRef.current) {
       propScrollRef.current.scrollTop = 0;
     }
-  }, [activeTargetRowId, activeTargetElId, navTab]);
+  }, [activeTargetRowId, activeTargetElId]);
 
   // Resolve active row ONLY when explicitly selected (never auto-default to Header Navbar)
   const resolvedRow: HeaderRow | undefined = (() => {
@@ -246,7 +250,6 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
   const menubarVirtualMeta: Record<string, { name: string; toggleKey: string; type: string }> = {
     'el-menubar-search': { name: 'Search Bar', toggleKey: 'showSearchInDrawer', type: 'menubar-search' },
     'el-menubar-nav': { name: 'Navigation', toggleKey: 'showNavInDrawer', type: 'menubar-nav' },
-    'el-menubar-promo': { name: 'Promo Banner', toggleKey: 'showPromoInDrawer', type: 'menubar-promo' },
     'el-menubar-account': { name: 'Account', toggleKey: 'showAccountInDrawer', type: 'menubar-account' },
     'el-menubar-wishlist': { name: 'Wishlist', toggleKey: 'showWishlistInDrawer', type: 'menubar-wishlist' },
     'el-menubar-cta': { name: 'Button', toggleKey: 'showCtaInDrawer', type: 'menubar-cta' },
@@ -273,6 +276,13 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
     return null;
   }
 
+  const isPrimaryMobileOverride =
+    activeDevice === 'mobile' && resolvedRow.type === 'primary-nav';
+
+  const effectiveRowStyling = isPrimaryMobileOverride
+    ? { ...resolvedRow.styling, ...(resolvedRow.styling?.mobileOverrides || {}) }
+    : resolvedRow.styling;
+
   const updateRowLayout = (patch: Record<string, any>) => {
     updateHeaderRow(resolvedRow.id, {
       layout: { ...resolvedRow.layout, ...patch },
@@ -280,8 +290,40 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
   };
 
   const updateRowStyling = (patch: Record<string, any>) => {
+    if (isPrimaryMobileOverride) {
+      updateHeaderRow(resolvedRow.id, {
+        styling: {
+          ...resolvedRow.styling,
+          mobileOverrides: {
+            ...(resolvedRow.styling?.mobileOverrides || {}),
+            ...patch,
+          },
+        },
+      });
+      return;
+    }
     updateHeaderRow(resolvedRow.id, {
       styling: { ...resolvedRow.styling, ...patch },
+    });
+  };
+
+  const resetMobileHeaderOverrides = () => {
+    updateHeaderRow(resolvedRow.id, {
+      layout: {
+        ...resolvedRow.layout,
+        mobileVariantId: undefined,
+        mobileHeight: undefined,
+        mobilePaddingX: undefined,
+        mobilePaddingY: undefined,
+        mobileIconGap: undefined,
+        mobileContainer: undefined,
+        mobileSticky: undefined,
+        mobileCompact: undefined,
+      },
+      styling: {
+        ...resolvedRow.styling,
+        mobileOverrides: undefined,
+      },
     });
   };
 
@@ -825,10 +867,202 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
     const mp = menubarEl.props || {};
     const updateDrawerProps = (patch: Record<string, any>) => updateElProps(patch, menubarEl);
     const activeDrawerMode = mp.drawerMode || headerSettings.mobileMenuType || 'drawer';
+    const defaultOrder = ['el-menubar-search', 'el-menubar-nav', 'el-menubar-account', 'el-menubar-wishlist', 'el-menubar-cta'];
+    const currentOrder: string[] = Array.isArray(mp.drawerBlockOrder) && mp.drawerBlockOrder.length > 0
+      ? [...mp.drawerBlockOrder.filter((id: string) => defaultOrder.includes(id)), ...defaultOrder.filter((id) => !mp.drawerBlockOrder.includes(id))]
+      : defaultOrder;
+    const removedList: string[] = Array.isArray(mp.removedDrawerItems) ? mp.removedDrawerItems : [];
+    const blockMeta: Record<string, { label: string; toggleKey: string; type: string; defaultOn: boolean }> = {
+      'el-menubar-search': { label: 'Search Bar', toggleKey: 'showSearchInDrawer', type: 'menubar-search', defaultOn: true },
+      'el-menubar-nav': { label: 'Navigation', toggleKey: 'showNavInDrawer', type: 'menubar-nav', defaultOn: true },
+      'el-menubar-account': { label: 'Account', toggleKey: 'showAccountInDrawer', type: 'menubar-account', defaultOn: true },
+      'el-menubar-wishlist': { label: 'Wishlist', toggleKey: 'showWishlistInDrawer', type: 'menubar-wishlist', defaultOn: true },
+      'el-menubar-cta': { label: 'Action Button', toggleKey: 'showCtaInDrawer', type: 'menubar-cta', defaultOn: true },
+    };
+
+    const moveDrawerBlock = (idx: number, dir: -1 | 1) => {
+      const targetIdx = idx + dir;
+      if (targetIdx < 0 || targetIdx >= currentOrder.length) return;
+      const next = [...currentOrder];
+      const [moved] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, moved);
+      updateDrawerProps({ drawerBlockOrder: next });
+    };
+
+    const drawerStyleSections = (
+      <>
+        <RailCollapsibleSection title="Surface & Shape">
+            <div>
+              <RailFieldLabel label="Corner Radius" valueLabel={`${mp.drawerBorderRadius ?? (activeDrawerMode === 'bottom-sheet' ? 18 : activeDrawerMode === 'floating-card' ? 16 : 0)}px`} />
+              <input
+                type="range"
+                min={0}
+                max={28}
+                value={mp.drawerBorderRadius ?? (activeDrawerMode === 'bottom-sheet' ? 18 : activeDrawerMode === 'floating-card' ? 16 : 0)}
+                onChange={(e) => updateDrawerProps({ drawerBorderRadius: Number(e.target.value) })}
+                style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+              />
+            </div>
+            {activeDrawerMode === 'glass' && (
+              <>
+                <div>
+                  <RailFieldLabel label="Glass Blur" valueLabel={`${mp.drawerGlassBlur ?? 18}px`} />
+                  <input
+                    type="range"
+                    min={4}
+                    max={36}
+                    value={mp.drawerGlassBlur ?? 18}
+                    onChange={(e) => updateDrawerProps({ drawerGlassBlur: Number(e.target.value) })}
+                    style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                  />
+                </div>
+                <div>
+                  <RailFieldLabel label="Surface Opacity" valueLabel={`${mp.drawerGlassOpacity ?? 78}%`} />
+                  <input
+                    type="range"
+                    min={45}
+                    max={98}
+                    value={mp.drawerGlassOpacity ?? 78}
+                    onChange={(e) => updateDrawerProps({ drawerGlassOpacity: Number(e.target.value) })}
+                    style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                  />
+                </div>
+              </>
+            )}
+            <div>
+              <RailFieldLabel label="Elevation Shadow" />
+              <RailSegmented
+                value={mp.drawerShadow || 'elevated'}
+                onChange={(v) => updateDrawerProps({ drawerShadow: v })}
+                options={[
+                  { label: 'None', value: 'none' },
+                  { label: 'Soft', value: 'soft' },
+                  { label: 'Elevated', value: 'elevated' },
+                ]}
+              />
+            </div>
+          </RailCollapsibleSection>
+
+          <RailCollapsibleSection title="Backdrop Overlay">
+            <div>
+              <RailFieldLabel label="Backdrop Dimming" valueLabel={`${mp.backdropOpacity ?? 45}%`} />
+              <input
+                type="range"
+                min={0}
+                max={80}
+                step={5}
+                value={mp.backdropOpacity ?? 45}
+                onChange={(e) => updateDrawerProps({ backdropOpacity: Number(e.target.value) })}
+                style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+              />
+            </div>
+            <div>
+              <RailFieldLabel label="Backdrop Blur" valueLabel={`${mp.backdropBlur ?? 4}px`} />
+              <input
+                type="range"
+                min={0}
+                max={16}
+                value={mp.backdropBlur ?? 4}
+                onChange={(e) => updateDrawerProps({ backdropBlur: Number(e.target.value) })}
+                style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+              />
+            </div>
+          </RailCollapsibleSection>
+
+          <RailCollapsibleSection title="Colors & Surfaces">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Drawer Background</span>
+              <ColorPickerPopover
+                value={mp.drawerBgColor || '#ffffff'}
+                onChange={(c) => updateDrawerProps({ drawerBgColor: c })}
+              />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Text & Headings</span>
+              <ColorPickerPopover
+                value={mp.drawerTextColor || '#0f172a'}
+                onChange={(c) => updateDrawerProps({ drawerTextColor: c })}
+              />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Borders & Dividers</span>
+              <ColorPickerPopover
+                value={mp.drawerBorderColor || '#e2e8f0'}
+                onChange={(c) => updateDrawerProps({ drawerBorderColor: c })}
+              />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Footer Area Background</span>
+              <ColorPickerPopover
+                value={mp.drawerFooterBg || '#f8fafc'}
+                onChange={(c) => updateDrawerProps({ drawerFooterBg: c })}
+              />
+            </div>
+        </RailCollapsibleSection>
+      </>
+    );
+
+    const drawerBehaviorSections = (
+      <>
+        <RailCollapsibleSection title="Open & Close Animation">
+            <div>
+              <RailFieldLabel label="Entrance Style" />
+              <RailSegmented
+                value={mp.drawerAnimation || 'slide'}
+                onChange={(v) => updateDrawerProps({ drawerAnimation: v })}
+                options={[
+                  { label: 'Slide', value: 'slide' },
+                  { label: 'Fade', value: 'fade' },
+                  { label: 'Scale', value: 'scale' },
+                ]}
+              />
+            </div>
+            <div>
+              <RailFieldLabel label="Animation Speed" />
+              <RailSegmented
+                value={mp.drawerAnimSpeed || 'normal'}
+                onChange={(v) => updateDrawerProps({ drawerAnimSpeed: v })}
+                options={[
+                  { label: 'Fast', value: 'fast' },
+                  { label: 'Normal', value: 'normal' },
+                  { label: 'Smooth', value: 'smooth' },
+                ]}
+              />
+            </div>
+          </RailCollapsibleSection>
+
+          <RailCollapsibleSection title="Dismissal & Interaction">
+            <RailToggleRow
+              label="Close on Outside Tap"
+              description="Dismiss drawer when clicking the backdrop"
+              checked={mp.drawerCloseOnBackdrop !== false}
+              onChange={(v) => updateDrawerProps({ drawerCloseOnBackdrop: v })}
+            />
+            <RailToggleRow
+              label="Close on Escape Key"
+              description="Allow keyboard users to dismiss with Esc"
+              checked={mp.drawerCloseOnEsc !== false}
+              onChange={(v) => updateDrawerProps({ drawerCloseOnEsc: v })}
+            />
+            <RailToggleRow
+              label="Auto-Close on Link Tap"
+              description="Close menu right after navigating"
+              checked={mp.drawerAutoCloseOnLink !== false}
+              onChange={(v) => updateDrawerProps({ drawerAutoCloseOnLink: v })}
+            />
+            <RailToggleRow
+              label="Lock Page Scroll"
+              description="Prevent background scrolling while open"
+              checked={mp.drawerLockScroll !== false}
+              onChange={(v) => updateDrawerProps({ drawerLockScroll: v })}
+            />
+        </RailCollapsibleSection>
+      </>
+    );
 
     return (
       <>
-        <RailCollapsibleSection title="Drawer Layout & Animation">
+        <RailCollapsibleSection title="Drawer Layout">
           <div>
             <RailFieldLabel label="Drawer Style" />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
@@ -881,7 +1115,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                 />
               </div>
               <div>
-                <RailFieldLabel label="Drawer Max Width" valueLabel={`${mp.drawerWidth ?? 330}px`} />
+                <RailFieldLabel label="Drawer Width" valueLabel={`${mp.drawerWidth ?? 330}px`} />
                 <input
                   type="range"
                   min={240}
@@ -895,36 +1129,13 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
             </>
           )}
           <div>
-            <RailFieldLabel label="Corner Radius" valueLabel={`${mp.drawerBorderRadius ?? (activeDrawerMode === 'bottom-sheet' ? 18 : 0)}px`} />
+            <RailFieldLabel label="Content Padding" valueLabel={`${mp.drawerPadding ?? 18}px`} />
             <input
               type="range"
-              min={0}
-              max={24}
-              value={mp.drawerBorderRadius ?? (activeDrawerMode === 'bottom-sheet' ? 18 : 0)}
-              onChange={(e) => updateDrawerProps({ drawerBorderRadius: Number(e.target.value) })}
-              style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
-            />
-          </div>
-          <div>
-            <RailFieldLabel label="Backdrop Dimming" valueLabel={`${mp.backdropOpacity ?? 45}%`} />
-            <input
-              type="range"
-              min={0}
-              max={80}
-              step={5}
-              value={mp.backdropOpacity ?? 45}
-              onChange={(e) => updateDrawerProps({ backdropOpacity: Number(e.target.value) })}
-              style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
-            />
-          </div>
-          <div>
-            <RailFieldLabel label="Backdrop Blur" valueLabel={`${mp.backdropBlur ?? 4}px`} />
-            <input
-              type="range"
-              min={0}
-              max={16}
-              value={mp.backdropBlur ?? 4}
-              onChange={(e) => updateDrawerProps({ backdropBlur: Number(e.target.value) })}
+              min={10}
+              max={32}
+              value={mp.drawerPadding ?? 18}
+              onChange={(e) => updateDrawerProps({ drawerPadding: Number(e.target.value) })}
               style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
             />
           </div>
@@ -932,67 +1143,126 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
 
         <RailCollapsibleSection title="Drawer Header">
           <RailToggleRow
-            label="Show Drawer Header Bar"
+            label="Show Header Bar"
             checked={mp.showDrawerHeader !== false}
             onChange={(v) => updateDrawerProps({ showDrawerHeader: v })}
           />
           {mp.showDrawerHeader !== false && (
-            <div>
-              <RailFieldLabel label="Drawer Header Title" />
-              <input
-                type="text"
-                style={railInputStyle}
-                value={mp.drawerTitle ?? 'Menu'}
-                placeholder="Menu or Store Name"
-                onChange={(e) => updateDrawerProps({ drawerTitle: e.target.value })}
+            <>
+              <div>
+                <RailFieldLabel label="Header Title" />
+                <input
+                  type="text"
+                  style={railInputStyle}
+                  value={mp.drawerTitle ?? 'Menu'}
+                  placeholder="Menu or Store Name"
+                  onChange={(e) => updateDrawerProps({ drawerTitle: e.target.value })}
+                />
+              </div>
+              <RailToggleRow
+                label="Show Header Divider"
+                checked={mp.drawerShowHeaderDivider !== false}
+                onChange={(v) => updateDrawerProps({ drawerShowHeaderDivider: v })}
               />
-            </div>
+            </>
           )}
         </RailCollapsibleSection>
 
-        <RailCollapsibleSection title="Colors & Surfaces">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Drawer Background</span>
-            <ColorPickerPopover
-              value={mp.drawerBgColor || '#ffffff'}
-              onChange={(c) => updateDrawerProps({ drawerBgColor: c })}
-            />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Text & Headings</span>
-            <ColorPickerPopover
-              value={mp.drawerTextColor || '#0f172a'}
-              onChange={(c) => updateDrawerProps({ drawerTextColor: c })}
-            />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Dividers & Borders</span>
-            <ColorPickerPopover
-              value={mp.drawerBorderColor || '#e2e8f0'}
-              onChange={(c) => updateDrawerProps({ drawerBorderColor: c })}
-            />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Footer Area Background</span>
-            <ColorPickerPopover
-              value={mp.drawerFooterBg || '#f8fafc'}
-              onChange={(c) => updateDrawerProps({ drawerFooterBg: c })}
-            />
+        <RailCollapsibleSection title="Blocks Order & Quick Edit">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {currentOrder.map((id, idx) => {
+              const meta = blockMeta[id];
+              if (!meta) return null;
+              const isVisible = !removedList.includes(id) && (mp[meta.toggleKey] !== false);
+              return (
+                <div
+                  key={id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '7px 8px',
+                    borderRadius: '7px',
+                    border: '1px solid #e2e8f0',
+                    backgroundColor: isVisible ? '#ffffff' : '#f8fafc',
+                    opacity: isVisible ? 1 : 0.65,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (removedList.includes(id)) {
+                        updateDrawerProps({
+                          [meta.toggleKey]: true,
+                          removedDrawerItems: removedList.filter((rid) => rid !== id),
+                        });
+                      }
+                      selectTarget({
+                        type: 'element',
+                        editorType: 'header',
+                        rowId: resolvedRow.id,
+                        elementId: id,
+                        elementType: meta.type as any,
+                      });
+                    }}
+                    style={{
+                      flex: 1,
+                      border: 'none',
+                      background: 'none',
+                      textAlign: 'left',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      color: '#0f172a',
+                      cursor: 'pointer',
+                      padding: '2px 4px',
+                    }}
+                  >
+                    {meta.label}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => moveDrawerBlock(idx, -1)}
+                    title="Move up"
+                    style={{ border: 'none', background: 'none', padding: '3px', color: idx === 0 ? '#cbd5e1' : '#64748b', cursor: idx === 0 ? 'default' : 'pointer', display: 'flex' }}
+                  >
+                    <ArrowUp size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === currentOrder.length - 1}
+                    onClick={() => moveDrawerBlock(idx, 1)}
+                    title="Move down"
+                    style={{ border: 'none', background: 'none', padding: '3px', color: idx === currentOrder.length - 1 ? '#cbd5e1' : '#64748b', cursor: idx === currentOrder.length - 1 ? 'default' : 'pointer', display: 'flex' }}
+                  >
+                    <ArrowDown size={13} />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </RailCollapsibleSection>
 
         <RailCollapsibleSection title="Footer Extras">
           <RailToggleRow
-            label="Show Currency & Language"
+            label="Currency & Language"
             checked={Boolean(mp.showLocalizationInDrawer)}
             onChange={(v) => updateDrawerProps({ showLocalizationInDrawer: v })}
           />
           <RailToggleRow
-            label="Show Social Links Row"
+            label="Social Links Row"
             checked={Boolean(mp.showSocialInDrawer)}
             onChange={(v) => updateDrawerProps({ showSocialInDrawer: v })}
           />
         </RailCollapsibleSection>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
+          {drawerStyleSections}
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
+          {drawerBehaviorSections}
+        </div>
       </>
     );
   };
@@ -1292,9 +1562,8 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
       };
 
       return (
-        <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {navTab === 'links' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 2px' }}>
                 <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#64748b' }}>
                   Menu Items
@@ -1630,9 +1899,9 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                 </div>
               )}
             </div>
-          ) : (
-            /* Navigation Styles Tab */
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+
+          {/* Navigation Styles (vertical flow below links) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', paddingTop: '16px', borderTop: '1px solid #f1f5f9' }}>
               {activeDevice !== 'mobile' && (
                 <RailCollapsibleSection title="Placement & Alignment">
                   <div>
@@ -1650,18 +1919,66 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                     />
                   </div>
                   {currentPlacement === 'below' && (
-                    <div>
-                      <RailFieldLabel label="Below-Row Alignment" />
-                      <RailSegmented
-                        value={p.alignment || 'center'}
-                        onChange={(v) => updateElProps({ alignment: v })}
-                        options={[
-                          { label: 'Left', value: 'left' },
-                          { label: 'Center', value: 'center' },
-                          { label: 'Right', value: 'right' },
-                        ]}
+                    <>
+                      <div>
+                        <RailFieldLabel label="Below-Row Alignment" />
+                        <RailSegmented
+                          value={p.alignment || 'center'}
+                          onChange={(v) => updateElProps({ alignment: v })}
+                          options={[
+                            { label: 'Left', value: 'left' },
+                            { label: 'Center', value: 'center' },
+                            { label: 'Right', value: 'right' },
+                          ]}
+                        />
+                      </div>
+                      <RailToggleRow
+                        label="Show Divider Line"
+                        description="Show a horizontal separator between the header row and navigation"
+                        checked={Boolean(p.showBelowDivider)}
+                        onChange={(v) => updateElProps({ showBelowDivider: v })}
                       />
-                    </div>
+                      {Boolean(p.showBelowDivider) && (
+                        <>
+                          <div>
+                            <RailFieldLabel
+                              label="Divider Thickness"
+                              valueLabel={`${p.belowDividerWidth ?? 1}px`}
+                            />
+                            <input
+                              type="range"
+                              min={1}
+                              max={4}
+                              step={1}
+                              value={p.belowDividerWidth ?? 1}
+                              onChange={(e) => updateElProps({ belowDividerWidth: Number(e.target.value) })}
+                              style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                            />
+                          </div>
+                          <div>
+                            <RailFieldLabel label="Divider Style" />
+                            <RailSegmented
+                              value={p.belowDividerStyle || 'solid'}
+                              onChange={(v) => updateElProps({ belowDividerStyle: v })}
+                              options={[
+                                { label: 'Solid', value: 'solid' },
+                                { label: 'Dashed', value: 'dashed' },
+                                { label: 'Dotted', value: 'dotted' },
+                              ]}
+                            />
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Divider Color</span>
+                            <ColorPickerPopover
+                              value={p.belowDividerColor || 'inherit'}
+                              allowInherit
+                              inheritValue={palette?.border?.border || '#e2e8f0'}
+                              onChange={(c) => updateElProps({ belowDividerColor: c === 'inherit' ? '' : c })}
+                            />
+                          </div>
+                        </>
+                      )}
+                    </>
                   )}
                 </RailCollapsibleSection>
               )}
@@ -1756,8 +2073,6 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                 </RailCollapsibleSection>
               </div>
             </div>
-          )}
-
         </div>
       );
     }
@@ -2002,48 +2317,6 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
       );
     }
 
-    if (type === 'menubar-promo' && rawMenubarEl) {
-      const mp = rawMenubarEl.props || {};
-      const patch = (p: Record<string, any>) => updateElProps(p, rawMenubarEl);
-      return (
-        <RailCollapsibleSection title="Promo Banner">
-          <RailToggleRow
-            label="Show Promo Banner"
-            checked={Boolean(mp.showPromoInDrawer)}
-            onChange={(v) => patch({ showPromoInDrawer: v })}
-          />
-          <div>
-            <RailFieldLabel label="Promo Text" />
-            <input
-              type="text"
-              style={railInputStyle}
-              value={mp.promoText || ''}
-              placeholder="Free shipping on orders over $50!"
-              onChange={(e) => patch({ promoText: e.target.value })}
-            />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Background</span>
-            <ColorPickerPopover
-              value={mp.promoBgColor || '#eff6ff'}
-              allowInherit
-              inheritValue="#eff6ff"
-              onChange={(c) => patch({ promoBgColor: c === 'inherit' ? '#eff6ff' : c })}
-            />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Text Color</span>
-            <ColorPickerPopover
-              value={mp.promoTextColor || '#1d4ed8'}
-              allowInherit
-              inheritValue="#1d4ed8"
-              onChange={(c) => patch({ promoTextColor: c === 'inherit' ? '#1d4ed8' : c })}
-            />
-          </div>
-        </RailCollapsibleSection>
-      );
-    }
-
     if (type === 'menubar-account' && rawMenubarEl) {
       const mp = rawMenubarEl.props || {};
       const patch = (p: Record<string, any>) => updateElProps(p, rawMenubarEl);
@@ -2061,6 +2334,16 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
               style={railInputStyle}
               value={mp.drawerAccountLabel || 'My Account'}
               onChange={(e) => patch({ drawerAccountLabel: e.target.value })}
+            />
+          </div>
+          <div>
+            <RailFieldLabel label="Link URL" />
+            <input
+              type="text"
+              style={{ ...railInputStyle, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '12px' }}
+              value={mp.drawerAccountUrl || '/account'}
+              placeholder="/account"
+              onChange={(e) => patch({ drawerAccountUrl: e.target.value })}
             />
           </div>
         </RailCollapsibleSection>
@@ -2086,6 +2369,16 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
               onChange={(e) => patch({ drawerWishlistLabel: e.target.value })}
             />
           </div>
+          <div>
+            <RailFieldLabel label="Link URL" />
+            <input
+              type="text"
+              style={{ ...railInputStyle, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '12px' }}
+              value={mp.drawerWishlistUrl || '/wishlist'}
+              placeholder="/wishlist"
+              onChange={(e) => patch({ drawerWishlistUrl: e.target.value })}
+            />
+          </div>
         </RailCollapsibleSection>
       );
     }
@@ -2100,6 +2393,17 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
             checked={mp.showCtaInDrawer !== false}
             onChange={(v) => patch({ showCtaInDrawer: v })}
           />
+          <div>
+            <RailFieldLabel label="Style Variant" />
+            <RailSegmented
+              value={mp.drawerCtaVariant || 'solid'}
+              onChange={(v) => patch({ drawerCtaVariant: v })}
+              options={[
+                { label: 'Solid (Primary)', value: 'solid' },
+                { label: 'Outline (Secondary)', value: 'outline' },
+              ]}
+            />
+          </div>
           <div>
             <RailFieldLabel label="Button Text" />
             <input
@@ -2138,29 +2442,109 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
     if (type === 'menubar-search' && rawMenubarEl) {
       const mp = rawMenubarEl.props || {};
       const updateDrawerSearchProps = (patch: Record<string, any>) => updateElProps(patch, rawMenubarEl);
-      const drawerSearchStyle = mp.searchStyle || 'outlined';
+      const dBarType: 'minimal' | 'underline' | 'action' =
+        mp.searchStyle === 'underline'
+          ? 'underline'
+          : mp.searchStyle === 'action' || mp.searchShowSubmitBtn
+          ? 'action'
+          : 'minimal';
+      const isDMinimal = dBarType === 'minimal';
+      const isDUnderline = dBarType === 'underline';
+      const isDAction = dBarType === 'action';
+      const dRadiusSource: 'input' | 'button' | 'pill' | 'custom' =
+        mp.searchRadiusSource === 'button' || mp.searchRadiusSource === 'pill' || mp.searchRadiusSource === 'custom'
+          ? mp.searchRadiusSource
+          : mp.searchStyle === 'pill'
+          ? 'pill'
+          : 'input';
+      const dOpenBehavior: 'dropdown' | 'drawer' | 'overlay' | 'page' =
+        mp.searchOpenBehavior || 'dropdown';
 
       return (
         <>
-          <RailCollapsibleSection title="Search Bar">
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: '10px',
+              border: '1px solid #bfdbfe',
+              backgroundColor: '#eff6ff',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+            }}
+          >
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#1d4ed8' }}>
+              Menubar Search Bar
+            </span>
+            <span style={{ fontSize: '11px', color: '#3b82f6', lineHeight: 1.35 }}>
+              Full search customization inside the mobile menu drawer. Drag it in the left rail to reorder top to bottom.
+            </span>
+          </div>
+
+          <RailCollapsibleSection title="Search Type">
             <RailToggleRow
               label="Show Search Bar"
               checked={mp.showSearchInDrawer !== false}
               onChange={(v) => updateDrawerSearchProps({ showSearchInDrawer: v })}
             />
             <div>
-              <RailFieldLabel label="Bar Style Preset" />
+              <RailFieldLabel label="Bar Type" />
               <RailSegmented
-                value={drawerSearchStyle}
-                onChange={(v) => updateDrawerSearchProps({ searchStyle: v })}
+                value={dBarType}
+                onChange={(v) =>
+                  updateDrawerSearchProps({
+                    searchStyle: v,
+                    searchShowSubmitBtn: v === 'action',
+                  })
+                }
                 options={[
-                  { label: 'Outlined', value: 'outlined' },
-                  { label: 'Filled', value: 'filled' },
-                  { label: 'Pill', value: 'pill' },
+                  { label: 'Minimal', value: 'minimal' },
                   { label: 'Underline', value: 'underline' },
+                  { label: 'Action Bar', value: 'action' },
                 ]}
               />
             </div>
+            <div>
+              <RailFieldLabel label="Bar Height" valueLabel={`${mp.searchHeight ?? 40}px`} />
+              <input
+                type="range"
+                min={34}
+                max={54}
+                value={mp.searchHeight ?? 40}
+                onChange={(e) => updateDrawerSearchProps({ searchHeight: Number(e.target.value) })}
+                style={{ width: '100%', accentColor: '#2563eb' }}
+              />
+            </div>
+            {!isDUnderline && (
+              <>
+                <div>
+                  <RailFieldLabel label="Corner Radius Source" />
+                  <RailSegmented
+                    value={dRadiusSource}
+                    onChange={(v) => updateDrawerSearchProps({ searchRadiusSource: v })}
+                    options={[
+                      { label: 'Input', value: 'input' },
+                      { label: 'Button', value: 'button' },
+                      { label: 'Pill', value: 'pill' },
+                      { label: 'Custom', value: 'custom' },
+                    ]}
+                  />
+                </div>
+                {dRadiusSource === 'custom' && (
+                  <div>
+                    <RailFieldLabel label="Corner Radius" valueLabel={`${mp.searchRadius ?? 8}px`} />
+                    <input
+                      type="range"
+                      min={0}
+                      max={28}
+                      value={mp.searchRadius ?? 8}
+                      onChange={(e) => updateDrawerSearchProps({ searchRadius: Number(e.target.value) })}
+                      style={{ width: '100%', accentColor: '#2563eb' }}
+                    />
+                  </div>
+                )}
+              </>
+            )}
             <div>
               <RailFieldLabel label="Placeholder Text" />
               <input
@@ -2171,59 +2555,9 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                 onChange={(e) => updateDrawerSearchProps({ searchPlaceholder: e.target.value })}
               />
             </div>
-            <div>
-              <RailFieldLabel label="Bar Height" valueLabel={`${mp.searchHeight ?? 40}px`} />
-              <input
-                type="range"
-                min={34}
-                max={52}
-                value={mp.searchHeight ?? 40}
-                onChange={(e) => updateDrawerSearchProps({ searchHeight: Number(e.target.value) })}
-                style={{ width: '100%', accentColor: '#2563eb' }}
-              />
-            </div>
-            {drawerSearchStyle !== 'pill' && drawerSearchStyle !== 'underline' && (
+            {isDAction && (
               <div>
-                <RailFieldLabel label="Corner Radius" valueLabel={`${mp.searchRadius ?? 8}px`} />
-                <input
-                  type="range"
-                  min={0}
-                  max={24}
-                  value={mp.searchRadius ?? 8}
-                  onChange={(e) => updateDrawerSearchProps({ searchRadius: Number(e.target.value) })}
-                  style={{ width: '100%', accentColor: '#2563eb' }}
-                />
-              </div>
-            )}
-          </RailCollapsibleSection>
-
-          <RailCollapsibleSection title="Search Icon & Button">
-            <IconPickerControl
-              label="Menubar Search Icon"
-              iconContext="search"
-              showToggle={false}
-              showAlignmentControls={false}
-              value={{
-                showIcon: true,
-                iconType: mp.searchIconType || 'search',
-                customIconUrl: mp.searchCustomIconUrl || '',
-                iconSize: 16,
-              }}
-              onChange={(updates) =>
-                updateDrawerSearchProps({
-                  ...(updates.iconType !== undefined ? { searchIconType: updates.iconType } : {}),
-                  ...(updates.customIconUrl !== undefined ? { searchCustomIconUrl: updates.customIconUrl } : {}),
-                })
-              }
-            />
-            <RailToggleRow
-              label="Show Submit Button"
-              checked={Boolean(mp.searchShowSubmitBtn)}
-              onChange={(v) => updateDrawerSearchProps({ searchShowSubmitBtn: v })}
-            />
-            {Boolean(mp.searchShowSubmitBtn) && (
-              <div>
-                <RailFieldLabel label="Submit Button Label" />
+                <RailFieldLabel label="Search Button Text" />
                 <input
                   type="text"
                   style={railInputStyle}
@@ -2232,70 +2566,510 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                 />
               </div>
             )}
+            <div>
+              <RailFieldLabel label="Input Font Size" valueLabel={`${mp.searchFontSize ?? 13}px`} />
+              <input
+                type="range"
+                min={12}
+                max={16}
+                value={mp.searchFontSize ?? 13}
+                onChange={(e) => updateDrawerSearchProps({ searchFontSize: Number(e.target.value) })}
+                style={{ width: '100%', accentColor: '#2563eb' }}
+              />
+            </div>
+            <div>
+              <RailFieldLabel
+                label={isDUnderline ? 'Line Thickness' : 'Border Thickness'}
+                valueLabel={`${mp.searchBorderWidth ?? 1.5}px`}
+              />
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.5}
+                value={mp.searchBorderWidth ?? 1.5}
+                onChange={(e) => updateDrawerSearchProps({ searchBorderWidth: Number(e.target.value) })}
+                style={{ width: '100%', accentColor: '#2563eb' }}
+              />
+            </div>
           </RailCollapsibleSection>
 
-          <RailCollapsibleSection title="Colors">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Bar Background</span>
-              <ColorPickerPopover
-                value={mp.searchBgColor || 'inherit'}
-                allowInherit
-                inheritValue="#f8fafc"
-                onChange={(c) => updateDrawerSearchProps({ searchBgColor: c === 'inherit' ? '' : c })}
+          <RailCollapsibleSection title="Search Behavior">
+            <div>
+              <RailFieldLabel label="On Tap / Submit" />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                {[
+                  { id: 'dropdown', label: 'Live Dropdown' },
+                  { id: 'drawer', label: 'Search Drawer' },
+                  { id: 'overlay', label: 'Full Overlay' },
+                  { id: 'page', label: 'Search Page' },
+                ].map((opt) => {
+                  const active = dOpenBehavior === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        updateDrawerSearchProps({ searchOpenBehavior: opt.id });
+                        if (typeof window !== 'undefined') {
+                          window.dispatchEvent(
+                            new CustomEvent('bb-preview-search-behavior', {
+                              detail: { mode: opt.id, source: 'menubar' },
+                            }),
+                          );
+                        }
+                      }}
+                      style={{
+                        padding: '7px 8px',
+                        borderRadius: '6px',
+                        border: active ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                        backgroundColor: active ? '#eff6ff' : '#ffffff',
+                        color: active ? '#1d4ed8' : '#334155',
+                        fontSize: '12px',
+                        fontWeight: active ? 700 : 500,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <RailFieldLabel label="Search Scope" />
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                {(['products', 'collections', 'pages', 'journal'] as const).map((sc) => {
+                  const scopes: string[] = Array.isArray(mp.searchScopes) ? mp.searchScopes : ['products', 'collections', 'journal'];
+                  const active = scopes.includes(sc);
+                  return (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => {
+                        const next = active ? scopes.filter((x) => x !== sc) : [...scopes, sc];
+                        if (next.length > 0) updateDrawerSearchProps({ searchScopes: next });
+                      }}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: '999px',
+                        border: active ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                        backgroundColor: active ? '#eff6ff' : '#ffffff',
+                        color: active ? '#1d4ed8' : '#64748b',
+                        fontSize: '11.5px',
+                        fontWeight: active ? 700 : 500,
+                        textTransform: 'capitalize',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {sc}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <RailFieldLabel label="Max Results" />
+              <RailSegmented
+                value={String(mp.searchMaxResults ?? 4)}
+                onChange={(v) => updateDrawerSearchProps({ searchMaxResults: Number(v) })}
+                options={[
+                  { label: '4', value: '4' },
+                  { label: '6', value: '6' },
+                  { label: '8', value: '8' },
+                ]}
               />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Text Color</span>
-              <ColorPickerPopover
-                value={mp.searchTextColor || 'inherit'}
-                allowInherit
-                inheritValue="#64748b"
-                onChange={(c) => updateDrawerSearchProps({ searchTextColor: c === 'inherit' ? '' : c })}
+            <RailToggleRow
+              label="Show Product Prices"
+              checked={mp.searchShowPrices !== false}
+              onChange={(v) => updateDrawerSearchProps({ searchShowPrices: v })}
+            />
+            <RailToggleRow
+              label="Show Product Vendor"
+              checked={Boolean(mp.searchShowVendor)}
+              onChange={(v) => updateDrawerSearchProps({ searchShowVendor: v })}
+            />
+            <RailToggleRow
+              label="Show Trending Searches"
+              checked={mp.searchShowTrending !== false}
+              onChange={(v) => updateDrawerSearchProps({ searchShowTrending: v })}
+            />
+            {mp.searchShowTrending !== false && (
+              <div>
+                <RailFieldLabel label="Trending Keywords" />
+                <input
+                  type="text"
+                  style={railInputStyle}
+                  placeholder="New Arrivals, Bestsellers, Seasonal Sale"
+                  value={mp.searchTrendingKeywords ?? 'New Arrivals, Bestsellers, Seasonal Sale'}
+                  onChange={(e) => updateDrawerSearchProps({ searchTrendingKeywords: e.target.value })}
+                />
+              </div>
+            )}
+            <RailToggleRow
+              label="Show Recent Searches"
+              checked={Boolean(mp.searchShowRecent)}
+              onChange={(v) => updateDrawerSearchProps({ searchShowRecent: v })}
+            />
+          </RailCollapsibleSection>
+
+          <RailCollapsibleSection title="Search Icon">
+            <IconPickerControl
+              label="Icon Library & Upload"
+              iconContext="search"
+              showToggle={false}
+              showAlignmentControls={false}
+              showPositionControls={false}
+              showSizeControls={false}
+              value={{
+                showIcon: true,
+                iconType: mp.searchIconType || 'search',
+                customIconUrl: mp.searchCustomIconUrl || '',
+                iconSize: mp.searchIconSize ?? 16,
+              }}
+              onChange={(updates) =>
+                updateDrawerSearchProps({
+                  ...(updates.iconType !== undefined ? { searchIconType: updates.iconType } : {}),
+                  ...(updates.customIconUrl !== undefined ? { searchCustomIconUrl: updates.customIconUrl } : {}),
+                  ...(updates.iconSize !== undefined ? { searchIconSize: updates.iconSize } : {}),
+                })
+              }
+            />
+            <div>
+              <RailFieldLabel label="Icon Size" valueLabel={`${mp.searchIconSize ?? 16}px`} />
+              <input
+                type="range"
+                min={12}
+                max={24}
+                value={mp.searchIconSize ?? 16}
+                onChange={(e) => updateDrawerSearchProps({ searchIconSize: Number(e.target.value) })}
+                style={{ width: '100%', accentColor: '#2563eb' }}
               />
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Border Color</span>
-              <ColorPickerPopover
-                value={mp.searchBorderColor || 'inherit'}
-                allowInherit
-                inheritValue={mp.drawerBorderColor || '#e2e8f0'}
-                onChange={(c) => updateDrawerSearchProps({ searchBorderColor: c === 'inherit' ? '' : c })}
-              />
-            </div>
+            {isDMinimal && (
+              <div>
+                <RailFieldLabel label="Icon Position" />
+                <RailSegmented
+                  value={mp.searchIconPosition || 'left'}
+                  onChange={(v) => updateDrawerSearchProps({ searchIconPosition: v })}
+                  options={[
+                    { label: 'Left Side', value: 'left' },
+                    { label: 'Right Side', value: 'right' },
+                  ]}
+                />
+              </div>
+            )}
+          </RailCollapsibleSection>
+
+          <RailCollapsibleSection title="Colors (Theme-Inherited)">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Icon Color</span>
               <ColorPickerPopover
                 value={mp.searchIconColor || 'inherit'}
                 allowInherit
-                inheritValue="#64748b"
+                inheritValue={palette?.text?.muted || '#64748b'}
                 onChange={(c) => updateDrawerSearchProps({ searchIconColor: c === 'inherit' ? '' : c })}
               />
             </div>
+            {isDMinimal && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Icon Background</span>
+                <ColorPickerPopover
+                  value={mp.searchIconBgColor || 'inherit'}
+                  allowInherit
+                  inheritValue="transparent"
+                  onChange={(c) => updateDrawerSearchProps({ searchIconBgColor: c === 'inherit' ? '' : c })}
+                />
+              </div>
+            )}
+            {!isDUnderline && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Background</span>
+                <ColorPickerPopover
+                  value={mp.searchBgColor || 'inherit'}
+                  allowInherit
+                  inheritValue={palette?.background?.surface || '#f8fafc'}
+                  onChange={(c) => updateDrawerSearchProps({ searchBgColor: c === 'inherit' ? '' : c })}
+                />
+              </div>
+            )}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>
+                {isDUnderline ? 'Line Color' : 'Border Color'}
+              </span>
+              <ColorPickerPopover
+                value={mp.searchBorderColor || 'inherit'}
+                allowInherit
+                inheritValue={isDUnderline ? '#64748b' : '#94a3b8'}
+                onChange={(c) => updateDrawerSearchProps({ searchBorderColor: c === 'inherit' ? '' : c })}
+              />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Focus Border Color</span>
+              <ColorPickerPopover
+                value={mp.searchFocusBorderColor || 'inherit'}
+                allowInherit
+                inheritValue={palette?.brand?.primary || '#2563eb'}
+                onChange={(c) => updateDrawerSearchProps({ searchFocusBorderColor: c === 'inherit' ? '' : c })}
+              />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Placeholder &amp; Text</span>
+              <ColorPickerPopover
+                value={mp.searchTextColor || 'inherit'}
+                allowInherit
+                inheritValue={palette?.text?.muted || '#64748b'}
+                onChange={(c) => updateDrawerSearchProps({ searchTextColor: c === 'inherit' ? '' : c })}
+              />
+            </div>
+            {isDAction && (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Button Background</span>
+                  <ColorPickerPopover
+                    value={mp.searchButtonBgColor || 'inherit'}
+                    allowInherit
+                    inheritValue={palette?.brand?.primary || '#2563eb'}
+                    onChange={(c) => updateDrawerSearchProps({ searchButtonBgColor: c === 'inherit' ? '' : c })}
+                  />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Button Text Color</span>
+                  <ColorPickerPopover
+                    value={mp.searchButtonTextColor || 'inherit'}
+                    allowInherit
+                    inheritValue={palette?.text?.inverse || '#ffffff'}
+                    onChange={(c) => updateDrawerSearchProps({ searchButtonTextColor: c === 'inherit' ? '' : c })}
+                  />
+                </div>
+              </>
+            )}
           </RailCollapsibleSection>
         </>
       );
     }
 
     if (type === 'search') {
-      const searchMode = p.mode === 'large-inline' || p.mode === 'inline' ? 'large-inline' : 'icon';
+      const isMobilePreview = activeDevice === 'mobile';
+      const searchMode: 'icon' | 'large-inline' =
+        p.mode === 'large-inline' || p.mode === 'inline' || p.mode === 'minimal'
+          ? 'large-inline'
+          : 'icon';
+      const isIconMode = searchMode === 'icon';
       const isBarMode = searchMode === 'large-inline';
+      const activeBarStyleRaw = isMobilePreview ? (p.mobileBarStyle || p.barStyle) : p.barStyle;
+      const barType: 'minimal' | 'underline' | 'action' =
+        activeBarStyleRaw === 'underline'
+          ? 'underline'
+          : activeBarStyleRaw === 'action'
+          ? 'action'
+          : 'minimal';
+      const isMinimalBar = barType === 'minimal';
+      const isUnderlineBar = barType === 'underline';
+      const isActionBar = barType === 'action';
+      const radiusSource: 'input' | 'button' | 'pill' | 'custom' =
+        p.radiusSource === 'button' || p.radiusSource === 'pill' || p.radiusSource === 'custom'
+          ? p.radiusSource
+          : p.barStyle === 'pill'
+          ? 'pill'
+          : 'input';
+      const mobileBehavior: 'icon' | 'below' | 'menubar' | 'hide' =
+        p.mobileBehavior === 'below' || p.mobileBehavior === 'menubar' || p.mobileBehavior === 'hide'
+          ? p.mobileBehavior
+          : 'icon';
+      const effectiveIsIcon = isMobilePreview ? mobileBehavior === 'icon' : isIconMode;
+      const effectiveIsBar = isMobilePreview ? mobileBehavior === 'below' : isBarMode;
+      const openBehavior: 'dropdown' | 'drawer' | 'overlay' | 'page' =
+        p.openBehavior === 'dropdown' ||
+        p.openBehavior === 'drawer' ||
+        p.openBehavior === 'overlay' ||
+        p.openBehavior === 'page'
+          ? p.openBehavior
+          : effectiveIsIcon
+          ? 'overlay'
+          : 'dropdown';
+
+      const syncSearchToMenubar = (nextMode: string) => {
+        updateElProps({ mobileBehavior: nextMode });
+        if (nextMode === 'menubar' && rawMenubarEl) {
+          const mp = rawMenubarEl.props || {};
+          const removed: string[] = Array.isArray(mp.removedDrawerItems) ? mp.removedDrawerItems : [];
+          const nextRemoved = removed.filter((id) => id !== 'el-menubar-search');
+          const defaultOrder = ['el-menubar-search', 'el-menubar-nav', 'el-menubar-account', 'el-menubar-wishlist', 'el-menubar-cta'];
+          const currentOrder: string[] = Array.isArray(mp.drawerBlockOrder) && mp.drawerBlockOrder.length > 0
+            ? [...mp.drawerBlockOrder]
+            : [...defaultOrder];
+          if (!currentOrder.includes('el-menubar-search')) {
+            currentOrder.unshift('el-menubar-search');
+          }
+          updateElProps(
+            {
+              showSearchInDrawer: true,
+              removedDrawerItems: nextRemoved,
+              drawerBlockOrder: currentOrder,
+            },
+            rawMenubarEl,
+          );
+        }
+      };
+
+      const renderMobileBehaviorGrid = () => (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+          {[
+            { id: 'icon', label: 'Icon Only' },
+            { id: 'below', label: 'Below Header' },
+            { id: 'menubar', label: 'In Menubar' },
+            { id: 'hide', label: 'Hide' },
+          ].map((opt) => {
+            const active = mobileBehavior === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => syncSearchToMenubar(opt.id)}
+                style={{
+                  padding: '7px 8px',
+                  borderRadius: '6px',
+                  border: active ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                  backgroundColor: active ? '#eff6ff' : '#ffffff',
+                  color: active ? '#1d4ed8' : '#334155',
+                  fontSize: '12px',
+                  fontWeight: active ? 700 : 500,
+                  cursor: 'pointer',
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      );
 
       return (
         <>
-          <RailCollapsibleSection title="Search Mode & Layout">
+          {isMobilePreview && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: '10px',
+                border: '1px solid #bfdbfe',
+                backgroundColor: '#eff6ff',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px',
+              }}
+            >
+              <span style={{ fontSize: '12px', fontWeight: 700, color: '#1d4ed8' }}>
+                Mobile Search Display
+              </span>
+              <span style={{ fontSize: '11px', color: '#3b82f6', lineHeight: 1.35 }}>
+                Changes here affect <strong>Mobile only</strong>. Desktop remains as{' '}
+                <strong>{isBarMode ? 'Search Bar' : 'Icon'}</strong>.
+              </span>
+            </div>
+          )}
+
+          <RailCollapsibleSection title="Search Type">
+            {!isMobilePreview && (
+              <div>
+                <RailFieldLabel label="Desktop Display Mode" />
+                <RailSegmented
+                  value={searchMode}
+                  onChange={(v) => updateElProps({ mode: v })}
+                  options={[
+                    { label: 'Icon', value: 'icon' },
+                    { label: 'Search Bar', value: 'large-inline' },
+                  ]}
+                />
+              </div>
+            )}
+
             <div>
-              <RailFieldLabel label="Display Format" />
-              <RailSegmented
-                value={searchMode}
-                onChange={(v) => updateElProps({ mode: v })}
-                options={[
-                  { label: 'Icon Trigger', value: 'icon' },
-                  { label: 'Search Bar', value: 'large-inline' },
-                ]}
-              />
+              <RailFieldLabel label="Display on Mobile" />
+              {renderMobileBehaviorGrid()}
+              {mobileBehavior === 'menubar' && rawMenubarEl && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    selectTarget({
+                      type: 'element',
+                      editorType: 'header',
+                      rowId: resolvedRow.id,
+                      elementId: 'el-menubar-search',
+                      elementType: 'menubar-search',
+                    })
+                  }
+                  style={{
+                    marginTop: '8px',
+                    width: '100%',
+                    padding: '7px 10px',
+                    borderRadius: '7px',
+                    border: '1px solid #bfdbfe',
+                    backgroundColor: '#eff6ff',
+                    color: '#1d4ed8',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textAlign: 'center',
+                  }}
+                >
+                  Customize Menubar Search Bar →
+                </button>
+              )}
+              {mobileBehavior === 'hide' && isMobilePreview && (
+                <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.4, marginTop: '6px' }}>
+                  Search is hidden on mobile screens while staying visible on Desktop.
+                </div>
+              )}
             </div>
 
-            {!isBarMode ? (
+            {isMobilePreview && mobileBehavior === 'below' && (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  Below Header Mobile Row
+                </span>
+                <div>
+                  <RailFieldLabel label="Top Spacing" valueLabel={`${p.belowPaddingTop ?? 0}px`} />
+                  <input
+                    type="range"
+                    min={0}
+                    max={20}
+                    value={p.belowPaddingTop ?? 0}
+                    onChange={(e) => updateElProps({ belowPaddingTop: Number(e.target.value) })}
+                    style={{ width: '100%', accentColor: '#2563eb' }}
+                  />
+                </div>
+                <div>
+                  <RailFieldLabel label="Bottom Spacing" valueLabel={`${p.belowPaddingBottom ?? 10}px`} />
+                  <input
+                    type="range"
+                    min={0}
+                    max={24}
+                    value={p.belowPaddingBottom ?? 10}
+                    onChange={(e) => updateElProps({ belowPaddingBottom: Number(e.target.value) })}
+                    style={{ width: '100%', accentColor: '#2563eb' }}
+                  />
+                </div>
+                <RailToggleRow
+                  label="Show Top Divider"
+                  checked={Boolean(p.belowShowDivider)}
+                  onChange={(v) => updateElProps({ belowShowDivider: v })}
+                />
+              </div>
+            )}
+
+            {effectiveIsIcon ? (
               <>
                 <div>
                   <RailFieldLabel label="Trigger Style" />
@@ -2305,7 +3079,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                     options={[
                       { label: 'Icon Only', value: 'icon' },
                       { label: 'Bordered', value: 'bordered' },
-                      { label: 'Pill Button', value: 'pill' },
+                      { label: 'Pill', value: 'pill' },
                     ]}
                   />
                 </div>
@@ -2329,27 +3103,73 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                   />
                 )}
               </>
-            ) : (
+            ) : effectiveIsBar ? (
               <>
                 <div>
-                  <RailFieldLabel label="Bar Style Preset" />
-                  <select
-                    style={railInputStyle}
-                    value={p.barStyle || 'modern'}
-                    onChange={(e) => updateElProps({ barStyle: e.target.value })}
-                  >
-                    <option value="modern">Modern Outlined</option>
-                    <option value="filled">Soft Filled Surface</option>
-                    <option value="pill">Rounded Pill</option>
-                    <option value="underline">Minimal Underline</option>
-                    <option value="glass">Frosted Glass</option>
-                  </select>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <RailFieldLabel label={isMobilePreview ? 'Bar Type (Mobile)' : 'Bar Type'} />
+                    {isMobilePreview && p.mobileBarStyle && (
+                      <button
+                        type="button"
+                        onClick={() => updateElProps({ mobileBarStyle: '' })}
+                        style={{
+                          border: 'none',
+                          background: 'none',
+                          color: '#2563eb',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          padding: 0,
+                          marginBottom: '4px',
+                        }}
+                      >
+                        Reset to Desktop
+                      </button>
+                    )}
+                  </div>
+                  <RailSegmented
+                    value={barType}
+                    onChange={(v) =>
+                      updateElProps(isMobilePreview ? { mobileBarStyle: v } : { barStyle: v })
+                    }
+                    options={[
+                      { label: 'Minimal', value: 'minimal' },
+                      { label: 'Underline', value: 'underline' },
+                      { label: 'Action Bar', value: 'action' },
+                    ]}
+                  />
                 </div>
                 <div>
-                  <RailFieldLabel label="Bar Width" />
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <RailFieldLabel label={isMobilePreview ? 'Bar Width (Mobile)' : 'Bar Width'} />
+                    {isMobilePreview && p.mobileBarWidth && (
+                      <button
+                        type="button"
+                        onClick={() => updateElProps({ mobileBarWidth: '' })}
+                        style={{
+                          border: 'none',
+                          background: 'none',
+                          color: '#2563eb',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          padding: 0,
+                          marginBottom: '4px',
+                        }}
+                      >
+                        Reset to Desktop
+                      </button>
+                    )}
+                  </div>
                   <RailSegmented
-                    value={p.barWidth || 'balanced'}
-                    onChange={(v) => updateElProps({ barWidth: v })}
+                    value={
+                      isMobilePreview
+                        ? (p.mobileBarWidth || p.barWidth || 'full')
+                        : (p.barWidth || 'balanced')
+                    }
+                    onChange={(v) =>
+                      updateElProps(isMobilePreview ? { mobileBarWidth: v } : { barWidth: v })
+                    }
                     options={[
                       { label: 'Compact', value: 'compact' },
                       { label: 'Medium', value: 'balanced' },
@@ -2369,29 +3189,230 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                     style={{ width: '100%', accentColor: '#2563eb' }}
                   />
                 </div>
-                {(p.barStyle || 'modern') !== 'pill' && (p.barStyle || 'modern') !== 'underline' && (
-                  <div>
-                    <RailFieldLabel label="Corner Radius" valueLabel={`${p.radius ?? 8}px`} />
-                    <input
-                      type="range"
-                      min={0}
-                      max={24}
-                      value={p.radius ?? 8}
-                      onChange={(e) => updateElProps({ radius: Number(e.target.value) })}
-                      style={{ width: '100%', accentColor: '#2563eb' }}
-                    />
-                  </div>
+                {!isUnderlineBar && (
+                  <>
+                    <div>
+                      <RailFieldLabel label="Corner Radius Source" />
+                      <RailSegmented
+                        value={radiusSource}
+                        onChange={(v) => updateElProps({ radiusSource: v })}
+                        options={[
+                          { label: 'Input', value: 'input' },
+                          { label: 'Button', value: 'button' },
+                          { label: 'Pill', value: 'pill' },
+                          { label: 'Custom', value: 'custom' },
+                        ]}
+                      />
+                    </div>
+                    {radiusSource === 'custom' && (
+                      <div>
+                        <RailFieldLabel label="Custom Corner Radius" valueLabel={`${p.radius ?? 8}px`} />
+                        <input
+                          type="range"
+                          min={0}
+                          max={32}
+                          value={p.radius ?? 8}
+                          onChange={(e) => updateElProps({ radius: Number(e.target.value) })}
+                          style={{ width: '100%', accentColor: '#2563eb' }}
+                        />
+                      </div>
+                    )}
+                  </>
                 )}
                 <div>
                   <RailFieldLabel label="Placeholder Text" />
                   <input
                     type="text"
                     style={railInputStyle}
-                    value={p.placeholder ?? 'Search products, collections...'}
+                    value={p.placeholder ?? 'Search products...'}
                     onChange={(e) => updateElProps({ placeholder: e.target.value })}
                   />
                 </div>
+                {isActionBar && (
+                  <div>
+                    <RailFieldLabel label="Search Button Text" />
+                    <input
+                      type="text"
+                      style={railInputStyle}
+                      value={p.submitLabel ?? 'Search'}
+                      onChange={(e) => updateElProps({ submitLabel: e.target.value })}
+                    />
+                  </div>
+                )}
+                <div>
+                  <RailFieldLabel label="Input Font Size" valueLabel={`${p.barFontSize ?? 13}px`} />
+                  <input
+                    type="range"
+                    min={12}
+                    max={16}
+                    value={p.barFontSize ?? 13}
+                    onChange={(e) => updateElProps({ barFontSize: Number(e.target.value) })}
+                    style={{ width: '100%', accentColor: '#2563eb' }}
+                  />
+                </div>
+                <div>
+                  <RailFieldLabel
+                    label={isUnderlineBar ? 'Line Thickness' : 'Border Thickness'}
+                    valueLabel={`${p.barBorderWidth ?? 1.5}px`}
+                  />
+                  <input
+                    type="range"
+                    min={1}
+                    max={3}
+                    step={0.5}
+                    value={p.barBorderWidth ?? 1.5}
+                    onChange={(e) => updateElProps({ barBorderWidth: Number(e.target.value) })}
+                    style={{ width: '100%', accentColor: '#2563eb' }}
+                  />
+                </div>
               </>
+            ) : null}
+          </RailCollapsibleSection>
+
+          <RailCollapsibleSection title="Search Behavior">
+            <div>
+              <RailFieldLabel label="On Click / Submit" />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                {(isIconMode
+                  ? [
+                      { id: 'drawer', label: 'Search Drawer' },
+                      { id: 'overlay', label: 'Full Overlay' },
+                      { id: 'page', label: 'Search Page' },
+                      { id: 'dropdown', label: 'Inline Drop' },
+                    ]
+                  : [
+                      { id: 'dropdown', label: 'Live Dropdown' },
+                      { id: 'drawer', label: 'Search Drawer' },
+                      { id: 'overlay', label: 'Full Overlay' },
+                      { id: 'page', label: 'Search Page' },
+                    ]
+                ).map((opt) => {
+                  const active = openBehavior === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        updateElProps({ openBehavior: opt.id });
+                        if (typeof window !== 'undefined') {
+                          window.dispatchEvent(
+                            new CustomEvent('bb-preview-search-behavior', {
+                              detail: { mode: opt.id, source: 'header' },
+                            }),
+                          );
+                        }
+                      }}
+                      style={{
+                        padding: '7px 8px',
+                        borderRadius: '6px',
+                        border: active ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                        backgroundColor: active ? '#eff6ff' : '#ffffff',
+                        color: active ? '#1d4ed8' : '#334155',
+                        fontSize: '12px',
+                        fontWeight: active ? 700 : 500,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <RailFieldLabel label="Search Scope" />
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                {(['products', 'collections', 'pages', 'journal'] as const).map((sc) => {
+                  const scopes: string[] = Array.isArray(p.searchScopes) ? p.searchScopes : ['products', 'collections', 'journal'];
+                  const active = scopes.includes(sc);
+                  return (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => {
+                        const next = active ? scopes.filter((x) => x !== sc) : [...scopes, sc];
+                        if (next.length > 0) updateElProps({ searchScopes: next });
+                      }}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: '999px',
+                        border: active ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                        backgroundColor: active ? '#eff6ff' : '#ffffff',
+                        color: active ? '#1d4ed8' : '#64748b',
+                        fontSize: '11.5px',
+                        fontWeight: active ? 700 : 500,
+                        textTransform: 'capitalize',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {sc}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <RailFieldLabel label="Max Results" />
+              <RailSegmented
+                value={String(p.maxResults ?? 4)}
+                onChange={(v) => updateElProps({ maxResults: Number(v) })}
+                options={[
+                  { label: '4', value: '4' },
+                  { label: '6', value: '6' },
+                  { label: '8', value: '8' },
+                ]}
+              />
+            </div>
+            <RailToggleRow
+              label="Show Product Prices"
+              checked={p.showPrices !== false}
+              onChange={(v) => updateElProps({ showPrices: v })}
+            />
+            <RailToggleRow
+              label="Show Product Vendor"
+              checked={Boolean(p.showVendor)}
+              onChange={(v) => updateElProps({ showVendor: v })}
+            />
+            {openBehavior !== 'page' && (
+              <>
+                <RailToggleRow
+                  label="Show Trending Searches"
+                  checked={p.showTrending !== false}
+                  onChange={(v) => updateElProps({ showTrending: v })}
+                />
+                {p.showTrending !== false && (
+                  <div>
+                    <RailFieldLabel label="Trending Keywords" />
+                    <input
+                      type="text"
+                      style={railInputStyle}
+                      placeholder="New Arrivals, Bestsellers, Seasonal Sale"
+                      value={p.trendingKeywords ?? 'New Arrivals, Bestsellers, Seasonal Sale'}
+                      onChange={(e) => updateElProps({ trendingKeywords: e.target.value })}
+                    />
+                  </div>
+                )}
+                <RailToggleRow
+                  label="Show Recent Searches"
+                  checked={Boolean(p.showRecent)}
+                  onChange={(v) => updateElProps({ showRecent: v })}
+                />
+              </>
+            )}
+            {isBarMode && (
+              <RailToggleRow
+                label="Show Keyboard Hint (⌘K)"
+                checked={Boolean(p.showShortcut)}
+                onChange={(v) => updateElProps({ showShortcut: v })}
+              />
+            )}
+            {openBehavior !== 'page' && (
+              <RailToggleRow
+                label="Preview Search Panel"
+                description="Show the open search state in the editor"
+                checked={Boolean(p.previewOpen)}
+                onChange={(v) => updateElProps({ previewOpen: v })}
+              />
             )}
           </RailCollapsibleSection>
 
@@ -2401,26 +3422,28 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
               iconContext="search"
               showToggle={false}
               showAlignmentControls={false}
+              showPositionControls={false}
+              showSizeControls={false}
               value={{
                 showIcon: true,
                 iconType: p.iconType || 'search',
                 customIconUrl: p.customIconUrl || '',
-                iconSize: Number(p.iconSize) || (isBarMode ? 17 : 20),
+                iconSize: Number(p.iconSize) || (isBarMode ? 16 : 20),
               }}
               onChange={(updates) => updateElProps(updates)}
             />
             <div>
-              <RailFieldLabel label="Icon Size" valueLabel={`${p.iconSize ?? (isBarMode ? 17 : 20)}px`} />
+              <RailFieldLabel label="Icon Size" valueLabel={`${p.iconSize ?? (isBarMode ? 16 : 20)}px`} />
               <input
                 type="range"
                 min={14}
-                max={30}
-                value={p.iconSize ?? (isBarMode ? 17 : 20)}
+                max={28}
+                value={p.iconSize ?? (isBarMode ? 16 : 20)}
                 onChange={(e) => updateElProps({ iconSize: Number(e.target.value) })}
                 style={{ width: '100%', accentColor: '#2563eb' }}
               />
             </div>
-            {isBarMode && (
+            {isMinimalBar && (
               <div>
                 <RailFieldLabel label="Icon Position" />
                 <RailSegmented
@@ -2435,129 +3458,93 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
             )}
           </RailCollapsibleSection>
 
-          {isBarMode && (
-            <RailCollapsibleSection title="Bar Features">
-              <RailToggleRow
-                label="Show Category Filter"
-                checked={p.showCategoryFilter === true}
-                onChange={(v) => updateElProps({ showCategoryFilter: v })}
-              />
-              {p.showCategoryFilter === true && (
-                <div>
-                  <RailFieldLabel label="Category Label" />
-                  <input
-                    type="text"
-                    style={railInputStyle}
-                    value={p.categoryFilterLabel ?? 'All Categories'}
-                    onChange={(e) => updateElProps({ categoryFilterLabel: e.target.value })}
-                  />
-                </div>
-              )}
-              <RailToggleRow
-                label="Show Keyboard Hint (⌘K)"
-                checked={Boolean(p.showShortcut)}
-                onChange={(v) => updateElProps({ showShortcut: v })}
-              />
-              <RailToggleRow
-                label="Show Submit Button"
-                checked={p.showSubmitButton !== false}
-                onChange={(v) => updateElProps({ showSubmitButton: v })}
-              />
-              {p.showSubmitButton !== false && (
-                <>
-                  <div>
-                    <RailFieldLabel label="Submit Style" />
-                    <RailSegmented
-                      value={p.submitVariant || 'solid'}
-                      onChange={(v) => updateElProps({ submitVariant: v })}
-                      options={[
-                        { label: 'Solid', value: 'solid' },
-                        { label: 'Subtle', value: 'subtle' },
-                        { label: 'Icon Only', value: 'icon-only' },
-                      ]}
-                    />
-                  </div>
-                  {(p.submitVariant || 'solid') !== 'icon-only' && (
-                    <div>
-                      <RailFieldLabel label="Submit Text" />
-                      <input
-                        type="text"
-                        style={railInputStyle}
-                        value={p.submitLabel ?? 'Search'}
-                        onChange={(e) => updateElProps({ submitLabel: e.target.value })}
-                      />
-                    </div>
-                  )}
-                </>
-              )}
-            </RailCollapsibleSection>
-          )}
-
-          <RailCollapsibleSection title="Colors">
+          <RailCollapsibleSection title="Colors (Theme-Inherited)">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Icon Color</span>
               <ColorPickerPopover
                 value={p.iconColor || 'inherit'}
                 allowInherit
-                inheritValue={isBarMode ? '#64748b' : (resolvedRow.styling?.textColor || '#0f172a')}
+                inheritValue={isBarMode ? (palette?.text?.muted || '#64748b') : (resolvedRow.styling?.textColor || palette?.text?.heading || '#0f172a')}
                 onChange={(c) => updateElProps({ iconColor: c === 'inherit' ? '' : c })}
               />
             </div>
+            {isMinimalBar && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Icon Background</span>
+                <ColorPickerPopover
+                  value={p.iconBgColor || 'inherit'}
+                  allowInherit
+                  inheritValue="transparent"
+                  onChange={(c) => updateElProps({ iconBgColor: c === 'inherit' ? '' : c })}
+                />
+              </div>
+            )}
+            {((isBarMode && !isUnderlineBar) || p.triggerStyle === 'pill' || p.triggerStyle === 'bordered') && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Background</span>
+                <ColorPickerPopover
+                  value={p.barBgColor || 'inherit'}
+                  allowInherit
+                  inheritValue={palette?.background?.surface || '#f8fafc'}
+                  onChange={(c) => updateElProps({ barBgColor: c === 'inherit' ? '' : c })}
+                />
+              </div>
+            )}
             {(isBarMode || p.triggerStyle === 'pill' || p.triggerStyle === 'bordered') && (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Background</span>
-                  <ColorPickerPopover
-                    value={p.barBgColor || 'inherit'}
-                    allowInherit
-                    inheritValue="#f8fafc"
-                    onChange={(c) => updateElProps({ barBgColor: c === 'inherit' ? '' : c })}
-                  />
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Border Color</span>
-                  <ColorPickerPopover
-                    value={p.barBorderColor || 'inherit'}
-                    allowInherit
-                    inheritValue="#cbd5e1"
-                    onChange={(c) => updateElProps({ barBorderColor: c === 'inherit' ? '' : c })}
-                  />
-                </div>
-              </>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>
+                  {isUnderlineBar ? 'Line Color' : 'Border Color'}
+                </span>
+                <ColorPickerPopover
+                  value={p.barBorderColor || 'inherit'}
+                  allowInherit
+                  inheritValue={isUnderlineBar ? '#64748b' : '#94a3b8'}
+                  onChange={(c) => updateElProps({ barBorderColor: c === 'inherit' ? '' : c })}
+                />
+              </div>
+            )}
+            {effectiveIsBar && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Focus Border Color</span>
+                <ColorPickerPopover
+                  value={p.focusBorderColor || 'inherit'}
+                  allowInherit
+                  inheritValue={palette?.brand?.primary || '#2563eb'}
+                  onChange={(c) => updateElProps({ focusBorderColor: c === 'inherit' ? '' : c })}
+                />
+              </div>
             )}
             {isBarMode && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Placeholder &amp; Text</span>
+                <ColorPickerPopover
+                  value={p.barTextColor || 'inherit'}
+                  allowInherit
+                  inheritValue={palette?.text?.muted || '#64748b'}
+                  onChange={(c) => updateElProps({ barTextColor: c === 'inherit' ? '' : c })}
+                />
+              </div>
+            )}
+            {isActionBar && (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Text &amp; Placeholder</span>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Button Background</span>
                   <ColorPickerPopover
-                    value={p.barTextColor || 'inherit'}
+                    value={p.buttonBgColor || 'inherit'}
                     allowInherit
-                    inheritValue="#64748b"
-                    onChange={(c) => updateElProps({ barTextColor: c === 'inherit' ? '' : c })}
+                    inheritValue={palette?.brand?.primary || '#2563eb'}
+                    onChange={(c) => updateElProps({ buttonBgColor: c === 'inherit' ? '' : c })}
                   />
                 </div>
-                {p.showSubmitButton !== false && (
-                  <>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Submit Button Fill</span>
-                      <ColorPickerPopover
-                        value={p.buttonBgColor || 'inherit'}
-                        allowInherit
-                        inheritValue={palette?.brand?.primary || '#2563eb'}
-                        onChange={(c) => updateElProps({ buttonBgColor: c === 'inherit' ? '' : c })}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Submit Text Color</span>
-                      <ColorPickerPopover
-                        value={p.buttonTextColor || 'inherit'}
-                        allowInherit
-                        inheritValue="#ffffff"
-                        onChange={(c) => updateElProps({ buttonTextColor: c === 'inherit' ? '' : c })}
-                      />
-                    </div>
-                  </>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Button Text Color</span>
+                  <ColorPickerPopover
+                    value={p.buttonTextColor || 'inherit'}
+                    allowInherit
+                    inheritValue={palette?.text?.inverse || '#ffffff'}
+                    onChange={(c) => updateElProps({ buttonTextColor: c === 'inherit' ? '' : c })}
+                  />
+                </div>
               </>
             )}
           </RailCollapsibleSection>
@@ -2892,23 +3879,6 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
               onChange={(e) => updateElProps({ html: e.target.value })}
             />
           </div>
-          <div>
-            <RailFieldLabel label="Scoped Custom CSS" />
-            <textarea
-              rows={7}
-              spellCheck={false}
-              style={{
-                ...railInputStyle,
-                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                fontSize: '11.5px',
-                lineHeight: 1.5,
-                resize: 'vertical',
-              }}
-              placeholder=".custom-banner { padding: 8px 16px; text-align: center; }"
-              value={p.css ?? ''}
-              onChange={(e) => updateElProps({ css: e.target.value })}
-            />
-          </div>
         </RailCollapsibleSection>
       );
     }
@@ -2925,148 +3895,887 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
     if (resolvedRow.type === 'announcement') {
       const el = resolvedRow.elements?.[0];
       const p = el?.props || {};
-      const items: Array<any> = Array.isArray(p.announcements) ? p.announcements : [];
+      const items = resolveAnnouncementMessages(p);
+      const activeMode = resolveAnnouncementMode(p);
+      const bgMode = resolveAnnouncementBgMode(resolvedRow, p);
+      const isSingleMessageMode = activeMode === 'single' || activeMode === 'split';
+      const hasAnyCta = items.some((m) => Boolean(m.ctaText && m.ctaText.trim()));
+      const hasAnyBadgeOrCode = items.some((m) => Boolean(m.badge || m.code));
+      const showTintPicker = Boolean(p.showCountdown) || hasAnyBadgeOrCode || (hasAnyCta && p.ctaStyle === 'pill');
 
       const updateAnnEl = (patch: Record<string, any>) => {
         if (el) {
           updateHeaderElement(resolvedRow.id, el.id, { props: { ...p, ...patch } });
+        } else {
+          updateHeaderRow(resolvedRow.id, {
+            elements: [
+              {
+                id: `${resolvedRow.id}-ann`,
+                type: 'announcement-bar',
+                name: 'Announcement Bar',
+                zone: 'center',
+                isVisible: true,
+                props: { ...p, ...patch },
+              },
+            ],
+          });
         }
       };
 
+      const updateMsgAt = (idx: number, patch: Record<string, any>) => {
+        const base = [...items];
+        if (!base[idx]) {
+          base[idx] = { id: `msg-${Date.now()}`, text: '', ...patch };
+        } else {
+          base[idx] = { ...base[idx], ...patch };
+        }
+        updateAnnEl({ announcements: base, text: '' });
+      };
+
+      const moveMsg = (idx: number, dir: -1 | 1) => {
+        const target = idx + dir;
+        if (target < 0 || target >= items.length) return;
+        const next = [...items];
+        const [moved] = next.splice(idx, 1);
+        next.splice(target, 0, moved);
+        updateAnnEl({ announcements: next, text: '' });
+      };
+
+      const deleteMsgAt = (idx: number) => {
+        const next = items.filter((_, i) => i !== idx);
+        updateAnnEl({ announcements: next, text: '' });
+      };
+
+      const renderMessageCard = (item: any, idx: number, showHeaderControls: boolean) => (
+        <div
+          key={item.id || idx}
+          style={{
+            border: '1px solid #e2e8f0',
+            borderRadius: '8px',
+            padding: '10px',
+            backgroundColor: '#f8fafc',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '7px',
+          }}
+        >
+          {showHeaderControls && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                Message {idx + 1}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() => moveMsg(idx, -1)}
+                  title="Move up"
+                  style={{ border: 'none', background: 'none', color: idx === 0 ? '#cbd5e1' : '#64748b', cursor: idx === 0 ? 'default' : 'pointer', padding: '2px', display: 'flex' }}
+                >
+                  <ArrowUp size={12} />
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === items.length - 1}
+                  onClick={() => moveMsg(idx, 1)}
+                  title="Move down"
+                  style={{ border: 'none', background: 'none', color: idx === items.length - 1 ? '#cbd5e1' : '#64748b', cursor: idx === items.length - 1 ? 'default' : 'pointer', padding: '2px', display: 'flex' }}
+                >
+                  <ArrowDown size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteMsgAt(idx)}
+                  title="Delete message"
+                  style={{ border: 'none', background: 'none', color: '#ef4444', cursor: 'pointer', padding: '2px', display: 'flex' }}
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            </div>
+          )}
+          <input
+            type="text"
+            placeholder="Write announcement message..."
+            style={{ ...railInputStyle, minHeight: '34px', padding: '6px 9px', fontSize: '12.5px' }}
+            value={item.text || ''}
+            onChange={(e) => updateMsgAt(idx, { text: e.target.value })}
+          />
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+            <input
+              type="text"
+              placeholder="Badge (optional)"
+              style={{ ...railInputStyle, minHeight: '32px', padding: '5px 8px', fontSize: '11.5px' }}
+              value={item.badge || ''}
+              onChange={(e) => updateMsgAt(idx, { badge: e.target.value })}
+            />
+            <input
+              type="text"
+              placeholder="Code (optional)"
+              style={{ ...railInputStyle, minHeight: '32px', padding: '5px 8px', fontSize: '11.5px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
+              value={item.code || ''}
+              onChange={(e) => updateMsgAt(idx, { code: e.target.value.toUpperCase() })}
+            />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+            <input
+              type="text"
+              placeholder="CTA label"
+              style={{ ...railInputStyle, minHeight: '32px', padding: '5px 8px', fontSize: '11.5px' }}
+              value={item.ctaText || ''}
+              onChange={(e) => updateMsgAt(idx, { ctaText: e.target.value })}
+            />
+            <input
+              type="text"
+              placeholder="Link (/shop)"
+              style={{ ...railInputStyle, minHeight: '32px', padding: '5px 8px', fontSize: '11.5px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
+              value={item.link || ''}
+              onChange={(e) => updateMsgAt(idx, { link: e.target.value })}
+            />
+          </div>
+          <IconPickerControl
+            label="Icon (Optional)"
+            value={{
+              showIcon: Boolean(item.icon && item.icon !== 'none') || Boolean(item.customIconUrl),
+              iconType: item.icon && item.icon !== 'none' ? item.icon : 'sparkles',
+              customIconUrl: item.customIconUrl || '',
+            }}
+            onChange={(updates) => {
+              const patch: Record<string, any> = {};
+              if (updates.showIcon === false) {
+                patch.icon = '';
+                patch.customIconUrl = '';
+              } else if (updates.showIcon === true && !item.icon && !item.customIconUrl && updates.iconType === undefined && updates.customIconUrl === undefined) {
+                patch.icon = 'sparkles';
+              }
+              if (updates.iconType !== undefined) {
+                patch.icon = updates.iconType === 'none' ? '' : updates.iconType;
+              }
+              if (updates.customIconUrl !== undefined) {
+                patch.customIconUrl = updates.customIconUrl;
+              }
+              updateMsgAt(idx, patch);
+            }}
+            showAlignmentControls={false}
+            showSizeControls={false}
+          />
+          {!showHeaderControls && items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => deleteMsgAt(idx)}
+              style={{
+                alignSelf: 'flex-end',
+                border: 'none',
+                background: 'transparent',
+                color: '#dc2626',
+                fontSize: '11.5px',
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                cursor: 'pointer',
+                padding: '2px 0',
+              }}
+            >
+              <Trash2 size={12} /> Clear message
+            </button>
+          )}
+        </div>
+      );
+
+      const annStyleSections = (
+        <>
+          <RailCollapsibleSection title="Background & Colors">
+              <div>
+                <RailFieldLabel label="Background Type" />
+                <RailSegmented
+                  value={bgMode}
+                  onChange={(nextType) => {
+                    updateAnnEl({ bgMode: nextType });
+                    updateRowStyling({
+                      bgType: nextType === 'solid' ? 'theme' : (nextType as any),
+                      ...(nextType === 'gradient'
+                        ? {
+                            bgGradientFrom: p.gradientFrom || resolvedRow.styling?.bgGradientFrom || palette?.brand?.primary || '',
+                            bgGradientTo: p.gradientTo || resolvedRow.styling?.bgGradientTo || palette?.brand?.secondary || '',
+                            bgGradientAngle: Number(p.gradientAngle ?? resolvedRow.styling?.bgGradientAngle ?? 90),
+                          }
+                        : {}),
+                    });
+                  }}
+                  options={[
+                    { label: 'Solid', value: 'solid' },
+                    { label: 'Gradient', value: 'gradient' },
+                    { label: 'Image', value: 'image' },
+                  ]}
+                />
+              </div>
+
+              {bgMode === 'solid' && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Background Color</span>
+                  <ColorPickerPopover
+                    value={resolvedRow.styling?.bgColor || 'inherit'}
+                    allowInherit
+                    inheritValue={palette?.brand?.primary || 'var(--theme-brand-primary)'}
+                    onChange={(c) => {
+                      updateAnnEl({ bgMode: 'solid', bgColor: c === 'inherit' ? '' : c });
+                      updateRowStyling({
+                        bgType: c === 'inherit' ? 'theme' : 'custom',
+                        bgColor: c,
+                      });
+                    }}
+                  />
+                </div>
+              )}
+
+              {bgMode === 'gradient' && (
+                <>
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '28px',
+                      borderRadius: '6px',
+                      border: '1px solid #e2e8f0',
+                      background:
+                        String(p.bgGradient || resolvedRow.styling?.bgGradient || '')
+                          .trim()
+                          .replace(/^background(-image)?\s*:\s*/i, '')
+                          .replace(/;\s*$/, '') ||
+                        `linear-gradient(${p.gradientAngle ?? resolvedRow.styling?.bgGradientAngle ?? 90}deg, ${p.gradientFrom || resolvedRow.styling?.bgGradientFrom || palette?.brand?.primary || '#0f172a'}, ${p.gradientTo || resolvedRow.styling?.bgGradientTo || palette?.brand?.secondary || '#1d4ed8'})`,
+                    }}
+                  />
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                      <RailFieldLabel label="Linear Gradient CSS" />
+                      {(p.bgGradient || resolvedRow.styling?.bgGradient) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateAnnEl({ bgGradient: '' });
+                            updateRowStyling({ bgGradient: '' });
+                          }}
+                          style={{ border: 'none', background: 'none', color: '#2563eb', fontSize: '11px', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <textarea
+                      rows={2}
+                      spellCheck={false}
+                      placeholder="linear-gradient(90deg, #0f172a 0%, #2563eb 100%)"
+                      style={{
+                        ...railInputStyle,
+                        minHeight: '56px',
+                        padding: '7px 9px',
+                        fontSize: '11.5px',
+                        lineHeight: 1.45,
+                        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                        backgroundColor: '#f8fafc',
+                        resize: 'vertical',
+                      }}
+                      value={p.bgGradient ?? resolvedRow.styling?.bgGradient ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateAnnEl({ bgMode: 'gradient', bgGradient: val });
+                        updateRowStyling({ bgType: 'gradient', bgGradient: val });
+                      }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Start Color</span>
+                    <ColorPickerPopover
+                      value={p.gradientFrom || resolvedRow.styling?.bgGradientFrom || 'inherit'}
+                      allowInherit
+                      inheritValue={palette?.brand?.primary || 'var(--theme-brand-primary)'}
+                      onChange={(c) => {
+                        const val = c === 'inherit' ? '' : c;
+                        updateAnnEl({ bgMode: 'gradient', bgGradient: '', gradientFrom: val });
+                        updateRowStyling({ bgType: 'gradient', bgGradient: '', bgGradientFrom: val });
+                      }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>End Color</span>
+                    <ColorPickerPopover
+                      value={p.gradientTo || resolvedRow.styling?.bgGradientTo || 'inherit'}
+                      allowInherit
+                      inheritValue={palette?.brand?.secondary || 'var(--theme-brand-secondary)'}
+                      onChange={(c) => {
+                        const val = c === 'inherit' ? '' : c;
+                        updateAnnEl({ bgMode: 'gradient', bgGradient: '', gradientTo: val });
+                        updateRowStyling({ bgType: 'gradient', bgGradient: '', bgGradientTo: val });
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <RailFieldLabel label="Gradient Angle" valueLabel={`${p.gradientAngle ?? resolvedRow.styling?.bgGradientAngle ?? 90}°`} />
+                    <input
+                      type="range"
+                      min={0}
+                      max={360}
+                      step={5}
+                      value={p.gradientAngle ?? resolvedRow.styling?.bgGradientAngle ?? 90}
+                      onChange={(e) => {
+                        const ang = Number(e.target.value);
+                        updateAnnEl({ bgMode: 'gradient', bgGradient: '', gradientAngle: ang });
+                        updateRowStyling({ bgType: 'gradient', bgGradient: '', bgGradientAngle: ang });
+                      }}
+                      style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                    />
+                  </div>
+                </>
+              )}
+
+              {bgMode === 'image' && (
+                <>
+                  <div>
+                    <RailFieldLabel label="Image URL" />
+                    <input
+                      type="text"
+                      placeholder="https://... or upload image"
+                      style={railInputStyle}
+                      value={p.bgImage || resolvedRow.styling?.bgImage || ''}
+                      onChange={(e) => {
+                        updateAnnEl({ bgMode: 'image', bgImage: e.target.value });
+                        updateRowStyling({ bgType: 'image', bgImage: e.target.value });
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <RailFieldLabel label="Upload Background" />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ fontSize: '11.5px', color: '#475569', width: '100%' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file || file.size > 2 * 1024 * 1024) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const url = String(reader.result || '');
+                          updateAnnEl({ bgMode: 'image', bgImage: url });
+                          updateRowStyling({ bgType: 'image', bgImage: url });
+                        };
+                        reader.readAsDataURL(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Overlay Color</span>
+                    <ColorPickerPopover
+                      value={p.bgOverlayColor || resolvedRow.styling?.bgOverlayColor || 'inherit'}
+                      allowInherit
+                      inheritValue={palette?.text?.heading || '#0f172a'}
+                      onChange={(c) => {
+                        const val = c === 'inherit' ? '' : c;
+                        updateAnnEl({ bgOverlayColor: val });
+                        updateRowStyling({ bgOverlayColor: val });
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <RailFieldLabel label="Overlay Opacity" valueLabel={`${p.bgOverlayOpacity ?? resolvedRow.styling?.bgOverlayOpacity ?? 45}%`} />
+                    <input
+                      type="range"
+                      min={0}
+                      max={90}
+                      step={5}
+                      value={p.bgOverlayOpacity ?? resolvedRow.styling?.bgOverlayOpacity ?? 45}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        updateAnnEl({ bgOverlayOpacity: val });
+                        updateRowStyling({ bgOverlayOpacity: val });
+                      }}
+                      style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                    />
+                  </div>
+                </>
+              )}
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Text Color</span>
+                <ColorPickerPopover
+                  value={resolvedRow.styling?.textColor || 'inherit'}
+                  allowInherit
+                  inheritValue={palette?.text?.inverse || 'var(--theme-text-inverse)'}
+                  onChange={(c) => {
+                    updateAnnEl({ textColor: c === 'inherit' ? '' : c });
+                    updateRowStyling({ textColor: c });
+                  }}
+                />
+              </div>
+              {showTintPicker && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Badge / Pill Tint</span>
+                  <ColorPickerPopover
+                    value={p.accentColor || 'inherit'}
+                    allowInherit
+                    inheritValue="rgba(255, 255, 255, 0.22)"
+                    onChange={(c) => updateAnnEl({ accentColor: c === 'inherit' ? '' : c })}
+                  />
+                </div>
+              )}
+            </RailCollapsibleSection>
+
+            <RailCollapsibleSection title="Typography">
+              <FloatingFontPicker
+                label="Font Family"
+                value={p.fontFamily || 'inherit'}
+                uploadedFonts={uploadedFonts}
+                allowInherit
+                inheritLabel="Use Theme Body Font"
+                onChange={(val) => updateAnnEl({ fontFamily: val === 'inherit' ? '' : val })}
+              />
+              <div>
+                <RailFieldLabel label="Font Size" valueLabel={`${p.fontSize ?? 12.5}px`} />
+                <input
+                  type="range"
+                  min={11}
+                  max={16}
+                  step={0.5}
+                  value={p.fontSize ?? 12.5}
+                  onChange={(e) => updateAnnEl({ fontSize: Number(e.target.value) })}
+                  style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Font Weight" />
+                <RailSegmented
+                  value={String(p.fontWeight ?? 500)}
+                  onChange={(v) => updateAnnEl({ fontWeight: Number(v) })}
+                  options={[
+                    { label: '400', value: '400' },
+                    { label: '500', value: '500' },
+                    { label: '600', value: '600' },
+                    { label: '700', value: '700' },
+                  ]}
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Letter Spacing" valueLabel={`${p.letterSpacing ?? 0.2}px`} />
+                <input
+                  type="range"
+                  min={-0.5}
+                  max={2}
+                  step={0.1}
+                  value={p.letterSpacing ?? 0.2}
+                  onChange={(e) => updateAnnEl({ letterSpacing: Number(e.target.value) })}
+                  style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Text Transform" />
+                <RailSegmented
+                  value={p.textTransform || 'none'}
+                  onChange={(v) => updateAnnEl({ textTransform: v })}
+                  options={[
+                    { label: 'Normal', value: 'none' },
+                    { label: 'UPPER', value: 'uppercase' },
+                    { label: 'Title', value: 'capitalize' },
+                  ]}
+                />
+              </div>
+              {hasAnyCta && (
+                <div>
+                  <RailFieldLabel label="CTA Link Style" />
+                  <RailSegmented
+                    value={p.ctaStyle || 'underline'}
+                    onChange={(v) => updateAnnEl({ ctaStyle: v })}
+                    options={[
+                      { label: 'Underline', value: 'underline' },
+                      { label: 'Soft Pill', value: 'pill' },
+                    ]}
+                  />
+                </div>
+              )}
+            </RailCollapsibleSection>
+
+            <RailCollapsibleSection title="Dimensions & Border">
+              <div>
+                <RailFieldLabel label="Bar Height" valueLabel={`${resolvedRow.layout?.height ?? 40}px`} />
+                <input
+                  type="range"
+                  min={28}
+                  max={72}
+                  value={resolvedRow.layout?.height ?? 40}
+                  onChange={(e) => updateRowLayout({ height: Number(e.target.value) })}
+                  style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                />
+              </div>
+              {activeMode !== 'marquee' && (
+                <div>
+                  <RailFieldLabel label="Container Width" />
+                  <RailSegmented
+                    value={resolvedRow.layout?.container || 'constrained'}
+                    onChange={(v) => updateRowLayout({ container: v })}
+                    options={[
+                      { label: 'Theme Max', value: 'constrained' },
+                      { label: 'Full Width', value: 'full' },
+                    ]}
+                  />
+                </div>
+              )}
+              {(activeMode === 'single' || activeMode === 'carousel') && (
+                <div>
+                  <RailFieldLabel label="Alignment" />
+                  <RailSegmented
+                    value={p.alignment || 'center'}
+                    onChange={(v) => updateAnnEl({ alignment: v })}
+                    options={[
+                      { label: 'Left', value: 'left' },
+                      { label: 'Center', value: 'center' },
+                      { label: 'Right', value: 'right' },
+                    ]}
+                  />
+                </div>
+              )}
+              <RailToggleRow
+                label="Bottom Border"
+                checked={Boolean(resolvedRow.styling?.borderBottom)}
+                onChange={(v) => updateRowStyling({ borderBottom: v })}
+              />
+              {Boolean(resolvedRow.styling?.borderBottom) && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Border Color</span>
+                  <ColorPickerPopover
+                    value={resolvedRow.styling?.borderColor || 'rgba(255,255,255,0.16)'}
+                    onChange={(c) => updateRowStyling({ borderColor: c })}
+                  />
+                </div>
+              )}
+          </RailCollapsibleSection>
+        </>
+      );
+
+      const annBehaviorSections = (
+        <>
+          {activeMode === 'carousel' && (
+              <RailCollapsibleSection title="Carousel Controls">
+                {items.length <= 1 ? (
+                  <div style={{ fontSize: '12px', color: '#64748b', lineHeight: 1.45 }}>
+                    Add at least <strong>2 messages</strong> in the Content tab to enable rotation, arrows, and dots.
+                  </div>
+                ) : (
+                  <>
+                    <RailToggleRow
+                      label="Auto-Rotate"
+                      checked={p.autoRotate !== false}
+                      onChange={(v) => updateAnnEl({ autoRotate: v })}
+                    />
+                    {p.autoRotate !== false && (
+                      <div>
+                        <RailFieldLabel label="Rotation Interval" valueLabel={`${((p.rotateInterval ?? 4500) / 1000).toFixed(1)}s`} />
+                        <input
+                          type="range"
+                          min={2000}
+                          max={12000}
+                          step={500}
+                          value={p.rotateInterval ?? 4500}
+                          onChange={(e) => updateAnnEl({ rotateInterval: Number(e.target.value) })}
+                          style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                        />
+                      </div>
+                    )}
+                    <RailToggleRow
+                      label="Pause on Hover"
+                      checked={p.pauseOnHover !== false}
+                      onChange={(v) => updateAnnEl({ pauseOnHover: v })}
+                    />
+                    <RailToggleRow
+                      label="Prev / Next Arrows"
+                      checked={p.showArrows !== false}
+                      onChange={(v) => updateAnnEl({ showArrows: v })}
+                    />
+                    <RailToggleRow
+                      label="Dot Indicators"
+                      checked={Boolean(p.showDots)}
+                      onChange={(v) => updateAnnEl({ showDots: v })}
+                    />
+                  </>
+                )}
+              </RailCollapsibleSection>
+            )}
+
+            {activeMode === 'marquee' && (
+              <RailCollapsibleSection title="Marquee Motion">
+                <div>
+                  <RailFieldLabel label="Scroll Speed (duration)" valueLabel={`${p.marqueeSpeed ?? 26}s`} />
+                  <input
+                    type="range"
+                    min={12}
+                    max={60}
+                    step={2}
+                    value={p.marqueeSpeed ?? 26}
+                    onChange={(e) => updateAnnEl({ marqueeSpeed: Number(e.target.value) })}
+                    style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                  />
+                </div>
+                <div>
+                  <RailFieldLabel label="Direction" />
+                  <RailSegmented
+                    value={p.marqueeDirection === 'right' ? 'right' : 'left'}
+                    onChange={(v) => updateAnnEl({ marqueeDirection: v })}
+                    options={[
+                      { label: 'Right → Left', value: 'left' },
+                      { label: 'Left → Right', value: 'right' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <RailFieldLabel label="Item Spacing" valueLabel={`${p.marqueeGap ?? 48}px`} />
+                  <input
+                    type="range"
+                    min={24}
+                    max={96}
+                    step={4}
+                    value={p.marqueeGap ?? 48}
+                    onChange={(e) => updateAnnEl({ marqueeGap: Number(e.target.value) })}
+                    style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                  />
+                </div>
+                <div>
+                  <RailFieldLabel label="Separator" />
+                  <RailSegmented
+                    value={p.marqueeSeparator || 'dot'}
+                    onChange={(v) => updateAnnEl({ marqueeSeparator: v })}
+                    options={[
+                      { label: '•', value: 'dot' },
+                      { label: '✦', value: 'star' },
+                      { label: '/', value: 'slash' },
+                      { label: 'None', value: 'none' },
+                    ]}
+                  />
+                </div>
+                <RailToggleRow
+                  label="Pause on Hover"
+                  checked={p.pauseOnHover !== false}
+                  onChange={(v) => updateAnnEl({ pauseOnHover: v })}
+                />
+              </RailCollapsibleSection>
+            )}
+
+            <RailCollapsibleSection title="Display Controls">
+              <RailToggleRow
+                label="Dismissible (Close ×)"
+                description="Let visitors hide the bar"
+                checked={Boolean(p.dismissible)}
+                onChange={(v) => updateAnnEl({ dismissible: v })}
+              />
+              <RailToggleRow
+                label="Sticky on Scroll"
+                description="Pin bar to top of viewport"
+                checked={Boolean(resolvedRow.layout?.sticky)}
+                onChange={(v) => updateRowLayout({ sticky: v })}
+              />
+            </RailCollapsibleSection>
+
+            <RailCollapsibleSection title="Device Visibility">
+              <RailToggleRow
+                label="Show on Desktop"
+                checked={resolvedRow.responsive?.showOnDesktop !== false}
+                onChange={(v) =>
+                  updateHeaderRow(resolvedRow.id, {
+                    responsive: { ...resolvedRow.responsive, showOnDesktop: v },
+                  })
+                }
+              />
+              <RailToggleRow
+                label="Show on Tablet"
+                checked={resolvedRow.responsive?.showOnTablet !== false}
+                onChange={(v) =>
+                  updateHeaderRow(resolvedRow.id, {
+                    responsive: { ...resolvedRow.responsive, showOnTablet: v },
+                  })
+                }
+              />
+              <RailToggleRow
+                label="Show on Mobile"
+                checked={resolvedRow.responsive?.showOnMobile !== false}
+                onChange={(v) =>
+                  updateHeaderRow(resolvedRow.id, {
+                    responsive: { ...resolvedRow.responsive, showOnMobile: v },
+                  })
+                }
+              />
+          </RailCollapsibleSection>
+        </>
+      );
+
       return (
         <>
-          <RailCollapsibleSection title="Display Style">
-            <div>
-              <RailFieldLabel label="Announcement Mode" />
-              <RailSegmented
-                value={p.stylePreset || p.variant || 'marquee'}
-                onChange={(v) => updateAnnEl({ stylePreset: v, variant: v })}
-                options={[
-                  { label: 'Single', value: 'single' },
-                  { label: 'Marquee', value: 'marquee' },
-                  { label: 'Carousel', value: 'carousel' },
-                ]}
-              />
+          <RailCollapsibleSection title="Layout Mode">
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+              {[
+                { id: 'single', label: 'Single Bar' },
+                { id: 'carousel', label: 'Carousel Slider' },
+                { id: 'marquee', label: 'Marquee Ticker' },
+                { id: 'split', label: 'Split + Timer' },
+              ].map((opt) => {
+                const active = activeMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      updateAnnEl({
+                        stylePreset: opt.id,
+                        variant: opt.id,
+                        ...(opt.id === 'split'
+                          ? {
+                              showCountdown: true,
+                              ...(p.countdownTarget
+                                ? {}
+                                : { countdownTarget: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16) }),
+                            }
+                          : {}),
+                      })
+                    }
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: '6px',
+                      border: active ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                      backgroundColor: active ? '#eff6ff' : '#ffffff',
+                      color: active ? '#1d4ed8' : '#334155',
+                      fontSize: '12px',
+                      fontWeight: active ? 700 : 500,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
+          </RailCollapsibleSection>
+
+          <RailCollapsibleSection title={isSingleMessageMode ? 'Message' : `Messages (${items.length})`}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {isSingleMessageMode ? (
+                items.length === 0 ? (
+                  renderMessageCard({ id: 'msg-0', text: '' }, 0, false)
+                ) : (
+                  <>
+                    {renderMessageCard(items[0], 0, false)}
+                    {items.length > 1 && (
+                      <div style={{ fontSize: '11.5px', color: '#64748b', lineHeight: 1.4 }}>
+                        {items.length - 1} more saved message{items.length - 1 > 1 ? 's' : ''}. Switch to <strong>Carousel</strong> or <strong>Marquee</strong> to display all.
+                      </div>
+                    )}
+                  </>
+                )
+              ) : (
+                <>
+                  {items.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '14px',
+                        borderRadius: '8px',
+                        border: '1px dashed #cbd5e1',
+                        backgroundColor: '#f8fafc',
+                        textAlign: 'center',
+                        fontSize: '12px',
+                        color: '#64748b',
+                      }}
+                    >
+                      No messages added yet. Click below to add your first announcement.
+                    </div>
+                  ) : (
+                    items.map((item, idx) => renderMessageCard(item, idx, true))
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAnnEl({
+                        announcements: [
+                          ...items,
+                          { id: `msg-${Date.now()}`, text: '' },
+                        ],
+                        text: '',
+                      })
+                    }
+                    style={{
+                      width: '100%',
+                      padding: '9px 12px',
+                      borderRadius: '8px',
+                      border: '1px dashed #93c5fd',
+                      backgroundColor: '#f8fbff',
+                      color: '#2563eb',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Plus size={14} /> Add Message
+                  </button>
+                </>
+              )}
+            </div>
+          </RailCollapsibleSection>
+
+          <RailCollapsibleSection title="Countdown Timer">
             <RailToggleRow
               label="Show Countdown Timer"
               checked={Boolean(p.showCountdown)}
-              onChange={(v) => updateAnnEl({ showCountdown: v })}
+              onChange={(v) =>
+                updateAnnEl({
+                  showCountdown: v,
+                  ...(v && !p.countdownTarget
+                    ? { countdownTarget: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16) }
+                    : {}),
+                })
+              }
             />
             {p.showCountdown && (
-              <div>
-                <RailFieldLabel label="Target Date (ISO)" />
-                <input
-                  type="text"
-                  style={railInputStyle}
-                  value={p.countdownTarget || '2026-12-31T23:59:59'}
-                  onChange={(e) => updateAnnEl({ countdownTarget: e.target.value })}
-                />
-              </div>
+              <>
+                <div>
+                  <RailFieldLabel label="Label" />
+                  <input
+                    type="text"
+                    style={railInputStyle}
+                    value={p.countdownLabel ?? 'Ends in'}
+                    placeholder="Ends in"
+                    onChange={(e) => updateAnnEl({ countdownLabel: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <RailFieldLabel label="End Date & Time" />
+                  <input
+                    type="datetime-local"
+                    style={railInputStyle}
+                    value={(p.countdownTarget || '').slice(0, 16)}
+                    onChange={(e) => updateAnnEl({ countdownTarget: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <RailFieldLabel label="Timer Style" />
+                  <RailSegmented
+                    value={p.countdownStyle || 'pills'}
+                    onChange={(v) => updateAnnEl({ countdownStyle: v })}
+                    options={[
+                      { label: 'Pills', value: 'pills' },
+                      { label: 'Compact', value: 'compact' },
+                      { label: 'Minimal', value: 'minimal' },
+                    ]}
+                  />
+                </div>
+              </>
             )}
           </RailCollapsibleSection>
 
-          <RailCollapsibleSection title={`Messages (${items.length})`}>
-            {items.map((item, idx) => (
-              <div
-                key={idx}
-                style={{
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '8px',
-                  padding: '8px',
-                  backgroundColor: '#f8fafc',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                }}
-              >
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <input
-                    type="text"
-                    style={{ ...railInputStyle, padding: '5px 8px' }}
-                    value={item.text || ''}
-                    onChange={(e) => {
-                      const next = [...items];
-                      next[idx] = { ...next[idx], text: e.target.value };
-                      updateAnnEl({ announcements: next });
-                    }}
-                  />
-                  {items.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => updateAnnEl({ announcements: items.filter((_, i) => i !== idx) })}
-                      style={{ border: 'none', background: 'none', color: '#ef4444', cursor: 'pointer' }}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                updateAnnEl({
-                  announcements: [...items, { text: 'New store announcement', link: '/shop' }],
-                })
-              }
-              style={{
-                padding: '6px 10px',
-                borderRadius: '7px',
-                border: '1px dashed #cbd5e1',
-                backgroundColor: '#f8fafc',
-                color: EDITOR_CHROME_COLORS.accent,
-                fontSize: '12px',
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '4px',
-                cursor: 'pointer',
-              }}
-            >
-              <Plus size={13} /> Add Message
-            </button>
-            <div>
-              <RailFieldLabel label="CTA Button Text" />
-              <input
-                type="text"
-                style={railInputStyle}
-                value={p.ctaText || ''}
-                onChange={(e) => updateAnnEl({ ctaText: e.target.value })}
-              />
-            </div>
-          </RailCollapsibleSection>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
+            {annStyleSections}
+          </div>
 
-          <RailCollapsibleSection title="Colors & Dimensions">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Background</span>
-              <ColorPickerPopover
-                value={resolvedRow.styling?.bgColor || '#198754'}
-                allowInherit
-                inheritValue={palette?.brand?.primary || '#198754'}
-                onChange={(c) => updateRowStyling({ bgType: c === 'inherit' ? 'theme' : 'custom', bgColor: c })}
-              />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Text Color</span>
-              <ColorPickerPopover
-                value={resolvedRow.styling?.textColor || '#ffffff'}
-                onChange={(c) => updateRowStyling({ textColor: c })}
-              />
-            </div>
-            <div>
-              <RailFieldLabel label="Bar Height" valueLabel={`${resolvedRow.layout?.height ?? 38}px`} />
-              <input
-                type="range"
-                min={28}
-                max={64}
-                value={resolvedRow.layout?.height ?? 38}
-                onChange={(e) => updateRowLayout({ height: Number(e.target.value) })}
-                style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
-              />
-            </div>
-          </RailCollapsibleSection>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
+            {annBehaviorSections}
+          </div>
         </>
       );
     }
@@ -3120,7 +4829,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
               {
                 id: `${resolvedRow.id}-code`,
                 type: 'custom-html',
-                name: 'Custom HTML & CSS',
+                name: 'Custom HTML',
                 zone: 'center',
                 isVisible: true,
                 props: { html: '', css: '', ...patch },
@@ -3130,117 +4839,133 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
         }
       };
 
-      return (
+      const SNIPPETS = [
+        {
+          label: 'Trust Bar',
+          html: '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:18px;font-size:12.5px;font-weight:500;"><span>✓ Free 30-Day Returns</span><span>✓ Secure Checkout</span><span>✓ 24/7 Support</span></div>',
+        },
+        {
+          label: 'Promo Strip',
+          html: '<div style="display:flex;align-items:center;justify-content:center;gap:10px;font-size:12.5px;"><span><strong>Holiday Edit:</strong> Up to 25% off selected styles</span><a href="/shop" style="font-weight:700;text-decoration:underline;color:inherit;">Shop Sale</a></div>',
+        },
+        {
+          label: 'Support Line',
+          html: '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:12px;"><span>Need help sizing? Call <strong>+1 (800) 555-0199</strong></span><span>Mon–Sat · 9am–6pm</span></div>',
+        },
+      ];
+
+      const codeLayoutSections = (
         <>
-          <RailCollapsibleSection title="Section Identity">
-            <div>
-              <RailFieldLabel label="Section Name" />
-              <input
-                type="text"
-                style={railInputStyle}
-                value={resolvedRow.name}
-                onChange={(e) => updateHeaderRow(resolvedRow.id, { name: e.target.value })}
-              />
-            </div>
-          </RailCollapsibleSection>
+          <RailCollapsibleSection title="Container & Alignment">
+              <div>
+                <RailFieldLabel label="Container Width" />
+                <RailSegmented
+                  value={resolvedRow.layout?.container || 'constrained'}
+                  onChange={(v) => updateRowLayout({ container: v })}
+                  options={[
+                    { label: 'Theme Max', value: 'constrained' },
+                    { label: 'Boxed', value: 'boxed' },
+                    { label: 'Full', value: 'full' },
+                  ]}
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Horizontal Alignment" />
+                <RailSegmented
+                  value={(resolvedRow.layout as any)?.alignment || 'center'}
+                  onChange={(v) => updateRowLayout({ alignment: v })}
+                  options={[
+                    { label: 'Left', value: 'left' },
+                    { label: 'Center', value: 'center' },
+                    { label: 'Right', value: 'right' },
+                  ]}
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Min Height" valueLabel={`${(resolvedRow.layout as any)?.minHeight ?? 0}px`} />
+                <input
+                  type="range"
+                  min={0}
+                  max={120}
+                  step={4}
+                  value={(resolvedRow.layout as any)?.minHeight ?? 0}
+                  onChange={(e) => updateRowLayout({ minHeight: Number(e.target.value) })}
+                  style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Vertical Padding" valueLabel={`${resolvedRow.layout?.paddingY ?? 10}px`} />
+                <input
+                  type="range"
+                  min={0}
+                  max={48}
+                  value={resolvedRow.layout?.paddingY ?? 10}
+                  onChange={(e) => updateRowLayout({ paddingY: Number(e.target.value) })}
+                  style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Horizontal Padding" valueLabel={`${resolvedRow.layout?.paddingX ?? 20}px`} />
+                <input
+                  type="range"
+                  min={0}
+                  max={64}
+                  value={resolvedRow.layout?.paddingX ?? 20}
+                  onChange={(e) => updateRowLayout({ paddingX: Number(e.target.value) })}
+                  style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                />
+              </div>
+            </RailCollapsibleSection>
 
-          <RailCollapsibleSection title="Custom HTML + CSS Code">
-            <div>
-              <RailFieldLabel label="HTML Markup" />
-              <textarea
-                rows={7}
-                spellCheck={false}
-                style={{
-                  ...railInputStyle,
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                  fontSize: '11.5px',
-                  lineHeight: 1.5,
-                  resize: 'vertical',
-                }}
-                placeholder="<div class='custom-banner'>Your HTML here...</div>"
-                value={cp.html ?? ''}
-                onChange={(e) => updateCodeProps({ html: e.target.value })}
-              />
-            </div>
-            <div>
-              <RailFieldLabel label="Scoped Custom CSS" />
-              <textarea
-                rows={7}
-                spellCheck={false}
-                style={{
-                  ...railInputStyle,
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                  fontSize: '11.5px',
-                  lineHeight: 1.5,
-                  resize: 'vertical',
-                }}
-                placeholder=".custom-banner { padding: 8px 16px; text-align: center; }"
-                value={cp.css ?? ''}
-                onChange={(e) => updateCodeProps({ css: e.target.value })}
-              />
-            </div>
-          </RailCollapsibleSection>
-
-          <RailCollapsibleSection title="Layout & Surface">
-            <div>
-              <RailFieldLabel label="Container Width" />
-              <RailSegmented
-                value={resolvedRow.layout?.container || 'constrained'}
-                onChange={(v) => updateRowLayout({ container: v })}
-                options={[
-                  { label: 'Constrained', value: 'constrained' },
-                  { label: 'Boxed', value: 'boxed' },
-                  { label: 'Full', value: 'full' },
-                ]}
-              />
-            </div>
-            <div>
-              <RailFieldLabel label="Vertical Padding" valueLabel={`${resolvedRow.layout?.paddingY ?? 8}px`} />
-              <input
-                type="range"
-                min={0}
-                max={48}
-                value={resolvedRow.layout?.paddingY ?? 8}
-                onChange={(e) => updateRowLayout({ paddingY: Number(e.target.value) })}
-                style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
-              />
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Background Color</span>
-              <ColorPickerPopover
-                value={resolvedRow.styling?.bgColor || 'inherit'}
-                allowInherit
-                inheritValue="#ffffff"
-                onChange={(c) =>
-                  c === 'inherit'
-                    ? updateRowStyling({ bgType: 'theme', bgColor: 'inherit' })
-                    : updateRowStyling({ bgType: 'custom', bgColor: c })
-                }
-              />
-            </div>
-            <RailToggleRow
-              label="Show Bottom Border"
-              checked={resolvedRow.styling?.borderBottom !== false}
-              onChange={(v) => updateRowStyling({ borderBottom: v })}
-            />
-            {resolvedRow.styling?.borderBottom !== false && (
+            <RailCollapsibleSection title="Colors & Border">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Border Color</span>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Background</span>
                 <ColorPickerPopover
-                  value={resolvedRow.styling?.borderColor || '#e2e8f0'}
+                  value={resolvedRow.styling?.bgColor || 'inherit'}
                   allowInherit
-                  inheritValue={palette?.border?.border || '#e2e8f0'}
+                  inheritValue={palette?.background?.background || '#ffffff'}
                   onChange={(c) =>
-                    updateRowStyling({
-                      borderColor: c === 'inherit' ? (palette?.border?.border || '#e2e8f0') : c,
-                    })
+                    c === 'inherit'
+                      ? updateRowStyling({ bgType: 'theme', bgColor: 'inherit' })
+                      : updateRowStyling({ bgType: 'custom', bgColor: c })
                   }
                 />
               </div>
-            )}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Text Color</span>
+                <ColorPickerPopover
+                  value={resolvedRow.styling?.textColor || 'inherit'}
+                  allowInherit
+                  inheritValue={palette?.text?.body || '#0f172a'}
+                  onChange={(c) => updateRowStyling({ textColor: c })}
+                />
+              </div>
+              <RailToggleRow
+                label="Bottom Border"
+                checked={resolvedRow.styling?.borderBottom !== false}
+                onChange={(v) => updateRowStyling({ borderBottom: v })}
+              />
+              {resolvedRow.styling?.borderBottom !== false && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Border Color</span>
+                  <ColorPickerPopover
+                    value={resolvedRow.styling?.borderColor || '#e2e8f0'}
+                    allowInherit
+                    inheritValue={palette?.border?.border || '#e2e8f0'}
+                    onChange={(c) =>
+                      updateRowStyling({
+                        borderColor: c === 'inherit' ? (palette?.border?.border || '#e2e8f0') : c,
+                      })
+                    }
+                  />
+                </div>
+              )}
           </RailCollapsibleSection>
+        </>
+      );
 
-          <RailCollapsibleSection title="Device Visibility" defaultOpen={false}>
+      const codeVisibilitySections = (
+        <RailCollapsibleSection title="Device Visibility">
             <RailToggleRow
               label="Show on Desktop"
               checked={resolvedRow.responsive?.showOnDesktop !== false}
@@ -3268,13 +4993,141 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                 })
               }
             />
+        </RailCollapsibleSection>
+      );
+
+      return (
+        <>
+          <RailCollapsibleSection title="Section Identity">
+            <div>
+              <RailFieldLabel label="Section Name" />
+              <input
+                type="text"
+                style={railInputStyle}
+                value={resolvedRow.name}
+                onChange={(e) => updateHeaderRow(resolvedRow.id, { name: e.target.value })}
+              />
+            </div>
           </RailCollapsibleSection>
+
+          <RailCollapsibleSection title="Starter Snippets">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              {SNIPPETS.map((s) => (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={() => updateCodeProps({ html: s.html })}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '6px',
+                    border: '1px solid #bfdbfe',
+                    backgroundColor: '#eff6ff',
+                    color: '#1d4ed8',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  + {s.label}
+                </button>
+              ))}
+            </div>
+          </RailCollapsibleSection>
+
+          <RailCollapsibleSection title="HTML Code">
+            <textarea
+              rows={9}
+              spellCheck={false}
+              style={{
+                ...railInputStyle,
+                backgroundColor: '#f8fafc',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                fontSize: '12px',
+                lineHeight: 1.55,
+                minHeight: '160px',
+                resize: 'vertical',
+              }}
+              placeholder="<div style='text-align:center;font-size:13px;'>Your custom HTML here...</div>"
+              value={cp.html ?? ''}
+              onChange={(e) => updateCodeProps({ html: e.target.value })}
+            />
+            <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.45 }}>
+              Inherits your theme font, text color, background, and max container width from <strong>/editor/design</strong>.
+            </div>
+          </RailCollapsibleSection>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
+            {codeLayoutSections}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
+            {codeVisibilitySections}
+          </div>
         </>
       );
     }
 
     return (
       <>
+        {isPrimary && activeDevice === 'mobile' && (() => {
+          const mobileOverrideCount =
+            Object.values(resolvedRow.styling?.mobileOverrides || {}).filter((v) => v !== undefined).length +
+            [
+              resolvedRow.layout?.mobileVariantId,
+              resolvedRow.layout?.mobileHeight,
+              resolvedRow.layout?.mobilePaddingX,
+              resolvedRow.layout?.mobileIconGap,
+              resolvedRow.layout?.mobileContainer,
+              resolvedRow.layout?.mobileSticky,
+              resolvedRow.layout?.mobileCompact,
+            ].filter((v) => v !== undefined).length;
+          return (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: '10px',
+                border: '1px solid #bfdbfe',
+                backgroundColor: '#eff6ff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+                <span style={{ fontSize: '12px', fontWeight: 700, color: '#1d4ed8' }}>
+                  Mobile Override Mode
+                </span>
+                <span style={{ fontSize: '11px', color: '#3b82f6', lineHeight: 1.35 }}>
+                  {mobileOverrideCount > 0
+                    ? `${mobileOverrideCount} mobile override${mobileOverrideCount === 1 ? '' : 's'} active — Desktop is unchanged.`
+                    : 'Inherits Desktop. Any edits here apply to Mobile only.'}
+                </span>
+              </div>
+              {mobileOverrideCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetMobileHeaderOverrides}
+                  style={{
+                    border: '1px solid #93c5fd',
+                    backgroundColor: '#ffffff',
+                    color: '#1d4ed8',
+                    borderRadius: '6px',
+                    padding: '4px 8px',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          );
+        })()}
+
         {!isPrimary && (
           <RailCollapsibleSection title="Section Identity">
             <div>
@@ -3351,8 +5204,16 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
 
               <RailToggleRow
                 label="Sticky Header on Scroll"
-                checked={headerSettings.stickyHeader !== false}
-                onChange={(v) => updateHeaderSettings({ stickyHeader: v, scrollBehavior: v ? 'sticky' : 'static' })}
+                checked={
+                  activeDevice === 'mobile' && resolvedRow.layout?.mobileSticky !== undefined
+                    ? resolvedRow.layout.mobileSticky
+                    : headerSettings.stickyHeader !== false
+                }
+                onChange={(v) =>
+                  activeDevice === 'mobile'
+                    ? updateRowLayout({ mobileSticky: v })
+                    : updateHeaderSettings({ stickyHeader: v, scrollBehavior: v ? 'sticky' : 'static' })
+                }
               />
 
               {/* Floating Pill Geometry (shown when Variant = Floating OR Float on Scroll is ON) */}
@@ -3631,54 +5492,316 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
               style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
             />
           </div>
+
+          {activeDevice === 'mobile' && isPrimary && (() => {
+            const mobileSearchEl = resolvedRow.elements.find((el) => el.type === 'search');
+            const mSearchBehavior = mobileSearchEl?.props?.mobileBehavior || 'icon';
+            return (
+              <div
+                style={{
+                  padding: '12px',
+                  borderRadius: '8px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  Mobile Header Safeguards
+                </span>
+                <RailToggleRow
+                  label="Compact Mobile Spacing"
+                  description="Tightens gaps so items never overflow on 360px–390px screens"
+                  checked={resolvedRow.layout?.mobileCompact !== false}
+                  onChange={(v) => updateRowLayout({ mobileCompact: v })}
+                />
+                {mobileSearchEl && (
+                  <div>
+                    <RailFieldLabel label="Search Bar on Mobile" />
+                    <RailSegmented
+                      value={mSearchBehavior}
+                      onChange={(v) => {
+                        updateElProps({ mobileBehavior: v }, mobileSearchEl);
+                        if (v === 'menubar' && rawMenubarEl) {
+                          const mp = rawMenubarEl.props || {};
+                          const removed: string[] = Array.isArray(mp.removedDrawerItems) ? mp.removedDrawerItems : [];
+                          const nextRemoved = removed.filter((id) => id !== 'el-menubar-search');
+                          const defaultOrder = ['el-menubar-search', 'el-menubar-nav', 'el-menubar-account', 'el-menubar-wishlist', 'el-menubar-cta'];
+                          const currentOrder: string[] = Array.isArray(mp.drawerBlockOrder) && mp.drawerBlockOrder.length > 0
+                            ? [...mp.drawerBlockOrder]
+                            : [...defaultOrder];
+                          if (!currentOrder.includes('el-menubar-search')) {
+                            currentOrder.unshift('el-menubar-search');
+                          }
+                          updateElProps(
+                            {
+                              showSearchInDrawer: true,
+                              removedDrawerItems: nextRemoved,
+                              drawerBlockOrder: currentOrder,
+                            },
+                            rawMenubarEl,
+                          );
+                        }
+                      }}
+                      options={[
+                        { label: 'Icon', value: 'icon' },
+                        { label: 'Below', value: 'below' },
+                        { label: 'Menu', value: 'menubar' },
+                        { label: 'Hide', value: 'hide' },
+                      ]}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </RailCollapsibleSection>
 
-        <RailCollapsibleSection title="Colors & Surface">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Background Color</span>
-            <ColorPickerPopover
-              value={resolvedRow.styling?.bgColor || '#ffffff'}
-              allowInherit
-              inheritValue={palette?.background?.surface || '#ffffff'}
-              onChange={(c) =>
-                updateRowStyling({
-                  bgType: c === 'inherit' ? 'theme' : 'custom',
-                  bgColor: c === 'inherit' ? (palette?.background?.surface || '#ffffff') : c,
-                })
+        <RailCollapsibleSection title="Colors & Background">
+          <div>
+            <RailFieldLabel label="Background Type" />
+            <RailSegmented
+              value={
+                effectiveRowStyling?.bgType === 'gradient'
+                  ? 'gradient'
+                  : effectiveRowStyling?.bgType === 'image'
+                  ? 'image'
+                  : 'solid'
               }
+              onChange={(nextType) => {
+                updateRowStyling({
+                  bgType: nextType === 'solid' ? 'theme' : (nextType as any),
+                  ...(nextType === 'gradient'
+                    ? {
+                        bgGradientFrom: effectiveRowStyling?.bgGradientFrom || palette?.background?.surface || '#ffffff',
+                        bgGradientTo: effectiveRowStyling?.bgGradientTo || palette?.background?.sectionBg || '#f1f5f9',
+                        bgGradientAngle: Number(effectiveRowStyling?.bgGradientAngle ?? 90),
+                      }
+                    : {}),
+                });
+              }}
+              options={[
+                { label: 'Solid', value: 'solid' },
+                { label: 'Gradient', value: 'gradient' },
+                { label: 'Image', value: 'image' },
+              ]}
             />
           </div>
+
+          {effectiveRowStyling?.bgType !== 'gradient' && effectiveRowStyling?.bgType !== 'image' && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Background Color</span>
+              <ColorPickerPopover
+                value={effectiveRowStyling?.bgColor || 'inherit'}
+                allowInherit
+                inheritValue={palette?.background?.surface || '#ffffff'}
+                onChange={(c) =>
+                  updateRowStyling({
+                    bgType: c === 'inherit' ? 'theme' : 'custom',
+                    bgColor: c === 'inherit' ? 'inherit' : c,
+                  })
+                }
+              />
+            </div>
+          )}
+
+          {effectiveRowStyling?.bgType === 'gradient' && (
+            <>
+              <div
+                style={{
+                  width: '100%',
+                  height: '28px',
+                  borderRadius: '6px',
+                  border: '1px solid #e2e8f0',
+                  background:
+                    String(effectiveRowStyling?.bgGradient || '')
+                      .trim()
+                      .replace(/^background(-image)?\s*:\s*/i, '')
+                      .replace(/;\s*$/, '') ||
+                    `linear-gradient(${effectiveRowStyling?.bgGradientAngle ?? 90}deg, ${effectiveRowStyling?.bgGradientFrom || palette?.background?.surface || '#ffffff'}, ${effectiveRowStyling?.bgGradientTo || palette?.background?.sectionBg || '#f1f5f9'})`,
+                }}
+              />
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                  <RailFieldLabel label="Linear Gradient CSS" />
+                  {effectiveRowStyling?.bgGradient && (
+                    <button
+                      type="button"
+                      onClick={() => updateRowStyling({ bgGradient: '' })}
+                      style={{ border: 'none', background: 'none', color: '#2563eb', fontSize: '11px', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  rows={2}
+                  spellCheck={false}
+                  placeholder="linear-gradient(90deg, #ffffff 0%, #eff6ff 100%)"
+                  style={{
+                    ...railInputStyle,
+                    minHeight: '56px',
+                    padding: '7px 9px',
+                    fontSize: '11.5px',
+                    lineHeight: 1.45,
+                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                    backgroundColor: '#f8fafc',
+                    resize: 'vertical',
+                  }}
+                  value={effectiveRowStyling?.bgGradient || ''}
+                  onChange={(e) => updateRowStyling({ bgType: 'gradient', bgGradient: e.target.value })}
+                />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Start Color</span>
+                <ColorPickerPopover
+                  value={effectiveRowStyling?.bgGradientFrom || 'inherit'}
+                  allowInherit
+                  inheritValue={palette?.background?.surface || '#ffffff'}
+                  onChange={(c) =>
+                    updateRowStyling({
+                      bgType: 'gradient',
+                      bgGradient: '',
+                      bgGradientFrom: c === 'inherit' ? '' : c,
+                    })
+                  }
+                />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>End Color</span>
+                <ColorPickerPopover
+                  value={effectiveRowStyling?.bgGradientTo || 'inherit'}
+                  allowInherit
+                  inheritValue={palette?.background?.sectionBg || '#f1f5f9'}
+                  onChange={(c) =>
+                    updateRowStyling({
+                      bgType: 'gradient',
+                      bgGradient: '',
+                      bgGradientTo: c === 'inherit' ? '' : c,
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Gradient Angle" valueLabel={`${effectiveRowStyling?.bgGradientAngle ?? 90}°`} />
+                <input
+                  type="range"
+                  min={0}
+                  max={360}
+                  step={5}
+                  value={effectiveRowStyling?.bgGradientAngle ?? 90}
+                  onChange={(e) =>
+                    updateRowStyling({
+                      bgType: 'gradient',
+                      bgGradient: '',
+                      bgGradientAngle: Number(e.target.value),
+                    })
+                  }
+                  style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                />
+              </div>
+            </>
+          )}
+
+          {effectiveRowStyling?.bgType === 'image' && (
+            <>
+              <div>
+                <RailFieldLabel label="Image URL" />
+                <input
+                  type="text"
+                  placeholder="https://... or upload image"
+                  style={railInputStyle}
+                  value={effectiveRowStyling?.bgImage || ''}
+                  onChange={(e) => updateRowStyling({ bgType: 'image', bgImage: e.target.value })}
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Upload Background" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ fontSize: '11.5px', color: '#475569', width: '100%' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file || file.size > 2 * 1024 * 1024) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      updateRowStyling({ bgType: 'image', bgImage: String(reader.result || '') });
+                    };
+                    reader.readAsDataURL(file);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Image Fit" />
+                <RailSegmented
+                  value={effectiveRowStyling?.bgSize || 'cover'}
+                  onChange={(v) => updateRowStyling({ bgType: 'image', bgSize: v as any })}
+                  options={[
+                    { label: 'Cover', value: 'cover' },
+                    { label: 'Contain', value: 'contain' },
+                    { label: 'Auto', value: 'auto' },
+                  ]}
+                />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Overlay Color</span>
+                <ColorPickerPopover
+                  value={effectiveRowStyling?.bgOverlayColor || 'inherit'}
+                  allowInherit
+                  inheritValue={palette?.text?.heading || '#0f172a'}
+                  onChange={(c) => updateRowStyling({ bgOverlayColor: c === 'inherit' ? '' : c })}
+                />
+              </div>
+              <div>
+                <RailFieldLabel label="Overlay Opacity" valueLabel={`${effectiveRowStyling?.bgOverlayOpacity ?? 35}%`} />
+                <input
+                  type="range"
+                  min={0}
+                  max={90}
+                  step={5}
+                  value={effectiveRowStyling?.bgOverlayOpacity ?? 35}
+                  onChange={(e) => updateRowStyling({ bgOverlayOpacity: Number(e.target.value) })}
+                  style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
+                />
+              </div>
+            </>
+          )}
+
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Text & Icon Color</span>
             <ColorPickerPopover
-              value={resolvedRow.styling?.textColor || '#0f172a'}
+              value={effectiveRowStyling?.textColor || 'inherit'}
               allowInherit
               inheritValue={palette?.text?.heading || '#0f172a'}
               onChange={(c) =>
                 updateRowStyling({
-                  textColor: c === 'inherit' ? (palette?.text?.heading || '#0f172a') : c,
+                  textColor: c === 'inherit' ? 'inherit' : c,
                 })
               }
             />
           </div>
           <RailToggleRow
             label="Show Bottom Border"
-            checked={resolvedRow.styling?.borderBottom !== false}
+            checked={effectiveRowStyling?.borderBottom !== false}
             onChange={(v) => updateRowStyling({ borderBottom: v })}
           />
-          {resolvedRow.styling?.borderBottom !== false && (
+          {effectiveRowStyling?.borderBottom !== false && (
             <>
               <div>
                 <RailFieldLabel
                   label="Border Thickness"
-                  valueLabel={`${resolvedRow.styling?.borderBottomWidth ?? 1}px`}
+                  valueLabel={`${effectiveRowStyling?.borderBottomWidth ?? 1}px`}
                 />
                 <input
                   type="range"
                   min={1}
                   max={6}
                   step={1}
-                  value={resolvedRow.styling?.borderBottomWidth ?? 1}
+                  value={effectiveRowStyling?.borderBottomWidth ?? 1}
                   onChange={(e) => updateRowStyling({ borderBottomWidth: Number(e.target.value) })}
                   style={{ width: '100%', accentColor: EDITOR_CHROME_COLORS.accent }}
                 />
@@ -3686,7 +5809,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
               <div>
                 <RailFieldLabel label="Border Style" />
                 <RailSegmented
-                  value={resolvedRow.styling?.borderBottomStyle || 'solid'}
+                  value={effectiveRowStyling?.borderBottomStyle || 'solid'}
                   onChange={(v) => updateRowStyling({ borderBottomStyle: v })}
                   options={[
                     { label: 'Solid', value: 'solid' },
@@ -3698,7 +5821,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b' }}>Border Color</span>
                 <ColorPickerPopover
-                  value={resolvedRow.styling?.borderColor || '#e2e8f0'}
+                  value={effectiveRowStyling?.borderColor || '#e2e8f0'}
                   allowInherit
                   inheritValue={palette?.border?.border || '#e2e8f0'}
                   onChange={(c) =>
@@ -3713,7 +5836,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
           <div>
             <RailFieldLabel label="Box Shadow" />
             <RailSegmented
-              value={resolvedRow.styling?.shadow || 'none'}
+              value={effectiveRowStyling?.shadow || 'none'}
               onChange={(v) => updateRowStyling({ shadow: v })}
               options={[
                 { label: 'None', value: 'none' },
@@ -3813,7 +5936,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
               type="button"
               className={styles.iconBtn}
               onClick={() =>
-                selectedElement.type === 'menubar-search' && rawMenubarEl
+                selectedElement.type.startsWith('menubar-') && rawMenubarEl
                   ? selectTarget({
                       type: 'element',
                       editorType: 'header',
@@ -3824,7 +5947,7 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
                   : selectTarget({ type: 'row', editorType: 'header', rowId: resolvedRow.id })
               }
               title={
-                selectedElement.type === 'menubar-search'
+                selectedElement.type.startsWith('menubar-')
                   ? 'Back to Menubar'
                   : `Back to ${resolvedRow.name}`
               }
@@ -3839,150 +5962,20 @@ export const HeaderUnifiedInspector: React.FC<HeaderUnifiedInspectorProps> = ({ 
         </div>
       </div>
 
-      {/* Sticky Top Links / Styles Tabs for Navigation Block */}
-      {selectedElement &&
-        (selectedElement.type === 'navigation' ||
-          selectedElement.type === 'navigation-menu' ||
-          selectedElement.type === 'primary-nav') && (
-          <div
-            style={{
-              flexShrink: 0,
-              padding: '10px 18px 12px',
-              backgroundColor: '#ffffff',
-              borderBottom: '1px solid #f1f5f9',
-              zIndex: 5,
-            }}
-          >
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                borderRadius: '8px',
-                backgroundColor: '#f1f5f9',
-                padding: '3px',
-                gap: '3px',
-              }}
-            >
-              {[
-                {
-                  id: 'links',
-                  label: 'Links',
-                  count: Array.isArray(selectedElement.props?.links)
-                    ? selectedElement.props.links.length
-                    : 0,
-                },
-                { id: 'styles', label: 'Styles' },
-              ].map((t) => {
-                const active = navTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setNavTab(t.id as 'links' | 'styles')}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                      padding: '7px 10px',
-                      borderRadius: '6px',
-                      border: 'none',
-                      backgroundColor: active ? '#ffffff' : 'transparent',
-                      color: active ? '#2563eb' : '#64748b',
-                      fontSize: '12.5px',
-                      fontWeight: active ? 600 : 500,
-                      cursor: 'pointer',
-                      boxShadow: active ? '0 1px 3px rgba(15, 23, 42, 0.08)' : 'none',
-                      transition: 'all 0.14s ease',
-                    }}
-                  >
-                    <span>{t.label}</span>
-                    {typeof t.count === 'number' && (
-                      <span
-                        style={{
-                          fontSize: '10.5px',
-                          fontWeight: 700,
-                          padding: '1px 6px',
-                          borderRadius: '999px',
-                          backgroundColor: active ? '#eff6ff' : '#e2e8f0',
-                          color: active ? '#1d4ed8' : '#475569',
-                          lineHeight: 1.3,
-                        }}
-                      >
-                        {t.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
       {/* Continuous Vertical Stream Matching PDP Right Rail */}
       <div ref={propScrollRef} className={styles.propContent} style={{ padding: '20px 18px', overflowY: 'auto', flex: 1, position: 'relative' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-          {/* Clean PDP-Style Segmented Device Switcher (Row Scope Only) */}
-          {!selectedElement && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#1e293b', lineHeight: 1.3 }}>Device View</span>
-              <div style={{ display: 'flex', gap: '4px', background: '#f1f5f9', padding: '3px', borderRadius: '6px' }}>
-                {[
-                  { id: 'desktop', icon: Monitor, label: 'Desktop' },
-                  { id: 'tablet', icon: Tablet, label: 'Tablet' },
-                  { id: 'mobile', icon: Smartphone, label: 'Mobile' },
-                ].map(({ id, icon: Icon, label }) => {
-                  const active = activeDevice === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setDevice(id as any)}
-                      style={{
-                        flex: 1,
-                        padding: '6px 8px',
-                        borderRadius: '4px',
-                        border: 'none',
-                        backgroundColor: active ? '#ffffff' : 'transparent',
-                        color: active ? '#2563eb' : '#64748b',
-                        boxShadow: active ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                        fontSize: '12px',
-                        fontWeight: active ? 600 : 500,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '5px',
-                        cursor: 'pointer',
-                        transition: 'all 0.12s ease',
-                      }}
-                    >
-                      <Icon size={13} />
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           {selectedElement ? renderElementInspector(selectedElement) : renderRowInspector()}
 
-          {/* Custom CSS Editor (Row & Header Navbar scope) */}
-          {!selectedElement && (
-            <RailCollapsibleSection title="Custom CSS">
-              <textarea
-                rows={4}
-                placeholder={`/* Scope styles to this header */\nheader { letter-spacing: 0.01em; }`}
-                value={resolvedRow.styling?.customCss || ''}
-                onChange={(e) => updateRowStyling({ customCss: e.target.value })}
-                style={{
-                  ...railInputStyle,
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                  fontSize: '12px',
-                  lineHeight: 1.5,
-                  minHeight: '92px',
-                  resize: 'vertical',
-                }}
+          {/* Hybrid Effects & Motion Overrides (Header Navbar / Custom Row scope only) */}
+          {!selectedElement && resolvedRow.type !== 'announcement' && (
+            <RailCollapsibleSection title="Surface & Motion">
+              <EffectsMotionOverrideControls
+                title="Override Theme"
+                value={resolvedRow.styling?.effectsOverride}
+                onChange={(next) => updateRowStyling({ effectsOverride: next })}
+                showReveal={false}
+                showMediaHover={false}
               />
             </RailCollapsibleSection>
           )}

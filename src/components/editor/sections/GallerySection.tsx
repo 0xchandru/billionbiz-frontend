@@ -43,12 +43,12 @@ const GallerySection: React.FC<{ props: Record<string, any> }> = ({ props }) => 
       <div style={{
         display: 'grid',
         gridTemplateColumns: `repeat(${isMobile ? 1 : (isTablet ? 2 : columns)}, 1fr)`,
-        gap: '16px',
+        gap: 'var(--theme-grid-gap, 16px)',
         maxWidth: '1200px',
         margin: '0 auto',
       }}>
         {images.map((img: any, i: number) => (
-          <div key={i} style={{
+          <div key={i} className="bb-media-frame" style={{
             aspectRatio: '1/1',
             borderRadius: '12px',
             overflow: 'hidden',

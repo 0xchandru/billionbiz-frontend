@@ -28,6 +28,7 @@ import {
   WrapText,
 } from 'lucide-react';
 import { useEditorContextStore } from '../../../store/editorContextStore';
+import { EffectsMotionOverrideControls } from '../ui/EffectsMotionOverrideControls';
 import type { FooterTreeNode } from './footerTreeTypes';
 import type { FooterRow } from './types';
 import { footerTextForEditor, sanitizeFooterRichText } from './footerRichText';
@@ -3446,7 +3447,18 @@ const BlockResponsiveSettings: React.FC<{ node: FooterTreeNode; props: Record<st
   };
 
   return (
-    <SettingsSection title="Responsive Overrides">
+    <>
+      <SettingsSection title="Effects & Motion">
+        <EffectsMotionOverrideControls
+          title="Override Theme"
+          value={node.props?.effectsOverride}
+          onChange={(next) =>
+            useEditorContextStore.getState().updateFooterTreeNodeProps(node.id, { effectsOverride: next })
+          }
+          showMediaHover={node.nodeType === 'image' || node.nodeType === 'logo'}
+        />
+      </SettingsSection>
+      <SettingsSection title="Responsive Overrides">
       <Segmented
         label=""
         value={breakpoint}
@@ -3465,5 +3477,6 @@ const BlockResponsiveSettings: React.FC<{ node: FooterTreeNode; props: Record<st
       <SizingSetting label="Width" value={baseWidth} onChange={(value) => update({ width: value })} />
       <PaddingSettings value={responsivePadding} onChange={(value) => update({ padding: value })} />
     </SettingsSection>
+    </>
   );
 };

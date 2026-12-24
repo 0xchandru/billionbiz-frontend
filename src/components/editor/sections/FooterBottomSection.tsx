@@ -88,7 +88,7 @@ export const FooterBottomSection: React.FC<FooterBottomSectionProps> = ({
   props = {},
   device = 'desktop',
   isEditorInteractive = false,
-  useEditorModel = true,
+  useEditorModel: _useEditorModel = true,
 }) => {
   const store = useEditorContextStore();
   const { selectedTarget, selectTarget } = store;
@@ -149,7 +149,7 @@ export const FooterBottomSection: React.FC<FooterBottomSectionProps> = ({
   const { selectedPageId, navigateToPage, setRightSidebarOpen, setSelectedSectionId, requestEditorSwitch } = useLandingEditorStore();
 
   const handleRowClick = (e: React.MouseEvent) => {
-    if (!isEditorInteractive && !useEditorModel) return;
+    if (!isEditorInteractive) return;
     e.stopPropagation();
 
     const executeSelect = () => {

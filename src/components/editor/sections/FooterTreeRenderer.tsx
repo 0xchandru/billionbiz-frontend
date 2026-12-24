@@ -8,6 +8,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getEditorPath } from '../utils/editorNavigation';
+import { getEffectsOverrideAttrs } from '../ui/EffectsMotionOverrideControls';
 import {
   Plus,
   CheckCircle2,
@@ -417,6 +418,21 @@ const NewsletterBlock: React.FC<{ props: any; isInteractive?: boolean }> = ({ pr
               border: buttonStyle === 'secondary' ? '1px solid #cfd4dc' : buttonStyle === 'primary' || buttonStyle === 'custom' ? 'none' : '0',
               borderLeft: integrated && buttonStyle === 'secondary' ? '1px solid #cfd4dc' : undefined,
               backgroundColor: submitColor,
+              ...(buttonStyle === 'primary'
+                ? {
+                    backgroundImage: 'var(--theme-btn-primary-bg-image, none)',
+                    backgroundSize: 'var(--theme-btn-primary-bg-size, auto)',
+                    backgroundPosition: 'var(--theme-btn-primary-bg-position, center)',
+                    backgroundRepeat: 'var(--theme-btn-primary-bg-repeat, no-repeat)',
+                  }
+                : buttonStyle === 'secondary'
+                  ? {
+                      backgroundImage: 'var(--theme-btn-secondary-bg-image, none)',
+                      backgroundSize: 'var(--theme-btn-secondary-bg-size, auto)',
+                      backgroundPosition: 'var(--theme-btn-secondary-bg-position, center)',
+                      backgroundRepeat: 'var(--theme-btn-secondary-bg-repeat, no-repeat)',
+                    }
+                  : {}),
               color: submitTextColor,
               fontSize: '13px',
               fontWeight: 600,
@@ -697,6 +713,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
     return (
       <div
         data-footer-node-id={node.id}
+        {...getEffectsOverrideAttrs(node.props?.effectsOverride)}
         data-footer-row-kind={
           isColumnRowGroup
             ? 'columns'
@@ -1614,6 +1631,25 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
                   : isCustom
                   ? (props.buttonBackground || props.buttonColor || '#2563eb')
                   : 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #000000))',
+                ...(!isLinkStyle && !isOutline && !isCustom
+                  ? {
+                      backgroundImage: isSecondary
+                        ? 'var(--theme-btn-secondary-bg-image, none)'
+                        : 'var(--theme-btn-primary-bg-image, none)',
+                      backgroundSize: isSecondary
+                        ? 'var(--theme-btn-secondary-bg-size, auto)'
+                        : 'var(--theme-btn-primary-bg-size, auto)',
+                      backgroundPosition: isSecondary
+                        ? 'var(--theme-btn-secondary-bg-position, center)'
+                        : 'var(--theme-btn-primary-bg-position, center)',
+                      backgroundRepeat: isSecondary
+                        ? 'var(--theme-btn-secondary-bg-repeat, no-repeat)'
+                        : 'var(--theme-btn-primary-bg-repeat, no-repeat)',
+                      boxShadow: isSecondary
+                        ? 'var(--theme-btn-secondary-shadow, none)'
+                        : 'var(--theme-btn-primary-shadow, none)',
+                    }
+                  : {}),
                 color: isCustom
                   ? (props.buttonTextColor || '#ffffff')
                   : isLinkStyle
@@ -2157,6 +2193,7 @@ const NodeRenderer: React.FC<NodeRendererProps> = ({
   return (
     <div
       data-footer-node-id={node.id}
+      {...getEffectsOverrideAttrs(node.props?.effectsOverride)}
       data-footer-wide-span={isHorizontalParent && isWideLeaf ? 'true' : undefined}
       style={leafContainerStyle}
       onClick={handleClick}
@@ -2357,7 +2394,7 @@ export const FooterTreeRenderer: React.FC<FooterTreeRendererProps> = ({
         style={{
           position: 'relative',
           zIndex: 1,
-          maxWidth: containerMode === 'full' ? '100%' : `${layout?.maxWidth ?? 1280}px`,
+          maxWidth: containerMode === 'full' ? '100%' : (layout?.maxWidth ? `${layout.maxWidth}px` : 'var(--theme-max-width, 1280px)'),
           margin: '0 auto',
           paddingTop: `${rootPadding.top}px`,
           paddingRight: `${rootPadding.right}px`,

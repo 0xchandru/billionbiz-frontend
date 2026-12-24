@@ -41,7 +41,7 @@ const FeaturedCollectionSection: React.FC<{ props: Record<string, any> }> = ({ p
       display: 'grid',
       gridTemplateColumns: 'repeat(4, 1fr)',
       gridAutoRows: 'minmax(200px, auto)',
-      gap: '24px',
+      gap: 'var(--theme-grid-gap, 24px)',
     };
   } else {
     listStyle = {
@@ -117,8 +117,8 @@ const FeaturedCollectionSection: React.FC<{ props: Record<string, any> }> = ({ p
           };
 
           return (
-            <div key={i} style={{ ...itemStyle, cursor: canOpenProductEditor ? 'pointer' : 'default' }} onClick={handleProductClick} title={canOpenProductEditor ? 'Click to view & edit in Product Detail Page Builder' : undefined}>
-              <div style={{
+            <div key={i} className="bb-surface-card" style={{ ...itemStyle, padding: '10px', backgroundColor: cardBg, cursor: canOpenProductEditor ? 'pointer' : 'default' }} onClick={handleProductClick} title={canOpenProductEditor ? 'Click to view & edit in Product Detail Page Builder' : undefined}>
+              <div className="bb-media-frame" style={{
                 width: '100%',
                 height: (layout === 'mosaic' && !isMobile && i === 0) ? '100%' : 'auto',
                 aspectRatio: (layout === 'mosaic' && !isMobile && i === 0) ? 'auto' : '1/1',

@@ -26,6 +26,7 @@ import { PDP_BLOCK_DEFINITIONS, isProductInfoBlock, getPdpBlockDisplayName } fro
 import { PdpIcon } from './pdpIcons';
 import { ColorPickerPopover } from '../ui/ColorPickerPopover';
 import { IconPickerControl } from '../ui/IconPickerControl';
+import { EffectsMotionOverrideControls } from '../ui/EffectsMotionOverrideControls';
 import styles from '../../../pages/editor/EditorLayout.module.css';
 
 export const PdpRightInspector: React.FC = () => {
@@ -971,6 +972,14 @@ export const PdpRightInspector: React.FC = () => {
               </button>
             </div>
 
+            <div style={{ paddingTop: '10px', borderTop: '1px solid #f1f5f9' }}>
+              <EffectsMotionOverrideControls
+                value={block.design?.effectsOverride}
+                onChange={(next) => updateBlockDesign(block.id, { effectsOverride: next })}
+                showMediaHover={false}
+              />
+            </div>
+
             {/* Duplicate & Delete Group */}
             <div style={{ display: 'flex', gap: '8px', paddingTop: '6px' }}>
               <button
@@ -1754,6 +1763,14 @@ export const PdpRightInspector: React.FC = () => {
                 style={checkboxStyle}
               />
             </div>
+          </div>
+
+          <div style={{ paddingTop: '10px', borderTop: '1px solid #f1f5f9' }}>
+            <EffectsMotionOverrideControls
+              value={block.design?.effectsOverride}
+              onChange={(next) => updateBlockDesign(block.id, { effectsOverride: next })}
+              showMediaHover={block.type === 'media_gallery' || block.type === 'media_carousel'}
+            />
           </div>
 
           {/* ── PART D: ACTIONS (DUPLICATE & DELETE) AT BOTTOM OF FLOW ── */}

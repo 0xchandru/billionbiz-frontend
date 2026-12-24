@@ -705,7 +705,7 @@ export const CategoryBarSection: React.FC<CategoryBarSectionProps> = ({
     zIndex: isFixed ? 50 : isStickyTop ? 40 : isStickyHeader ? 35 : 18,
     padding: `${paddingY}px ${paddingX}px`,
     overflow: openDropdownId ? 'visible' : 'hidden',
-    fontFamily: design.fontFamily !== 'inherit' ? design.fontFamily : undefined,
+    fontFamily: design.fontFamily !== 'inherit' ? design.fontFamily : 'var(--theme-nav-font, var(--theme-font-body))',
     boxShadow: design.boxShadow === 'sm' ? '0 1px 2px rgba(0,0,0,0.05)' : design.boxShadow === 'md' ? '0 4px 6px -1px rgba(0,0,0,0.1)' : design.boxShadow === 'lg' ? '0 10px 15px -3px rgba(0,0,0,0.1)' : 'none',
   };
 

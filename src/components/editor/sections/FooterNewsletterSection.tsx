@@ -24,7 +24,7 @@ export const FooterNewsletterSection: React.FC<FooterNewsletterSectionProps> = (
   props = {},
   device = 'desktop',
   isEditorInteractive = false,
-  useEditorModel = true,
+  useEditorModel: _useEditorModel = true,
 }) => {
   const store = useEditorContextStore();
   const { selectedTarget, selectTarget } = store;
@@ -72,7 +72,7 @@ export const FooterNewsletterSection: React.FC<FooterNewsletterSectionProps> = (
     selectedTarget.rowId === activeRow?.id;
 
   const handleRowClick = (e: React.MouseEvent) => {
-    if (!isEditorInteractive && !useEditorModel) return;
+    if (!isEditorInteractive) return;
     e.stopPropagation();
 
     const executeSelect = () => {

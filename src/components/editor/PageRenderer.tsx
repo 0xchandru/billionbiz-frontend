@@ -1,24 +1,32 @@
-import React, { useEffect, useRef, useMemo } from 'react';
+import React, { useEffect, useRef, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { PageData, SectionData } from '../../store/siteStore';
 import { SectionRenderer } from './SectionRenderer';
 import { scrollPreviewToHeaderSection } from './utils/previewScroll';
 import { useLandingEditorStore } from '../../store/landingEditorStore';
 import { useSiteStore } from '../../store/siteStore';
-import { getDefaultTheme } from './theme/themePresets';
+import { getDefaultTheme, resolveButtonVariantTokens } from './theme/themePresets';
 import { ensureGoogleFontLoaded, syncUploadedFontsToHead } from './theme/fontCatalog';
-import { 
-  Settings, 
-  Plus, 
-  Home, 
-  Search, 
-  ShoppingCart, 
-  User as UserIcon, 
-  Heart, 
-  Menu, 
-  Grid, 
-  List,
-  Check,
+import {
+  EASING_PRESET_MAP,
+  SPEED_DURATION_MS,
+  buildScaledShadowCss,
+  inferShadowPreset,
+} from './theme/panels/EffectsPanel';
+import {
+  getEffectsOverrideAttrs,
+  getEffectsOverrideCss,
+} from './ui/EffectsMotionOverrideControls';
+import {
+  MobileBottomBarPreview,
+  buildMobileBottomBarConfig,
+} from './ui/MobileBottomBarPreview';
+import {
+  PwaInstallBanner,
+  buildPwaConfig,
+} from './ui/PwaInstallBanner';
+import {
+  Plus,
   ArrowUp,
 } from 'lucide-react';
 import styles from '../../pages/editor/EditorLayout.module.css';
@@ -74,16 +82,6 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
   const b = safeTheme.buttons || defaultTheme.buttons;
   const e = safeTheme.effects || defaultTheme.effects;
   const stylesObj = t.styles || defaultTheme.typography.styles;
-  const btnSizing = b.sizing || {
-    paddingX: 22,
-    paddingY: 12,
-    fontSize: 14,
-    letterSpacing: 0.2,
-    textTransform: 'none',
-    borderWidth: 1,
-    shadow: 'none',
-    iconGap: 8,
-  };
 
   useEffect(() => {
     ensureGoogleFontLoaded(t.brandFont || t.headingFont);
@@ -113,34 +111,9 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
     .map((cc) => `--theme-custom-${cc.id}: ${cc.value};`)
     .join('\n      ');
 
-  const btnShadowCss =
-    btnSizing.shadow === 'sm' ? '0 2px 6px rgba(0,0,0,0.08)'
-      : btnSizing.shadow === 'md' ? '0 6px 14px rgba(0,0,0,0.12)'
-      : btnSizing.shadow === 'lg' ? '0 12px 24px rgba(0,0,0,0.18)'
-      : 'none';
-
-  const primaryBaseBg =
-    !b.primary?.bg || b.primary.bg === 'inherit'
-      ? (p.brand?.primary || safeTheme.colors?.primary || defaultTheme.palette.brand.primary)
-      : b.primary.bg;
-  const primaryBaseText =
-    !b.primary?.text || b.primary.text === 'inherit'
-      ? (p.text?.inverse || defaultTheme.palette.text.inverse)
-      : b.primary.text;
-
-  const primaryComputedBg =
-    b.style === 'outline' || b.style === 'ghost' ? 'transparent'
-      : b.style === 'soft' ? `color-mix(in srgb, ${primaryBaseBg} 14%, transparent)`
-      : primaryBaseBg;
-
-  const primaryComputedText =
-    b.style === 'outline' || b.style === 'ghost' || b.style === 'soft'
-      ? primaryBaseBg
-      : primaryBaseText;
-
-  const primaryComputedBorder =
-    b.style === 'ghost' ? '1px solid transparent'
-      : (b.primary?.border || `1px solid ${primaryBaseBg}`);
+  const primaryBtn = resolveButtonVariantTokens('primary', b, p, stylesObj.button);
+  const secondaryBtn = resolveButtonVariantTokens('secondary', b, p, stylesObj.button);
+  const ghostBtn = resolveButtonVariantTokens('ghost', b, p, stylesObj.button);
 
   const themeStyles = useMemo(() => `
     .preview-theme-wrapper {
@@ -243,85 +216,147 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       --theme-nav-lh: ${stylesObj.navigation?.lineHeight ?? 1.2};
       --theme-nav-ls: ${stylesObj.navigation?.letterSpacing ?? 0.2}px;
       --theme-nav-transform: ${stylesObj.navigation?.textTransform ?? 'none'};
+      --theme-h5-font: ${resolveStyleFontVar(stylesObj.h5?.fontFamily, 'var(--theme-font-heading)')};
+      --theme-h5-size: ${scaledH(stylesObj.h5?.fontSize ?? 17)}px;
+      --theme-h5-weight: ${stylesObj.h5?.fontWeight ?? 600};
+      --theme-h5-lh: ${stylesObj.h5?.lineHeight ?? 1.35};
+      --theme-h5-ls: ${stylesObj.h5?.letterSpacing ?? 0}px;
+      --theme-h5-transform: ${stylesObj.h5?.textTransform ?? 'none'};
+      --theme-h6-font: ${resolveStyleFontVar(stylesObj.h6?.fontFamily, 'var(--theme-font-heading)')};
+      --theme-h6-size: ${scaledH(stylesObj.h6?.fontSize ?? 14)}px;
+      --theme-h6-weight: ${stylesObj.h6?.fontWeight ?? 600};
+      --theme-h6-lh: ${stylesObj.h6?.lineHeight ?? 1.4};
+      --theme-h6-ls: ${stylesObj.h6?.letterSpacing ?? 0.4}px;
+      --theme-h6-transform: ${stylesObj.h6?.textTransform ?? 'uppercase'};
+      --theme-small-font: ${resolveStyleFontVar(stylesObj.small?.fontFamily, 'var(--theme-font-body)')};
+      --theme-small-size: ${scaledB(stylesObj.small?.fontSize ?? 14)}px;
+      --theme-small-weight: ${stylesObj.small?.fontWeight ?? 400};
+      --theme-small-lh: ${stylesObj.small?.lineHeight ?? 1.5};
+      --theme-small-ls: ${stylesObj.small?.letterSpacing ?? 0}px;
+      --theme-small-transform: ${stylesObj.small?.textTransform ?? 'none'};
+      --theme-caption-font: ${resolveStyleFontVar(stylesObj.caption?.fontFamily, 'var(--theme-font-body)')};
+      --theme-caption-size: ${scaledB(stylesObj.caption?.fontSize ?? 12)}px;
+      --theme-caption-weight: ${stylesObj.caption?.fontWeight ?? 400};
+      --theme-caption-lh: ${stylesObj.caption?.lineHeight ?? 1.4};
+      --theme-caption-ls: ${stylesObj.caption?.letterSpacing ?? 0.2}px;
+      --theme-caption-transform: ${stylesObj.caption?.textTransform ?? 'none'};
+      --theme-label-font: ${resolveStyleFontVar(stylesObj.label?.fontFamily, 'var(--theme-font-body)')};
+      --theme-label-size: ${scaledB(stylesObj.label?.fontSize ?? 13)}px;
+      --theme-label-weight: ${stylesObj.label?.fontWeight ?? 600};
+      --theme-label-lh: ${stylesObj.label?.lineHeight ?? 1.2};
+      --theme-label-ls: ${stylesObj.label?.letterSpacing ?? 0.4}px;
+      --theme-label-transform: ${stylesObj.label?.textTransform ?? 'none'};
+      --theme-quote-font: ${resolveStyleFontVar(stylesObj.quote?.fontFamily, 'var(--theme-font-heading)')};
+      --theme-quote-size: ${scaledH(stylesObj.quote?.fontSize ?? 18)}px;
+      --theme-quote-weight: ${stylesObj.quote?.fontWeight ?? 500};
+      --theme-quote-lh: ${stylesObj.quote?.lineHeight ?? 1.55};
+      --theme-quote-ls: ${stylesObj.quote?.letterSpacing ?? 0}px;
+      --theme-quote-transform: ${stylesObj.quote?.textTransform ?? 'none'};
+      --theme-container-max-width: ${safeTheme.layout?.maxWidth ?? defaultTheme.layout.maxWidth}px;
+      --theme-section-pad-y: ${safeTheme.layout?.sectionSpacing ?? 64}px;
+      --theme-gap: ${safeTheme.layout?.gridGap ?? 24}px;
 
-      /* Button Tokens */
-      --theme-btn-primary-bg: ${primaryComputedBg};
-      --theme-btn-primary-text: ${primaryComputedText};
-      --theme-btn-primary-border: ${primaryComputedBorder};
-      --theme-btn-primary-radius: ${b.primary?.borderRadius || defaultTheme.buttons.primary.borderRadius};
-      --theme-btn-primary-weight: ${b.primary?.fontWeight ?? defaultTheme.buttons.primary.fontWeight};
-      --theme-btn-primary-hover-bg: ${b.primary?.hoverBg || primaryBaseBg};
-      --theme-btn-primary-hover-text: ${b.primary?.hoverText || primaryComputedText};
+      /* Strictly Isolated Per-Variant Button Tokens */
+      --theme-btn-primary-bg: ${primaryBtn.bg};
+      --theme-btn-primary-bg-image: ${primaryBtn.bgMedia.backgroundImage};
+      --theme-btn-primary-bg-size: ${primaryBtn.bgMedia.backgroundSize};
+      --theme-btn-primary-bg-position: ${primaryBtn.bgMedia.backgroundPosition};
+      --theme-btn-primary-bg-repeat: ${primaryBtn.bgMedia.backgroundRepeat};
+      --theme-btn-primary-min-height: ${primaryBtn.minHeight ? `${primaryBtn.minHeight}px` : '0px'};
+      --theme-btn-primary-icon-gap: ${primaryBtn.iconGap}px;
+      --theme-btn-primary-shadow: ${primaryBtn.shadowCss};
+      --theme-btn-primary-text: ${primaryBtn.text};
+      --theme-btn-primary-border: ${primaryBtn.border};
+      --theme-btn-primary-radius: ${primaryBtn.borderRadius};
+      --theme-btn-primary-weight: ${primaryBtn.fontWeight};
+      --theme-btn-primary-hover-bg: ${primaryBtn.hoverBg};
+      --theme-btn-primary-hover-text: ${primaryBtn.hoverText};
+      --theme-btn-primary-hover-border: ${primaryBtn.hoverBorder};
       --theme-btn-hover-bg: var(--theme-btn-primary-hover-bg);
       --theme-btn-hover-text: var(--theme-btn-primary-hover-text);
 
-      --theme-btn-secondary-bg: ${b.secondary?.bg || defaultTheme.buttons.secondary.bg};
-      --theme-btn-secondary-text: ${b.secondary?.text || defaultTheme.buttons.secondary.text};
-      --theme-btn-secondary-border: ${b.secondary?.border || defaultTheme.buttons.secondary.border};
-      --theme-btn-secondary-radius: ${b.secondary?.borderRadius || defaultTheme.buttons.secondary.borderRadius};
-      --theme-btn-secondary-hover-bg: ${b.secondary?.hoverBg || p.background?.surface || '#f4f4f5'};
-      --theme-btn-secondary-hover-text: ${b.secondary?.hoverText || b.secondary?.text || defaultTheme.buttons.secondary.text};
-      --theme-btn-secondary-hover-border: ${b.secondary?.hoverBorder ? `1px solid ${b.secondary.hoverBorder}` : (b.secondary?.border || defaultTheme.buttons.secondary.border)};
+      --theme-btn-secondary-bg: ${secondaryBtn.bg};
+      --theme-btn-secondary-bg-image: ${secondaryBtn.bgMedia.backgroundImage};
+      --theme-btn-secondary-bg-size: ${secondaryBtn.bgMedia.backgroundSize};
+      --theme-btn-secondary-bg-position: ${secondaryBtn.bgMedia.backgroundPosition};
+      --theme-btn-secondary-bg-repeat: ${secondaryBtn.bgMedia.backgroundRepeat};
+      --theme-btn-secondary-min-height: ${secondaryBtn.minHeight ? `${secondaryBtn.minHeight}px` : '0px'};
+      --theme-btn-secondary-icon-gap: ${secondaryBtn.iconGap}px;
+      --theme-btn-secondary-shadow: ${secondaryBtn.shadowCss};
+      --theme-btn-secondary-text: ${secondaryBtn.text};
+      --theme-btn-secondary-border: ${secondaryBtn.border};
+      --theme-btn-secondary-radius: ${secondaryBtn.borderRadius};
+      --theme-btn-secondary-weight: ${secondaryBtn.fontWeight};
+      --theme-btn-secondary-hover-bg: ${secondaryBtn.hoverBg};
+      --theme-btn-secondary-hover-text: ${secondaryBtn.hoverText};
+      --theme-btn-secondary-hover-border: ${secondaryBtn.hoverBorder};
 
-      --theme-btn-ghost-bg: ${b.ghost?.bg || 'transparent'};
-      --theme-btn-ghost-text: ${b.ghost?.text || p.brand?.primary || '#000000'};
-      --theme-btn-ghost-border: ${b.ghost?.border || '1px solid transparent'};
-      --theme-btn-ghost-radius: ${b.ghost?.borderRadius || b.primary?.borderRadius || '8px'};
-      --theme-btn-ghost-hover-bg: ${b.ghost?.hoverBg || p.background?.surface || '#f4f4f5'};
-      --theme-btn-ghost-hover-text: ${b.ghost?.hoverText || p.text?.heading || '#000000'};
-      --theme-btn-ghost-hover-border: ${b.ghost?.hoverBorder ? `1px solid ${b.ghost.hoverBorder}` : '1px solid transparent'};
+      --theme-btn-ghost-bg: ${ghostBtn.bg};
+      --theme-btn-ghost-bg-image: ${ghostBtn.bgMedia.backgroundImage};
+      --theme-btn-ghost-bg-size: ${ghostBtn.bgMedia.backgroundSize};
+      --theme-btn-ghost-bg-position: ${ghostBtn.bgMedia.backgroundPosition};
+      --theme-btn-ghost-bg-repeat: ${ghostBtn.bgMedia.backgroundRepeat};
+      --theme-btn-ghost-min-height: ${ghostBtn.minHeight ? `${ghostBtn.minHeight}px` : '0px'};
+      --theme-btn-ghost-icon-gap: ${ghostBtn.iconGap}px;
+      --theme-btn-ghost-shadow: ${ghostBtn.shadowCss};
+      --theme-btn-ghost-text: ${ghostBtn.text};
+      --theme-btn-ghost-border: ${ghostBtn.border};
+      --theme-btn-ghost-radius: ${ghostBtn.borderRadius};
+      --theme-btn-ghost-weight: ${ghostBtn.fontWeight};
+      --theme-btn-ghost-hover-bg: ${ghostBtn.hoverBg};
+      --theme-btn-ghost-hover-text: ${ghostBtn.hoverText};
+      --theme-btn-ghost-hover-border: ${ghostBtn.hoverBorder};
 
-      /* Per-variant sizing helpers */
-      ${(() => {
-        const pW = b.primary?.widthMode ?? btnSizing.widthMode ?? 'default';
-        const pMax = b.primary?.maxWidth ?? btnSizing.maxWidth ?? 0;
-        const pCustom = b.primary?.customWidth ?? btnSizing.customWidth ?? 220;
-        const sW = b.secondary?.widthMode ?? btnSizing.widthMode ?? 'default';
-        const sMax = b.secondary?.maxWidth ?? btnSizing.maxWidth ?? 0;
-        const sCustom = b.secondary?.customWidth ?? btnSizing.customWidth ?? 220;
-        const gW = b.ghost?.widthMode ?? 'default';
-        const gMax = b.ghost?.maxWidth ?? 0;
-        const gCustom = b.ghost?.customWidth ?? 200;
-        return `
-      --theme-btn-width: ${pW === 'full' ? '100%' : pW === 'custom' ? `${pCustom}px` : 'auto'};
-      --theme-btn-max-width: ${pW === 'full' && pMax ? `${pMax}px` : 'none'};
-      --theme-btn-primary-px: ${b.primary?.paddingX ?? btnSizing.paddingX}px;
-      --theme-btn-primary-py: ${b.primary?.paddingY ?? btnSizing.paddingY}px;
-      --theme-btn-primary-font-size: ${b.primary?.fontSize ?? stylesObj.button?.fontSize ?? btnSizing.fontSize}px;
-      --theme-btn-secondary-width: ${sW === 'full' ? '100%' : sW === 'custom' ? `${sCustom}px` : 'auto'};
-      --theme-btn-secondary-max-width: ${sW === 'full' && sMax ? `${sMax}px` : 'none'};
-      --theme-btn-secondary-px: ${b.secondary?.paddingX ?? btnSizing.paddingX}px;
-      --theme-btn-secondary-py: ${b.secondary?.paddingY ?? btnSizing.paddingY}px;
-      --theme-btn-secondary-font-size: ${b.secondary?.fontSize ?? stylesObj.button?.fontSize ?? btnSizing.fontSize}px;
-      --theme-btn-ghost-width: ${gW === 'full' ? '100%' : gW === 'custom' ? `${gCustom}px` : 'auto'};
-      --theme-btn-ghost-max-width: ${gW === 'full' && gMax ? `${gMax}px` : 'none'};
-      --theme-btn-ghost-px: ${b.ghost?.paddingX ?? btnSizing.paddingX}px;
-      --theme-btn-ghost-py: ${b.ghost?.paddingY ?? btnSizing.paddingY}px;
-      --theme-btn-ghost-font-size: ${b.ghost?.fontSize ?? stylesObj.button?.fontSize ?? btnSizing.fontSize}px;`;
-      })()}
-      --theme-btn-primary-hover-border: ${b.primary?.hoverBorder ? `1px solid ${b.primary.hoverBorder}` : primaryComputedBorder};
+      /* Strictly independent per-variant sizing (zero cross-variant leakage) */
+      --theme-btn-width: ${primaryBtn.widthMode === 'full' ? '100%' : primaryBtn.widthMode === 'custom' ? `${primaryBtn.customWidth}px` : 'auto'};
+      --theme-btn-max-width: ${primaryBtn.widthMode === 'full' && primaryBtn.maxWidth ? `${primaryBtn.maxWidth}px` : 'none'};
+      --theme-btn-primary-px: ${primaryBtn.paddingX}px;
+      --theme-btn-primary-py: ${primaryBtn.paddingY}px;
+      --theme-btn-primary-font-size: ${primaryBtn.fontSize}px;
+      --theme-btn-secondary-width: ${secondaryBtn.widthMode === 'full' ? '100%' : secondaryBtn.widthMode === 'custom' ? `${secondaryBtn.customWidth}px` : 'auto'};
+      --theme-btn-secondary-max-width: ${secondaryBtn.widthMode === 'full' && secondaryBtn.maxWidth ? `${secondaryBtn.maxWidth}px` : 'none'};
+      --theme-btn-secondary-px: ${secondaryBtn.paddingX}px;
+      --theme-btn-secondary-py: ${secondaryBtn.paddingY}px;
+      --theme-btn-secondary-font-size: ${secondaryBtn.fontSize}px;
+      --theme-btn-ghost-width: ${ghostBtn.widthMode === 'full' ? '100%' : ghostBtn.widthMode === 'custom' ? `${ghostBtn.customWidth}px` : 'auto'};
+      --theme-btn-ghost-max-width: ${ghostBtn.widthMode === 'full' && ghostBtn.maxWidth ? `${ghostBtn.maxWidth}px` : 'none'};
+      --theme-btn-ghost-px: ${ghostBtn.paddingX}px;
+      --theme-btn-ghost-py: ${ghostBtn.paddingY}px;
+      --theme-btn-ghost-font-size: ${ghostBtn.fontSize}px;
 
-      --theme-btn-padding-x: ${btnSizing.paddingX}px;
-      --theme-btn-padding-y: ${btnSizing.paddingY}px;
-      --theme-btn-font-size: ${stylesObj.button?.fontSize ?? btnSizing.fontSize}px;
-      --theme-btn-letter-spacing: ${stylesObj.button?.letterSpacing ?? btnSizing.letterSpacing}px;
-      --theme-btn-text-transform: ${btnSizing.textTransform};
-      --theme-btn-shadow: ${btnShadowCss};
-      --theme-btn-icon-gap: ${btnSizing.iconGap}px;
-      --theme-btn-hover-opacity: ${b.states?.hoverOpacity ?? 0.92};
-      --theme-btn-pressed-scale: ${b.states?.pressedScale ?? 0.98};
-      --theme-btn-focus-ring: ${b.states?.focusRingColor || p.brand?.accent || '#000000'};
+      --theme-btn-padding-x: ${primaryBtn.paddingX}px;
+      --theme-btn-padding-y: ${primaryBtn.paddingY}px;
+      --theme-btn-font-size: ${primaryBtn.fontSize}px;
+      --theme-btn-letter-spacing: ${primaryBtn.letterSpacing}px;
+      --theme-btn-text-transform: ${primaryBtn.textTransform};
+      --theme-btn-shadow: ${primaryBtn.shadowCss};
+      --theme-btn-icon-gap: ${primaryBtn.iconGap}px;
+      --theme-btn-hover-opacity: ${primaryBtn.hoverOpacity};
+      --theme-btn-pressed-scale: ${primaryBtn.pressedScale};
+      --theme-btn-focus-ring: ${primaryBtn.focusRingColor};
 
       /* Effects & Compound Layout Tokens */
       --theme-radius: ${e.borderRadius || safeTheme.ui?.borderRadius || defaultTheme.effects.borderRadius};
       --theme-radius-md: ${e.borderRadius || safeTheme.ui?.borderRadius || defaultTheme.effects.borderRadius};
       --theme-radius-lg: calc(${parseInt(String(e.borderRadius || safeTheme.ui?.borderRadius || '8'), 10) || 8}px + 4px);
-      --theme-card-radius: ${safeTheme.layout?.cardRadius ?? (parseInt(String(e.borderRadius || '8'), 10) || 8)}px;
+      --theme-card-radius: ${e.borderRadius || `${safeTheme.layout?.cardRadius ?? 8}px`};
+      --theme-media-radius: ${e.mediaRadius || e.borderRadius || defaultTheme.effects.borderRadius};
+      --theme-badge-radius: ${e.badgeRadius || '9999px'};
       --theme-input-radius: ${safeTheme.layout?.inputRadius ?? 8}px;
       --theme-section-spacing: ${safeTheme.layout?.sectionSpacing ?? 64}px;
       --theme-grid-gap: ${safeTheme.layout?.gridGap ?? 24}px;
-      --theme-shadow: ${e.shadow || safeTheme.ui?.shadow || defaultTheme.effects.shadow};
-      --theme-transition: ${e.transition || defaultTheme.effects.transition};
+      --theme-shadow: ${(() => {
+        const sp = e.shadowPreset ?? inferShadowPreset(e.shadow || safeTheme.ui?.shadow);
+        return buildScaledShadowCss(sp, e.shadowIntensity ?? 100);
+      })()};
+      --theme-motion-duration: ${SPEED_DURATION_MS[e.animationSpeed || 'normal'] ?? 220}ms;
+      --theme-motion-ease: ${EASING_PRESET_MAP[e.easingPreset || 'smooth']?.bezier || EASING_PRESET_MAP.smooth.bezier};
+      --theme-transition: ${e.transition || `all ${SPEED_DURATION_MS[e.animationSpeed || 'normal'] ?? 220}ms ${EASING_PRESET_MAP[e.easingPreset || 'smooth']?.bezier || EASING_PRESET_MAP.smooth.bezier}`};
+      --theme-reveal-duration: ${e.scrollRevealDuration ?? 520}ms;
+      --theme-reveal-distance: ${e.scrollRevealDistance ?? 22}px;
+      --theme-reveal-stagger: ${e.scrollRevealStagger ?? 70}ms;
+      --theme-surface-glass-blur: ${e.glassBlur ?? 14}px;
+      --theme-surface-glass-opacity: ${(e.glassOpacity ?? 78) / 100};
 
       /* Legacy compatibility aliases */
       --theme-primary: var(--theme-brand-primary);
@@ -464,90 +499,128 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
     .preview-theme-wrapper .theme-btn-primary {
       font-family: var(--theme-font-button);
       background: var(--theme-btn-primary-bg);
+      ${primaryBtn.bgMedia.hasCustomMedia
+        ? `background-image: ${primaryBtn.bgMedia.backgroundImage}; background-size: ${primaryBtn.bgMedia.backgroundSize}; background-position: ${primaryBtn.bgMedia.backgroundPosition}; background-repeat: ${primaryBtn.bgMedia.backgroundRepeat};`
+        : ''}
       color: var(--theme-btn-primary-text);
       border: var(--theme-btn-primary-border);
       border-radius: var(--theme-btn-primary-radius);
       font-weight: var(--theme-btn-primary-weight);
-      font-size: var(--theme-btn-primary-font-size, var(--theme-btn-font-size));
-      letter-spacing: ${b.primary?.letterSpacing ?? stylesObj.button?.letterSpacing ?? btnSizing.letterSpacing}px;
-      text-transform: ${b.primary?.textTransform ?? btnSizing.textTransform};
-      padding: var(--theme-btn-primary-py, var(--theme-btn-padding-y)) var(--theme-btn-primary-px, var(--theme-btn-padding-x));
+      font-size: var(--theme-btn-primary-font-size);
+      letter-spacing: ${primaryBtn.letterSpacing}px;
+      text-transform: ${primaryBtn.textTransform};
+      padding: var(--theme-btn-primary-py) var(--theme-btn-primary-px);
+      ${primaryBtn.minHeight ? `min-height: ${primaryBtn.minHeight}px;` : ''}
       width: var(--theme-btn-width);
       max-width: var(--theme-btn-max-width);
-      box-shadow: var(--theme-btn-shadow);
-      gap: var(--theme-btn-icon-gap);
-      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+      box-shadow: var(--theme-btn-primary-shadow);
+      gap: ${primaryBtn.iconGap}px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, filter 0.18s ease, color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
     .preview-theme-wrapper .theme-btn-primary:hover {
-      background: var(--theme-btn-primary-hover-bg) !important;
+      ${primaryBtn.bgMedia.hasCustomMedia
+        ? `background-image: ${primaryBtn.bgMedia.backgroundImage} !important; background-size: ${primaryBtn.bgMedia.backgroundSize} !important; background-position: ${primaryBtn.bgMedia.backgroundPosition} !important; background-repeat: ${primaryBtn.bgMedia.backgroundRepeat} !important; filter: brightness(0.94);`
+        : `background: var(--theme-btn-primary-hover-bg) !important;`}
       color: var(--theme-btn-primary-hover-text) !important;
       border: var(--theme-btn-primary-hover-border) !important;
-      opacity: ${b.primary?.hoverOpacity ?? b.states?.hoverOpacity ?? 0.94};
-      transform: ${(b.primary?.hoverEffect || (b.states?.hoverLift ? 'lift' : 'none')) === 'lift' ? 'translateY(-2px)' : b.primary?.hoverEffect === 'scale' ? 'scale(1.03)' : b.primary?.hoverEffect === 'shadow-pop' ? 'translate(-1px, -2px)' : 'none'} !important;
-      box-shadow: ${b.primary?.hoverEffect === 'glow' ? `0 0 0 4px color-mix(in srgb, ${primaryBaseBg} 28%, transparent)` : b.primary?.hoverEffect === 'shadow-pop' ? '4px 4px 0px var(--theme-text-heading, #0f172a)' : (b.primary?.hoverEffect || (b.states?.hoverLift ? 'lift' : 'none')) === 'lift' ? '0 8px 18px rgba(0, 0, 0, 0.16)' : 'var(--theme-btn-shadow)'} !important;
+      opacity: ${primaryBtn.hoverOpacity};
+      transform: ${primaryBtn.hoverEffect === 'lift' ? 'translateY(-2px)' : primaryBtn.hoverEffect === 'scale' ? 'scale(1.03)' : primaryBtn.hoverEffect === 'shadow-pop' ? 'translate(-1px, -2px)' : 'none'} !important;
+      box-shadow: ${primaryBtn.hoverShadowCss} !important;
     }
     .preview-theme-wrapper .theme-btn-primary:active {
-      transform: scale(var(--theme-btn-pressed-scale)) !important;
+      transform: scale(${primaryBtn.pressedScale}) !important;
+    }
+    .preview-theme-wrapper .theme-btn-primary:focus-visible {
+      outline: 2px solid ${primaryBtn.focusRingColor};
+      outline-offset: 2px;
     }
     .preview-theme-wrapper .theme-btn-secondary {
       font-family: var(--theme-font-button);
       background: var(--theme-btn-secondary-bg);
+      ${secondaryBtn.bgMedia.hasCustomMedia
+        ? `background-image: ${secondaryBtn.bgMedia.backgroundImage}; background-size: ${secondaryBtn.bgMedia.backgroundSize}; background-position: ${secondaryBtn.bgMedia.backgroundPosition}; background-repeat: ${secondaryBtn.bgMedia.backgroundRepeat};`
+        : ''}
       color: var(--theme-btn-secondary-text);
       border: var(--theme-btn-secondary-border);
       border-radius: var(--theme-btn-secondary-radius);
-      font-weight: ${b.secondary?.fontWeight ?? 600};
-      font-size: var(--theme-btn-secondary-font-size, var(--theme-btn-font-size));
-      letter-spacing: ${b.secondary?.letterSpacing ?? stylesObj.button?.letterSpacing ?? btnSizing.letterSpacing}px;
-      text-transform: ${b.secondary?.textTransform ?? btnSizing.textTransform};
-      padding: var(--theme-btn-secondary-py, var(--theme-btn-padding-y)) var(--theme-btn-secondary-px, var(--theme-btn-padding-x));
-      width: var(--theme-btn-secondary-width, var(--theme-btn-width));
-      max-width: var(--theme-btn-secondary-max-width, var(--theme-btn-max-width));
-      box-shadow: ${b.secondary?.shadow === 'sm' ? '0 2px 6px rgba(15,23,42,0.08)' : b.secondary?.shadow === 'md' ? '0 6px 14px rgba(15,23,42,0.12)' : b.secondary?.shadow === 'lg' ? '0 12px 24px rgba(15,23,42,0.18)' : 'none'};
-      gap: var(--theme-btn-icon-gap);
-      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+      font-weight: var(--theme-btn-secondary-weight);
+      font-size: var(--theme-btn-secondary-font-size);
+      letter-spacing: ${secondaryBtn.letterSpacing}px;
+      text-transform: ${secondaryBtn.textTransform};
+      padding: var(--theme-btn-secondary-py) var(--theme-btn-secondary-px);
+      ${secondaryBtn.minHeight ? `min-height: ${secondaryBtn.minHeight}px;` : ''}
+      width: var(--theme-btn-secondary-width);
+      max-width: var(--theme-btn-secondary-max-width);
+      box-shadow: var(--theme-btn-secondary-shadow);
+      gap: ${secondaryBtn.iconGap}px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, filter 0.18s ease, color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
     .preview-theme-wrapper .theme-btn-secondary:hover {
-      background: var(--theme-btn-secondary-hover-bg) !important;
+      ${secondaryBtn.bgMedia.hasCustomMedia
+        ? `background-image: ${secondaryBtn.bgMedia.backgroundImage} !important; background-size: ${secondaryBtn.bgMedia.backgroundSize} !important; background-position: ${secondaryBtn.bgMedia.backgroundPosition} !important; background-repeat: ${secondaryBtn.bgMedia.backgroundRepeat} !important; filter: brightness(0.95);`
+        : `background: var(--theme-btn-secondary-hover-bg) !important;`}
       color: var(--theme-btn-secondary-hover-text) !important;
       border: var(--theme-btn-secondary-hover-border) !important;
-      opacity: ${b.secondary?.hoverOpacity ?? b.states?.hoverOpacity ?? 0.94};
-      transform: ${(b.secondary?.hoverEffect || (b.states?.hoverLift ? 'lift' : 'none')) === 'lift' ? 'translateY(-2px)' : b.secondary?.hoverEffect === 'scale' ? 'scale(1.03)' : b.secondary?.hoverEffect === 'shadow-pop' ? 'translate(-1px, -2px)' : 'none'} !important;
-      box-shadow: ${b.secondary?.hoverEffect === 'glow' ? `0 0 0 4px color-mix(in srgb, ${b.secondary?.text || primaryBaseBg} 24%, transparent)` : b.secondary?.hoverEffect === 'shadow-pop' ? '4px 4px 0px var(--theme-text-heading, #0f172a)' : (b.secondary?.hoverEffect || (b.states?.hoverLift ? 'lift' : 'none')) === 'lift' ? '0 8px 18px rgba(0, 0, 0, 0.12)' : 'none'} !important;
+      opacity: ${secondaryBtn.hoverOpacity};
+      transform: ${secondaryBtn.hoverEffect === 'lift' ? 'translateY(-2px)' : secondaryBtn.hoverEffect === 'scale' ? 'scale(1.03)' : secondaryBtn.hoverEffect === 'shadow-pop' ? 'translate(-1px, -2px)' : 'none'} !important;
+      box-shadow: ${secondaryBtn.hoverShadowCss} !important;
+    }
+    .preview-theme-wrapper .theme-btn-secondary:active {
+      transform: scale(${secondaryBtn.pressedScale}) !important;
+    }
+    .preview-theme-wrapper .theme-btn-secondary:focus-visible {
+      outline: 2px solid ${secondaryBtn.focusRingColor};
+      outline-offset: 2px;
     }
     .preview-theme-wrapper .theme-btn-ghost {
       font-family: var(--theme-font-button);
       background: var(--theme-btn-ghost-bg);
+      ${ghostBtn.bgMedia.hasCustomMedia
+        ? `background-image: ${ghostBtn.bgMedia.backgroundImage}; background-size: ${ghostBtn.bgMedia.backgroundSize}; background-position: ${ghostBtn.bgMedia.backgroundPosition}; background-repeat: ${ghostBtn.bgMedia.backgroundRepeat};`
+        : ''}
       color: var(--theme-btn-ghost-text);
       border: var(--theme-btn-ghost-border);
       border-radius: var(--theme-btn-ghost-radius);
-      font-weight: ${b.ghost?.fontWeight ?? 600};
-      font-size: var(--theme-btn-ghost-font-size, var(--theme-btn-font-size));
-      letter-spacing: ${b.ghost?.letterSpacing ?? stylesObj.button?.letterSpacing ?? btnSizing.letterSpacing}px;
-      text-transform: ${b.ghost?.textTransform ?? btnSizing.textTransform};
-      padding: var(--theme-btn-ghost-py, var(--theme-btn-padding-y)) var(--theme-btn-ghost-px, var(--theme-btn-padding-x));
-      width: var(--theme-btn-ghost-width, auto);
-      max-width: var(--theme-btn-ghost-max-width, none);
-      gap: var(--theme-btn-icon-gap);
-      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease, opacity 0.18s ease;
+      font-weight: var(--theme-btn-ghost-weight);
+      font-size: var(--theme-btn-ghost-font-size);
+      letter-spacing: ${ghostBtn.letterSpacing}px;
+      text-transform: ${ghostBtn.textTransform};
+      padding: var(--theme-btn-ghost-py) var(--theme-btn-ghost-px);
+      ${ghostBtn.minHeight ? `min-height: ${ghostBtn.minHeight}px;` : ''}
+      width: var(--theme-btn-ghost-width);
+      max-width: var(--theme-btn-ghost-max-width);
+      box-shadow: var(--theme-btn-ghost-shadow);
+      gap: ${ghostBtn.iconGap}px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, filter 0.18s ease, color 0.18s ease, opacity 0.18s ease;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
     .preview-theme-wrapper .theme-btn-ghost:hover {
-      background: var(--theme-btn-ghost-hover-bg) !important;
+      ${ghostBtn.bgMedia.hasCustomMedia
+        ? `background-image: ${ghostBtn.bgMedia.backgroundImage} !important; background-size: ${ghostBtn.bgMedia.backgroundSize} !important; background-position: ${ghostBtn.bgMedia.backgroundPosition} !important; background-repeat: ${ghostBtn.bgMedia.backgroundRepeat} !important; filter: brightness(0.95);`
+        : `background: var(--theme-btn-ghost-hover-bg) !important;`}
       color: var(--theme-btn-ghost-hover-text) !important;
       border: var(--theme-btn-ghost-hover-border) !important;
-      opacity: ${b.ghost?.hoverOpacity ?? b.states?.hoverOpacity ?? 0.94};
-      transform: ${(b.ghost?.hoverEffect || 'scale') === 'lift' ? 'translateY(-2px)' : (b.ghost?.hoverEffect || 'scale') === 'scale' ? 'scale(1.03)' : 'none'} !important;
+      opacity: ${ghostBtn.hoverOpacity};
+      transform: ${ghostBtn.hoverEffect === 'lift' ? 'translateY(-2px)' : ghostBtn.hoverEffect === 'scale' ? 'scale(1.03)' : ghostBtn.hoverEffect === 'shadow-pop' ? 'translate(-1px, -2px)' : 'none'} !important;
+      box-shadow: ${ghostBtn.hoverShadowCss} !important;
+    }
+    .preview-theme-wrapper .theme-btn-ghost:active {
+      transform: scale(${ghostBtn.pressedScale}) !important;
+    }
+    .preview-theme-wrapper .theme-btn-ghost:focus-visible {
+      outline: 2px solid ${ghostBtn.focusRingColor};
+      outline-offset: 2px;
     }
     /* Global Inputs Design Tokens (synced from Buttons & Inputs -> Inputs tab) */
     ${(() => {
@@ -579,9 +652,9 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
           ? `border: none; border-bottom: ${Math.max(1, inp.borderWidth)}px solid ${inp.borderColor}; border-radius: 0px;`
           : `border: ${inp.borderWidth}px solid ${inp.borderColor}; border-radius: ${inp.borderRadius}px;`;
       return `
-    .preview-theme-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
-    .preview-theme-wrapper select,
-    .preview-theme-wrapper textarea {
+    .preview-theme-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([data-bb-input-raw]),
+    .preview-theme-wrapper select:not([data-bb-input-raw]),
+    .preview-theme-wrapper textarea:not([data-bb-input-raw]) {
       background-color: ${inp.bg};
       color: ${inp.text};
       ${borderRule}
@@ -591,13 +664,13 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       box-shadow: ${baseShadow};
       transition: border-color 0.14s ease, box-shadow 0.14s ease;
     }
-    .preview-theme-wrapper input::placeholder,
-    .preview-theme-wrapper textarea::placeholder {
+    .preview-theme-wrapper input:not([data-bb-input-raw])::placeholder,
+    .preview-theme-wrapper textarea:not([data-bb-input-raw])::placeholder {
       color: ${inp.placeholder};
     }
-    .preview-theme-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):focus,
-    .preview-theme-wrapper select:focus,
-    .preview-theme-wrapper textarea:focus {
+    .preview-theme-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([data-bb-input-raw]):focus,
+    .preview-theme-wrapper select:not([data-bb-input-raw]):focus,
+    .preview-theme-wrapper textarea:not([data-bb-input-raw]):focus {
       outline: none;
       border-color: ${inp.focusBorderColor};
       box-shadow: ${inp.focusRingWidth > 0 ? `0 0 0 ${inp.focusRingWidth}px ${inp.focusRingColor}` : baseShadow};
@@ -605,20 +678,275 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
     })()}
     /* Universal interactive button & link hover polish across storefront preview */
     .preview-theme-wrapper button {
-      transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, filter 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+      transition: transform var(--theme-motion-duration) var(--theme-motion-ease), box-shadow var(--theme-motion-duration) var(--theme-motion-ease), opacity var(--theme-motion-duration) var(--theme-motion-ease), filter var(--theme-motion-duration) var(--theme-motion-ease), background-color var(--theme-motion-duration) var(--theme-motion-ease), color var(--theme-motion-duration) var(--theme-motion-ease);
     }
-    .preview-theme-wrapper button:not(:disabled):not(.theme-btn-primary):not(.theme-btn-secondary):not(.theme-btn-ghost):hover {
+    .preview-theme-wrapper button:not(:disabled):not(.theme-btn-primary):not(.theme-btn-secondary):not(.theme-btn-ghost):not(.bb-mob-nav-btn):hover {
       filter: brightness(0.95);
     }
     .preview-theme-wrapper a {
-      transition: opacity 0.16s ease, color 0.16s ease;
+      transition: opacity var(--theme-motion-duration) var(--theme-motion-ease), color var(--theme-motion-duration) var(--theme-motion-ease);
     }
     .preview-theme-wrapper a:hover {
       opacity: 0.85;
     }
-  `, [p, t, b, e, stylesObj, safeTheme, defaultTheme, customColorVars, btnSizing, btnShadowCss, primaryComputedBg, primaryComputedText, primaryComputedBorder]);
 
+    /* ── Global Effects & Surface Tokens (wired from /editor/design → Effects & Motion) ── */
+    ${(() => {
+      const sp = e.shadowPreset ?? inferShadowPreset(e.shadow || safeTheme.ui?.shadow);
+      const isGlass = (e.surfaceStyle ?? (safeTheme.ui?.glassmorphism ? 'glass' : 'elevated')) === 'glass';
+      const bw = e.cardBorderStyle === 'none'
+        ? 0
+        : e.cardBorderWidth ?? (e.surfaceStyle === 'bordered' || isGlass ? 1 : 0);
+      const bs = e.cardBorderStyle === 'none' ? 'none' : (e.cardBorderStyle || 'solid');
+      const bc = e.cardBorderColor || 'var(--theme-border-border, #e2e8f0)';
+      const cardBorderCss = bw > 0 && bs !== 'none' ? `${bw}px ${bs} ${bc}` : 'none';
+      const cardHoverTransform =
+        e.hoverBehavior === 'lift'
+          ? 'translateY(-4px)'
+          : e.hoverBehavior === 'scale'
+            ? 'scale(1.025)'
+            : 'none';
+      const cardHoverShadow =
+        e.hoverBehavior === 'glow'
+          ? `0 0 0 3px color-mix(in srgb, ${p.brand?.primary || '#2563eb'} 28%, transparent), 0 10px 24px -6px rgba(15, 23, 42, 0.14)`
+          : e.hoverBehavior === 'lift'
+            ? '0 18px 34px -8px rgba(15, 23, 42, 0.18), 0 6px 14px -4px rgba(15, 23, 42, 0.08)'
+            : sp === 'pop'
+              ? '7px 7px 0px rgba(15, 23, 42, 0.9)'
+              : 'var(--theme-shadow)';
+      const imgHoverRule =
+        e.imageHoverEffect === 'none'
+          ? 'none'
+          : e.imageHoverEffect === 'brighten'
+            ? 'filter: brightness(1.09);'
+            : e.imageHoverEffect === 'lift'
+              ? 'transform: translateY(-4px);'
+              : 'transform: scale(1.06);';
+      const overlayAlpha = (e.imageOverlayOpacity ?? 0) / 100;
+      const revealStyle = e.scrollRevealStyle ?? (safeTheme.animation?.enableScrollReveal === false ? 'none' : 'slide-up');
+      const revealEnabled = safeTheme.animation?.enableScrollReveal !== false && revealStyle !== 'none';
+      const revealKeyframes =
+        revealStyle === 'fade'
+          ? 'bbStoreRevealFade'
+          : revealStyle === 'zoom'
+            ? 'bbStoreRevealZoom'
+            : revealStyle === 'blur-in'
+              ? 'bbStoreRevealBlur'
+              : 'bbStoreRevealSlideUp';
+      const revealDist = e.scrollRevealDistance ?? 22;
+      const revealDur = e.scrollRevealDuration ?? 520;
+      const revealStagger = e.scrollRevealStagger ?? 70;
+      const easeBezier = EASING_PRESET_MAP[e.easingPreset || 'smooth']?.bezier || EASING_PRESET_MAP.smooth.bezier;
+      const reducedMotion = e.respectReducedMotion !== false;
+
+      return `
+    .preview-theme-wrapper .bb-surface-card {
+      border-radius: min(28px, var(--theme-card-radius)) !important;
+      box-shadow: var(--theme-shadow);
+      border: ${cardBorderCss === 'none' ? '1px solid transparent' : cardBorderCss} !important;
+      ${isGlass ? `
+      background-color: rgba(255, 255, 255, ${(e.glassOpacity ?? 78) / 100}) !important;
+      backdrop-filter: blur(${e.glassBlur ?? 14}px);
+      -webkit-backdrop-filter: blur(${e.glassBlur ?? 14}px);` : ''}
+      transition: transform var(--theme-motion-duration) var(--theme-motion-ease), box-shadow var(--theme-motion-duration) var(--theme-motion-ease), border-color var(--theme-motion-duration) var(--theme-motion-ease), background-color var(--theme-motion-duration) var(--theme-motion-ease);
+    }
+    .preview-theme-wrapper .bb-surface-card:hover {
+      ${cardHoverTransform !== 'none' ? `transform: ${cardHoverTransform};` : ''}
+      box-shadow: ${cardHoverShadow};
+      ${e.hoverBehavior === 'border' ? `border-color: var(--theme-brand-primary, #2563eb) !important;` : ''}
+    }
+    .preview-theme-wrapper .bb-media-frame {
+      position: relative;
+      overflow: hidden !important;
+      border-radius: min(28px, var(--theme-media-radius)) !important;
+    }
+    .preview-theme-wrapper .bb-media-frame img {
+      transition: transform var(--theme-motion-duration) var(--theme-motion-ease), filter var(--theme-motion-duration) var(--theme-motion-ease);
+    }
+    .preview-theme-wrapper .bb-media-frame:hover img,
+    .preview-theme-wrapper .bb-surface-card:hover .bb-media-frame img {
+      ${imgHoverRule === 'none' ? '' : imgHoverRule}
+    }
+    ${overlayAlpha > 0 ? `
+    .preview-theme-wrapper .bb-media-frame::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-color: rgba(15, 23, 42, ${overlayAlpha});
+      opacity: 0;
+      transition: opacity var(--theme-motion-duration) var(--theme-motion-ease);
+    }
+    .preview-theme-wrapper .bb-media-frame:hover::after,
+    .preview-theme-wrapper .bb-surface-card:hover .bb-media-frame::after {
+      opacity: 1;
+    }` : ''}
+    .preview-theme-wrapper .bb-badge {
+      border-radius: var(--theme-badge-radius) !important;
+    }
+    @keyframes bbStoreRevealFade {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes bbStoreRevealSlideUp {
+      from { opacity: 0; transform: translateY(${revealDist}px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes bbStoreRevealZoom {
+      from { opacity: 0; transform: scale(0.95); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes bbStoreRevealBlur {
+      from { opacity: 0; filter: blur(6px); transform: translateY(${Math.round(revealDist * 0.45)}px); }
+      to { opacity: 1; filter: blur(0); transform: translateY(0); }
+    }
+    ${revealEnabled ? `
+    .preview-theme-wrapper section.bb-reveal-active {
+      animation: ${revealKeyframes} ${revealDur}ms ${easeBezier} both;
+    }
+    .preview-theme-wrapper section.bb-reveal-active .bb-surface-card:nth-child(2) {
+      animation: ${revealKeyframes} ${revealDur}ms ${easeBezier} ${revealStagger}ms both;
+    }
+    .preview-theme-wrapper section.bb-reveal-active .bb-surface-card:nth-child(3) {
+      animation: ${revealKeyframes} ${revealDur}ms ${easeBezier} ${revealStagger * 2}ms both;
+    }
+    .preview-theme-wrapper section.bb-reveal-active .bb-surface-card:nth-child(4) {
+      animation: ${revealKeyframes} ${revealDur}ms ${easeBezier} ${revealStagger * 3}ms both;
+    }` : ''}
+    ${reducedMotion ? `
+    @media (prefers-reduced-motion: reduce) {
+      .preview-theme-wrapper *,
+      .preview-theme-wrapper *::before,
+      .preview-theme-wrapper *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .preview-theme-wrapper .bb-surface-card:hover,
+      .preview-theme-wrapper .bb-media-frame:hover img {
+        transform: none !important;
+      }
+    }` : ''}
+    ${getEffectsOverrideCss('.preview-theme-wrapper')}`;
+    })()}
+  `, [p, t, b, e, stylesObj, safeTheme, defaultTheme, customColorVars, primaryBtn, secondaryBtn, ghostBtn]);
+
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [scrollPercent, setScrollPercent] = useState(0);
+  const [navScrollState, setNavScrollState] = useState<'visible' | 'hidden' | 'dimmed'>('visible');
+  const [activeBottomTabIdx, setActiveBottomTabIdx] = useState(0);
+  const lastScrollTopRef = useRef(0);
+
+  const navScrollMode: 'always' | 'hide-on-scroll' | 'dim-on-scroll' | 'reveal-on-scroll' =
+    (settings as any).bottomNavScrollMode || ((settings as any).bottomNavHideOnScroll ? 'hide-on-scroll' : 'always');
+  const navScrollSensitivity = (settings as any).bottomNavScrollSensitivity || 'balanced';
+  const navScrollThreshold = Number((settings as any).bottomNavScrollThreshold ?? 80);
+  const navShowAtBottom = (settings as any).bottomNavShowAtBottom !== false;
+  const navShowOnTablet = Boolean((settings as any).bottomNavShowOnTablet);
+  const navTapScrollToTop = (settings as any).bottomNavTapScrollToTop !== false;
+
+  // Real-time 60fps scroll progress & bottom bar scroll behavior tracker
+  useEffect(() => {
+    const scrollContainer =
+      (wrapperRef.current?.closest('[data-preview-scroll-container="true"]') as HTMLElement | null) ||
+      (document.querySelector('[data-preview-scroll-container="true"]') as HTMLElement | null);
+    const deltaThreshold =
+      navScrollSensitivity === 'responsive' ? 3 : navScrollSensitivity === 'gentle' ? 20 : 9;
+    let rafId = 0;
+    const computeProgress = (isInitial = false) => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const useContainer = Boolean(scrollContainer && scrollContainer.scrollHeight > scrollContainer.clientHeight + 4);
+        const currentTop = useContainer ? scrollContainer!.scrollTop : window.scrollY;
+        const maxScroll = useContainer
+          ? Math.max(1, scrollContainer!.scrollHeight - scrollContainer!.clientHeight)
+          : Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        setScrollPercent(Math.max(0, Math.min(100, (currentTop / maxScroll) * 100)));
+
+        const nearBottom = maxScroll - currentTop <= 48;
+        if (navScrollMode === 'always') {
+          setNavScrollState('visible');
+        } else if (navScrollMode === 'reveal-on-scroll') {
+          setNavScrollState(currentTop >= navScrollThreshold ? 'visible' : 'hidden');
+        } else if (navShowAtBottom && nearBottom) {
+          setNavScrollState('visible');
+        } else if (!isInitial) {
+          const delta = currentTop - lastScrollTopRef.current;
+          if (currentTop > navScrollThreshold && delta > deltaThreshold) {
+            setNavScrollState(navScrollMode === 'dim-on-scroll' ? 'dimmed' : 'hidden');
+          } else if (delta < -deltaThreshold || currentTop <= Math.max(24, navScrollThreshold * 0.4)) {
+            setNavScrollState('visible');
+          }
+        }
+        lastScrollTopRef.current = currentTop;
+      });
+    };
+    const onScroll = () => computeProgress(false);
+    const onResize = () => computeProgress(true);
+    computeProgress(true);
+    scrollContainer?.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      cancelAnimationFrame(rafId);
+      scrollContainer?.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [page.id, page.sections?.length, device, navScrollMode, navScrollSensitivity, navScrollThreshold, navShowAtBottom]);
+
+  // Live Scroll Reveal observer (triggers reveal animations as sections enter view & replays when settings change)
+  const sectionRevealKey = (page.sections || [])
+    .map((s: any) => `${s?.id}:${s?.props?.effectsOverride?.revealStyle || 'inherit'}`)
+    .join('|');
+  const revealStyleKey = `${safeTheme.animation?.enableScrollReveal !== false}:${e.scrollRevealStyle ?? 'slide-up'}:${e.scrollRevealDuration ?? 520}:${e.scrollRevealDistance ?? 22}:${e.scrollRevealStagger ?? 70}:${sectionRevealKey}`;
+  useEffect(() => {
+    const root = wrapperRef.current;
+    if (!root) return;
+    const targets = Array.from(root.querySelectorAll('section, [data-bb-reveal]'));
+    targets.forEach((el) => el.classList.remove('bb-reveal-active'));
+    const globalEnabled = safeTheme.animation?.enableScrollReveal !== false && (e.scrollRevealStyle ?? 'slide-up') !== 'none';
+    const eligible = targets.filter((el) => {
+      if (el.closest('[data-bb-reveal="none"]')) return false;
+      const override = el.getAttribute('data-bb-reveal');
+      if (override === 'none') return false;
+      if (override && override !== 'inherit') return true;
+      return el.tagName === 'SECTION' && globalEnabled;
+    });
+    if (eligible.length === 0) return;
+
+    if (typeof IntersectionObserver === 'undefined') {
+      eligible.forEach((el) => el.classList.add('bb-reveal-active'));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('bb-reveal-active');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.05, rootMargin: '0px 0px -20px 0px' }
+    );
+    eligible.forEach((el) => observer.observe(el));
+    const raf = requestAnimationFrame(() => {
+      eligible.forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight + 120) {
+          el.classList.add('bb-reveal-active');
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, [revealStyleKey, page.id, page.sections?.length]);
 
   const isSectionHidden = (section: any) => {
     if (!section || section.isHidden) return true;
@@ -639,22 +967,11 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
   const headerSection = (page.sections || []).find(s => s && s.type === 'Header');
   const hasHeader = !!headerSection;
   const showBottomNav = (settings as any).showBottomNav !== false;
-  const bottomNavStyle = (settings as any).bottomNavStyle || 'pill';
-  const bottomNavPosition = (settings as any).bottomNavPosition || 'floating';
-  const bottomNavActiveColor = (settings as any).bottomNavActiveColor || 'var(--theme-primary, #6366f1)';
   const showBackToTop = (settings as any).showBackToTop !== false;
   const backToTopPosition = (settings as any).backToTopPosition || 'bottom-right';
   const backToTopShape = (settings as any).backToTopShape || 'circle';
-  const bottomNavLinks = settings.bottomNavLinks || [
-    { id: 'home', icon: 'Home', text: 'Home', link: '/' },
-    { id: 'shop', icon: 'Grid', text: 'Shop', link: '/collections/all' },
-    { id: 'cart', icon: 'ShoppingCart', text: 'Cart', link: '/cart' },
-    { id: 'profile', icon: 'User', text: 'Profile', link: '/profile' }
-  ];
-
-  const IconMap: Record<string, React.FC<any>> = {
-    Home, Search, ShoppingCart, User: UserIcon, Settings, Heart, Menu, Grid, List, Check
-  };
+  const mobileBarConfig = buildMobileBottomBarConfig(settings, safeTheme);
+  const bottomNavLinks = mobileBarConfig.items;
 
   const selectedTarget = useEditorContextStore((s) => s.selectedTarget);
   const headerRows = useEditorContextStore((s) => s.headerRows);
@@ -762,6 +1079,11 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
     validSections.find((s) => !headerTypes.includes(s.type) && !footerTypes.includes(s.type))?.props?.extendBehindHeader
   );
   const isStickyHeaderEnabled = useEditorContextStore((s) => s.headerSettings?.stickyHeader !== false);
+  const announcementHeaderRow = editorHeaderRows.find((r) => r.type === 'announcement' && r.isVisible !== false);
+  const isAnnouncementSticky = Boolean(announcementHeaderRow?.layout?.sticky);
+  const stickyAnnouncementHeight = isAnnouncementSticky
+    ? Math.max(28, Number(announcementHeaderRow?.layout?.height ?? 40))
+    : 0;
   const floatingTopOffsetPx = Math.max(0, Math.min(48, Number(primaryHeaderRow?.styling?.floatingTopOffset ?? 16)));
   const isTransparentOverlayHeader =
     !isSideRailActive &&
@@ -900,13 +1222,29 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
     executeSelect();
   };
 
+  const showBottomBarOnDevice =
+    (device === 'mobile' || (device === 'tablet' && navShowOnTablet)) &&
+    showBottomNav &&
+    bottomNavLinks.length > 0;
+  const bottomBarClearancePx =
+    showBottomBarOnDevice && navScrollState !== 'hidden'
+      ? (mobileBarConfig.barHeight ?? 60) + (mobileBarConfig.position === 'floating' ? (mobileBarConfig.floatingBottomOffset ?? 12) + 12 : 12)
+      : 0;
+
   return (
     <div 
+      ref={wrapperRef}
       className={`${styles.previewPage} preview-theme-wrapper`}
+      onClickCapture={!isPages ? (ev) => {
+        const target = ev.target as HTMLElement | null;
+        if (target?.closest('a[href]')) {
+          ev.preventDefault();
+        }
+      } : undefined}
       style={{ 
         display: isSideRailActive ? 'flex' : 'block',
         minHeight: '100vh',
-        paddingBottom: (device === 'mobile' && hasHeader && showBottomNav && bottomNavLinks.length > 0) ? '80px' : '0',
+        paddingBottom: showBottomBarOnDevice && hasHeader ? `${Math.max(72, bottomBarClearancePx + 12)}px` : '0',
         fontSize: device === 'mobile' && settings.mobileFontScale ? `${(settings.mobileFontScale / 100) * (t.baseSize ?? 16)}px` : undefined,
       }}
     >
@@ -914,6 +1252,62 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       {safeTheme.customCss ? (
         <style id="custom-theme-css" dangerouslySetInnerHTML={{ __html: safeTheme.customCss }} />
       ) : null}
+
+      {/* Real Live Reading Progress Bar (Top placement — sits at true top of viewport!) */}
+      {settings.showReadingProgressBar && (settings.readingProgressPosition || 'top') === 'top' && (() => {
+        const rpHeight = Number(settings.readingProgressHeight ?? 3);
+        const rpColor = settings.readingProgressColor || p.brand?.primary || '#2563eb';
+        const rpGrad = Boolean(settings.readingProgressGradient);
+        const rpEnd = settings.readingProgressGradientEnd || p.brand?.accent || '#7c3aed';
+        const rpGlow = Boolean(settings.readingProgressGlow);
+        const rpTrack = settings.readingProgressTrack === 'transparent' ? 'transparent' : 'rgba(15, 23, 42, 0.08)';
+        const rpPercent = Math.round(scrollPercent);
+        return (
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'sticky',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: `${rpHeight}px`,
+              backgroundColor: rpTrack,
+              zIndex: 9995,
+              pointerEvents: 'none',
+              width: '100%',
+            }}
+          >
+            <div
+              style={{
+                width: `${scrollPercent}%`,
+                height: '100%',
+                background: rpGrad ? `linear-gradient(90deg, ${rpColor}, ${rpEnd})` : rpColor,
+                borderRadius: '0 999px 999px 0',
+                boxShadow: rpGlow ? `0 0 10px ${rpColor}88` : 'none',
+                transition: 'width 0.08s linear',
+              }}
+            />
+            {settings.readingProgressShowPercent && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: `${rpHeight + 6}px`,
+                  right: '12px',
+                  padding: '2px 7px',
+                  borderRadius: '999px',
+                  backgroundColor: 'rgba(15, 23, 42, 0.8)',
+                  color: '#ffffff',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {rpPercent}%
+              </span>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Docked Full-Height Side Rail Header on Left */}
       {isSideRailActive && (
@@ -1024,10 +1418,22 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
                 onClick={handleClick}
                 style={{
                   cursor: isSectionInteractive ? 'pointer' : 'default',
+                  ...(section.type === 'AnnouncementBar' && isAnnouncementSticky
+                    ? {
+                        position: 'sticky',
+                        top: 0,
+                        zIndex: 1450,
+                      }
+                    : {}),
+                  ...(section.type === 'Header' && isStickyHeaderEnabled
+                    ? {
+                        top: isAnnouncementSticky ? `${stickyAnnouncementHeight}px` : 0,
+                      }
+                    : {}),
                   ...(section.type === 'Header' && isTransparentOverlayHeader
                     ? {
                         position: isStickyHeaderEnabled ? 'sticky' : 'relative',
-                        top: 0,
+                        top: isAnnouncementSticky ? `${stickyAnnouncementHeight}px` : 0,
                         zIndex: 1400,
                         marginBottom: `-${transparentHeaderHeight}px`,
                       }
@@ -1104,10 +1510,22 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
                 onClick={isHeaderInteractive ? () => handleHeaderSectionClick(section) : undefined}
                 style={{
                   cursor: isHeaderInteractive ? 'pointer' : 'default',
+                  ...(section.type === 'AnnouncementBar' && isAnnouncementSticky
+                    ? {
+                        position: 'sticky',
+                        top: 0,
+                        zIndex: 1450,
+                      }
+                    : {}),
+                  ...(section.type === 'Header' && isStickyHeaderEnabled
+                    ? {
+                        top: isAnnouncementSticky ? `${stickyAnnouncementHeight}px` : 0,
+                      }
+                    : {}),
                   ...(section.type === 'Header' && isTransparentOverlayHeader
                     ? {
                         position: isStickyHeaderEnabled ? 'sticky' : 'relative',
-                        top: 0,
+                        top: isAnnouncementSticky ? `${stickyAnnouncementHeight}px` : 0,
                         zIndex: 1400,
                         marginBottom: `-${transparentHeaderHeight}px`,
                       }
@@ -1168,6 +1586,7 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
                       }}
                       data-section-id={section.id}
                       data-section-type={section.type}
+                      {...getEffectsOverrideAttrs(section.props?.effectsOverride)}
                       className={isPages ? (isSelected ? `${styles.previewSectionWrapper} ${styles.activeSectionBorder}` : styles.previewSectionWrapper) : styles.previewSectionStatic}
                       onClick={isPages ? () => handleBodySectionClick(section) : undefined}
                       style={{ cursor: isPages ? 'pointer' : 'default', position: 'relative' }}
@@ -1241,107 +1660,95 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
       )}
       </div>
       
-      {device === 'mobile' && showBottomNav && bottomNavLinks && bottomNavLinks.length > 0 && (
-        <div style={{
-          position: 'fixed',
-          bottom: bottomNavPosition === 'floating' ? '12px' : 0,
-          left: bottomNavPosition === 'floating' ? '16px' : 0,
-          right: bottomNavPosition === 'floating' ? '16px' : 0,
-          backgroundColor: bottomNavStyle === 'blur' ? 'rgba(255, 255, 255, 0.88)' : (bottomNavStyle === 'minimal' ? 'transparent' : 'var(--theme-background, #ffffff)'),
-          backdropFilter: bottomNavStyle === 'blur' ? 'blur(16px)' : undefined,
-          WebkitBackdropFilter: bottomNavStyle === 'blur' ? 'blur(16px)' : undefined,
-          border: bottomNavPosition === 'floating' ? '1px solid #e2e8f0' : undefined,
-          borderTop: bottomNavPosition === 'docked' ? '1px solid #e2e8f0' : undefined,
-          borderRadius: bottomNavPosition === 'floating' ? (bottomNavStyle === 'pill' ? '999px' : '16px') : '0',
-          display: 'flex',
-          justifyContent: 'space-around',
-          alignItems: 'center',
-          padding: bottomNavPosition === 'floating' ? '10px 16px' : '12px 16px',
-          paddingBottom: bottomNavPosition === 'docked' ? 'calc(12px + env(safe-area-inset-bottom))' : '10px',
-          zIndex: 500,
-          boxShadow: bottomNavPosition === 'floating' ? '0 10px 30px rgba(0,0,0,0.12)' : '0 -4px 20px rgba(0,0,0,0.05)',
-        }}>
-          {bottomNavLinks.map((item: any, idx: number) => {
-            const Icon = (item?.icon && IconMap[item.icon]) ? IconMap[item.icon] : Home;
-            const isActive = idx === 0;
-            return (
-              <a 
-                key={item.id || item.text || Math.random()} 
-                href={item.link || '#'} 
-                onClick={(e) => e.preventDefault()}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '4px',
-                  textDecoration: 'none',
-                  color: isActive ? bottomNavActiveColor : 'var(--theme-text)',
-                  opacity: isActive ? 1 : 0.7,
-                  flex: 1,
-                  position: 'relative',
-                }}
-              >
-                <div style={{ position: 'relative' }}>
-                  <Icon size={20} />
-                  {item.badge && (
-                    <span style={{
-                      position: 'absolute',
-                      top: '-4px',
-                      right: '-8px',
-                      fontSize: '9px',
-                      fontWeight: 700,
-                      backgroundColor: '#ef4444',
-                      color: '#ffffff',
-                      borderRadius: '999px',
-                      padding: '1px 5px',
-                      lineHeight: '12px',
-                    }}>
-                      {item.badge}
-                    </span>
-                  )}
-                </div>
-                <span style={{ fontSize: '10px', fontWeight: isActive ? 700 : 500 }}>{item.text}</span>
-              </a>
-            );
-          })}
-        </div>
+      {(device === 'mobile' || (device === 'tablet' && navShowOnTablet)) && showBottomNav && bottomNavLinks.length > 0 && (
+        <MobileBottomBarPreview
+          mode="fixed"
+          activeIndex={Math.min(activeBottomTabIdx, Math.max(0, bottomNavLinks.length - 1))}
+          onSelectIndex={(idx) => {
+            if (idx === activeBottomTabIdx && navTapScrollToTop) {
+              const behavior: ScrollBehavior = (settings as any).smoothScroll !== false ? 'smooth' : 'auto';
+              const sc = wrapperRef.current?.closest('[data-preview-scroll-container="true"]') as HTMLElement | null;
+              if (sc) sc.scrollTo({ top: 0, behavior });
+              window.scrollTo({ top: 0, behavior });
+            } else {
+              setActiveBottomTabIdx(idx);
+            }
+          }}
+          scrollState={navScrollState}
+          config={mobileBarConfig}
+        />
       )}
 
-      {/* Live Back to Top Button */}
-      {showBackToTop && (
-        <button
-          type="button"
-          onClick={() => {
-            window.scrollTo({ top: 0, behavior: (settings as any).smoothScroll !== false ? 'smooth' : 'auto' });
-            // Also scroll any scrollable editor container
-            document.querySelector('.previewPage')?.parentElement?.scrollTo({ top: 0, behavior: (settings as any).smoothScroll !== false ? 'smooth' : 'auto' });
-          }}
-          style={{
-            position: 'fixed',
-            [backToTopPosition.includes('left') ? 'left' : 'right']: '24px',
-            bottom: (device === 'mobile' && showBottomNav && bottomNavLinks.length > 0) ? '88px' : '24px',
-            width: backToTopShape === 'pill' ? 'auto' : '42px',
-            height: '42px',
-            padding: backToTopShape === 'pill' ? '0 14px' : '0',
-            borderRadius: backToTopShape === 'circle' ? '50%' : (backToTopShape === 'pill' ? '999px' : '8px'),
-            backgroundColor: 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #000000))',
-            color: 'var(--theme-btn-primary-text, #ffffff)',
-            border: 'none',
-            boxShadow: '0 4px 14px rgba(0,0,0,0.18)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            cursor: 'pointer',
-            zIndex: 490,
-            transition: 'transform 0.2s ease, opacity 0.2s ease',
-          }}
-          title="Scroll to top"
-        >
-          <ArrowUp size={18} />
-          {backToTopShape === 'pill' && <span style={{ fontSize: '12px', fontWeight: 600 }}>Top</span>}
-        </button>
-      )}
+      {/* Live Back to Top Button (with solid, progress-ring, outline & glass styles) */}
+      {showBackToTop && (() => {
+        const bttStyle = (settings as any).backToTopStyle || 'solid';
+        const bttSize = (settings as any).backToTopSize || 'medium';
+        const bttDim = bttSize === 'small' ? 36 : bttSize === 'large' ? 48 : 42;
+        const bttOffset = Number((settings as any).backToTopOffset ?? 24);
+        const bttBg = (settings as any).backToTopBgColor || p.brand?.primary || '#0f172a';
+        const bttIcon = (settings as any).backToTopIconColor || p.text?.inverse || '#ffffff';
+        const bttLabel = (settings as any).backToTopLabel || 'Top';
+        const ringSize = bttDim;
+        const ringStroke = 2.5;
+        const ringR = (ringSize - ringStroke * 2) / 2;
+        const ringC = 2 * Math.PI * ringR;
+        const ringDash = ringC - (scrollPercent / 100) * ringC;
+        const isGlass = bttStyle === 'glass';
+        const isOutline = bttStyle === 'outline';
+        const isRing = bttStyle === 'progress-ring';
+
+        return (
+          <button
+            type="button"
+            onClick={() => {
+              const behavior: ScrollBehavior = (settings as any).smoothScroll !== false ? 'smooth' : 'auto';
+              const sc = document.querySelector('[data-preview-scroll-container="true"]') as HTMLElement | null;
+              if (sc) sc.scrollTo({ top: 0, behavior });
+              window.scrollTo({ top: 0, behavior });
+            }}
+            style={{
+              position: 'fixed',
+              [backToTopPosition.includes('left') ? 'left' : 'right']: `${bttOffset}px`,
+              bottom: bottomBarClearancePx > 0 ? `${bttOffset + bottomBarClearancePx}px` : `${bttOffset}px`,
+              width: backToTopShape === 'pill' ? 'auto' : `${bttDim}px`,
+              height: `${bttDim}px`,
+              padding: backToTopShape === 'pill' ? '0 14px' : '0',
+              borderRadius: backToTopShape === 'circle' || isRing ? '50%' : (backToTopShape === 'pill' ? '999px' : '10px'),
+              backgroundColor: isGlass
+                ? 'rgba(255, 255, 255, 0.82)'
+                : isOutline
+                  ? '#ffffff'
+                  : bttBg,
+              color: isGlass || isOutline ? bttBg : bttIcon,
+              border: isOutline ? `1.5px solid ${bttBg}` : isGlass ? '1px solid rgba(15, 23, 42, 0.12)' : 'none',
+              backdropFilter: isGlass ? 'blur(10px)' : undefined,
+              WebkitBackdropFilter: isGlass ? 'blur(10px)' : undefined,
+              boxShadow: '0 6px 18px rgba(15, 23, 42, 0.18)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              cursor: 'pointer',
+              zIndex: 490,
+              transition: 'transform 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease',
+            }}
+            title="Scroll to top"
+          >
+            {isRing && backToTopShape !== 'pill' && (
+              <svg
+                width={ringSize}
+                height={ringSize}
+                style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)', pointerEvents: 'none' }}
+              >
+                <circle cx={ringSize / 2} cy={ringSize / 2} r={ringR} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth={ringStroke} />
+                <circle cx={ringSize / 2} cy={ringSize / 2} r={ringR} fill="none" stroke={bttIcon} strokeWidth={ringStroke} strokeDasharray={ringC} strokeDashoffset={ringDash} strokeLinecap="round" />
+              </svg>
+            )}
+            <ArrowUp size={bttSize === 'small' ? 15 : bttSize === 'large' ? 20 : 18} />
+            {backToTopShape === 'pill' && <span style={{ fontSize: '12px', fontWeight: 700 }}>{bttLabel}</span>}
+          </button>
+        );
+      })()}
 
       {/* Live Floating WhatsApp Button with Exact Official Icon and Variants */}
       {(() => {
@@ -1361,8 +1768,8 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
               [whatsappPosition === 'left' ? 'left' : 'right']: `${whatsappOffset}px`,
               [whatsappVertical === 'middle' ? 'top' : 'bottom']: whatsappVertical === 'middle'
                 ? '50%'
-                : (device === 'mobile' && showBottomNav && bottomNavLinks.length > 0)
-                  ? `${whatsappOffset + 64}px`
+                : bottomBarClearancePx > 0
+                  ? `${whatsappOffset + bottomBarClearancePx}px`
                   : `${whatsappOffset}px`,
               transform: whatsappVertical === 'middle' ? 'translateY(-50%)' : 'none',
               zIndex: 495,
@@ -1486,113 +1893,95 @@ export const PageRenderer: React.FC<PageRendererProps> = ({ page, overrideDevice
           from { opacity: 0; transform: scale(0.95) translateY(4px); }
           to { opacity: 1; transform: scale(1) translateY(0); }
         }
-        ${settings.scrollbarPreset && settings.scrollbarPreset !== 'default' ? `
-        [data-preview-scroll-container="true"]::-webkit-scrollbar {
-          width: ${settings.scrollbarPreset === 'hidden' ? 0 : (settings.scrollbarWidth ?? 6)}px;
-          height: ${settings.scrollbarPreset === 'hidden' ? 0 : (settings.scrollbarWidth ?? 6)}px;
-        }
-        [data-preview-scroll-container="true"]::-webkit-scrollbar-track {
-          background: ${settings.scrollbarTrackColor || 'rgba(0,0,0,0.04)'};
-        }
-        [data-preview-scroll-container="true"]::-webkit-scrollbar-thumb {
-          background: ${settings.scrollbarThumbColor || p.brand?.primary || '#2563eb'};
-          border-radius: ${settings.scrollbarRadius ?? 999}px;
-        }
-        ` : ''}
+        ${(() => {
+          const rawW = parseInt(String(settings.scrollbarWidth ?? 6), 10);
+          const sbWidth = settings.scrollbarPreset === 'hidden' ? 0 : (Number.isFinite(rawW) ? rawW : 6);
+          const rawR = parseInt(String(settings.scrollbarRadius ?? 999), 10);
+          const sbRadius = Number.isFinite(rawR) ? rawR : 999;
+          const sbThumb = settings.scrollbarThumbColor || p.brand?.primary || '#94a3b8';
+          const sbHover = settings.scrollbarHoverColor || p.brand?.primary || '#475569';
+          const sbTrack = settings.scrollbarTrackColor || 'transparent';
+          const smoothCss = settings.smoothScroll !== false ? 'smooth' : 'auto';
+          const customScrollbar = settings.scrollbarPreset && settings.scrollbarPreset !== 'default';
+          return `
+            [data-preview-scroll-container="true"] {
+              scroll-behavior: ${smoothCss} !important;
+              ${customScrollbar ? (settings.scrollbarPreset === 'hidden'
+                ? 'scrollbar-width: none; -ms-overflow-style: none;'
+                : `scrollbar-width: ${sbWidth <= 6 ? 'thin' : 'auto'}; scrollbar-color: ${sbThumb} ${sbTrack};`) : ''}
+            }
+            ${customScrollbar ? `
+            [data-preview-scroll-container="true"]::-webkit-scrollbar {
+              width: ${sbWidth}px;
+              height: ${sbWidth}px;
+              ${settings.scrollbarPreset === 'hidden' ? 'display: none;' : ''}
+            }
+            [data-preview-scroll-container="true"]::-webkit-scrollbar-track {
+              background: ${sbTrack};
+            }
+            [data-preview-scroll-container="true"]::-webkit-scrollbar-thumb {
+              background: ${sbThumb};
+              border-radius: ${sbRadius}px;
+            }
+            [data-preview-scroll-container="true"]::-webkit-scrollbar-thumb:hover {
+              background: ${sbHover};
+            }` : ''}
+          `;
+        })()}
       `}</style>
 
-      {/* Live Reading Progress Bar */}
-      {settings.showReadingProgressBar && (
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'sticky',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: '3px',
-            backgroundColor: 'rgba(15, 23, 42, 0.08)',
-            zIndex: 9990,
-            pointerEvents: 'none',
-          }}
-        >
+      {/* Bottom Reading Progress Bar (only when placement === 'bottom') */}
+      {settings.showReadingProgressBar && settings.readingProgressPosition === 'bottom' && (() => {
+        const rpHeight = Number(settings.readingProgressHeight ?? 3);
+        const rpColor = settings.readingProgressColor || p.brand?.primary || '#2563eb';
+        const rpGrad = Boolean(settings.readingProgressGradient);
+        const rpEnd = settings.readingProgressGradientEnd || p.brand?.accent || '#7c3aed';
+        const rpGlow = Boolean(settings.readingProgressGlow);
+        const rpTrack = settings.readingProgressTrack === 'transparent' ? 'transparent' : 'rgba(15, 23, 42, 0.08)';
+        return (
           <div
+            aria-hidden="true"
             style={{
-              width: '38%',
-              height: '100%',
-              backgroundColor: p.brand?.primary || '#2563eb',
-              borderRadius: '0 2px 2px 0',
-              transition: 'width 0.2s ease',
-            }}
-          />
-        </div>
-      )}
-
-      {/* Live PWA Install Banner Preview */}
-      {settings.appInstallBanner && device === 'mobile' && (
-        <div
-          style={{
-            position: 'sticky',
-            bottom: showBottomNav ? '72px' : '12px',
-            margin: '0 12px 12px',
-            padding: '10px 12px',
-            borderRadius: settings.pwaBannerStyle === 'minimal' ? '8px' : '14px',
-            backgroundColor: settings.pwaBgColor || '#0f172a',
-            color: '#ffffff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '10px',
-            boxShadow: '0 10px 24px rgba(15, 23, 42, 0.25)',
-            zIndex: 9900,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-            <div
-              style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '9px',
-                backgroundColor: settings.pwaThemeColor || p.brand?.primary || '#2563eb',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontWeight: 800,
-                fontSize: '14px',
-                flexShrink: 0,
-                overflow: 'hidden',
-              }}
-            >
-              {settings.pwaIconUrl ? (
-                <img src={settings.pwaIconUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                String(settings.pwaShortName || settings.pwaAppName || settings.storeName || 'S').charAt(0).toUpperCase()
-              )}
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '12.5px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {settings.pwaAppName || settings.storeName || 'Install App'}
-              </div>
-              <div style={{ fontSize: '10.5px', opacity: 0.78 }}>
-                Add to home screen
-              </div>
-            </div>
-          </div>
-          <span
-            style={{
-              padding: '6px 12px',
-              borderRadius: '7px',
-              backgroundColor: settings.pwaThemeColor || p.brand?.primary || '#2563eb',
-              color: '#ffffff',
-              fontSize: '11.5px',
-              fontWeight: 700,
-              flexShrink: 0,
+              position: 'sticky',
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: `${rpHeight}px`,
+              backgroundColor: rpTrack,
+              zIndex: 9995,
+              pointerEvents: 'none',
+              width: '100%',
             }}
           >
-            {settings.pwaBannerCta || 'Install'}
-          </span>
-        </div>
-      )}
+            <div
+              style={{
+                width: `${scrollPercent}%`,
+                height: '100%',
+                background: rpGrad ? `linear-gradient(90deg, ${rpColor}, ${rpEnd})` : rpColor,
+                borderRadius: '0 999px 999px 0',
+                boxShadow: rpGlow ? `0 0 10px ${rpColor}88` : 'none',
+                transition: 'width 0.08s linear',
+              }}
+            />
+          </div>
+        );
+      })()}
+
+      {/* Live PWA Install Banner Preview (defaults OFF; auto-contrast & shared renderer) */}
+      {(() => {
+        const pwaCfg = buildPwaConfig(settings, safeTheme);
+        if (!pwaCfg.enabled) return null;
+        const showOnDevice = device === 'mobile' || (device === 'tablet' && pwaCfg.showOnTablet);
+        if (!showOnDevice) return null;
+        const bottomClearance = bottomBarClearancePx > 0 ? bottomBarClearancePx : 12;
+        return (
+          <PwaInstallBanner
+            config={pwaCfg}
+            mode="overlay"
+            bottomOffset={bottomClearance}
+          />
+        );
+      })()}
     </div>
   );
 };

@@ -68,7 +68,7 @@ const PricingTableSection: React.FC<{ props: Record<string, any> }> = ({ props }
         <div style={{
           display: 'grid',
           gridTemplateColumns: `repeat(${isMobile ? 1 : (isTablet ? 2 : Math.min(plans.length, 3))}, 1fr)`,
-          gap: '24px',
+          gap: 'var(--theme-grid-gap, 24px)',
           maxWidth: '1100px',
           margin: '0 auto',
         }}>
@@ -80,7 +80,7 @@ const PricingTableSection: React.FC<{ props: Record<string, any> }> = ({ props }
             const currentPriceColor = isHl ? 'var(--theme-text-inverse, #ffffff)' : priceColor;
 
             return (
-              <div key={i} style={{
+              <div key={i} className="bb-surface-card" style={{
                 borderRadius: '20px',
                 border: isHl ? `2px solid ${highlightedBg}` : `1px solid ${borderColor}`,
                 padding: '40px 32px',

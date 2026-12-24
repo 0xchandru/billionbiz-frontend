@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   ShoppingCart, ShoppingBag, ShoppingBasket, Wallet, Zap, CreditCard, ArrowRight, Check, Heart,
   Bookmark, Star, Sparkles, Gift, Truck, ShieldCheck, Share2, Plus, Lock,
@@ -6,8 +6,9 @@ import {
   MessageCircle, Compass, ExternalLink, Download, Play, Eye, Layers,
   HelpCircle, ThumbsUp, Crown, Percent, CheckCircle2, UploadCloud, Search, ScanSearch, ZoomIn, X,
   AlignLeft, AlignCenter, AlignRight, User, CircleUser, UserRound, UserCheck, Users, UserCog,
-  Menu, AlignJustify, LayoutGrid, PanelLeft, List,
+  Menu, AlignJustify, LayoutGrid, PanelLeft, List, Home, Bell, Settings, Store, MapPin,
 } from 'lucide-react';
+import { FloatingIconPicker } from './FloatingIconPicker';
 
 export type IconPickerContext = 'all' | 'cart' | 'account' | 'wishlist' | 'search' | 'menu';
 
@@ -20,6 +21,8 @@ export interface IconOptionEntry {
 }
 
 export const PLATFORM_ICON_LIBRARY: IconOptionEntry[] = [
+  { id: 'home', label: 'Home', category: 'Actions', icon: Home },
+  { id: 'store', label: 'Storefront', category: 'Commerce', contexts: ['cart'], icon: Store },
   { id: 'shopping-cart', label: 'Cart Classic', category: 'Commerce', contexts: ['cart'], icon: ShoppingCart },
   { id: 'shopping-bag', label: 'Shopping Bag', category: 'Commerce', contexts: ['cart'], icon: ShoppingBag },
   { id: 'shopping-basket', label: 'Market Basket', category: 'Commerce', contexts: ['cart'], icon: ShoppingBasket },
@@ -69,6 +72,9 @@ export const PLATFORM_ICON_LIBRARY: IconOptionEntry[] = [
   { id: 'clock', label: 'Fast Timer', category: 'Trust', icon: Clock },
   { id: 'globe', label: 'Worldwide', category: 'Trust', icon: Globe },
   { id: 'layers', label: 'Layers', category: 'Trust', icon: Layers },
+  { id: 'bell', label: 'Alerts Bell', category: 'Communication', icon: Bell },
+  { id: 'settings', label: 'Settings', category: 'Actions', icon: Settings },
+  { id: 'map-pin', label: 'Location Pin', category: 'Communication', icon: MapPin },
   { id: 'phone', label: 'Phone', category: 'Communication', icon: Phone },
   { id: 'mail', label: 'Email', category: 'Communication', icon: Mail },
   { id: 'message-circle', label: 'Chat', category: 'Communication', icon: MessageCircle },
@@ -77,6 +83,17 @@ export const PLATFORM_ICON_LIBRARY: IconOptionEntry[] = [
 ];
 
 const ICON_ALIASES: Record<string, string> = {
+  Home: 'home',
+  Store: 'store',
+  Bell: 'bell',
+  Grid: 'layout-grid',
+  Menu: 'menu',
+  Search: 'search',
+  User: 'user',
+  Tag: 'tag',
+  MessageCircle: 'message-circle',
+  Settings: 'settings',
+  MapPin: 'map-pin',
   ShoppingCart: 'shopping-cart',
   ShoppingBag: 'shopping-bag',
   Zap: 'zap',
@@ -106,8 +123,9 @@ export const RenderedPlatformIcon: React.FC<{
   customIconUrl?: string;
   size?: number;
   color?: string;
+  strokeWidth?: number;
   style?: React.CSSProperties;
-}> = ({ iconType = 'shopping-bag', customIconUrl, size = 16, color, style }) => {
+}> = ({ iconType = 'shopping-bag', customIconUrl, size = 16, color, strokeWidth, style }) => {
   if (customIconUrl) {
     return (
       <img
@@ -128,13 +146,15 @@ export const RenderedPlatformIcon: React.FC<{
   const normalizedId = ICON_ALIASES[iconType] || iconType?.toLowerCase() || 'shopping-bag';
   const entry = PLATFORM_ICON_LIBRARY.find((item) => item.id === normalizedId) || PLATFORM_ICON_LIBRARY[1];
   const IconComp = entry.icon;
-  return <IconComp size={size} color={color} style={{ flexShrink: 0, ...style }} />;
+  return <IconComp size={size} color={color} strokeWidth={strokeWidth} style={{ flexShrink: 0, ...style }} />;
 };
 
 interface IconPickerControlProps {
   value: IconConfigValue;
   onChange: (updates: Partial<IconConfigValue>) => void;
   showAlignmentControls?: boolean;
+  showPositionControls?: boolean;
+  showSizeControls?: boolean;
   showToggle?: boolean;
   label?: string;
   iconContext?: IconPickerContext;
@@ -144,13 +164,15 @@ export const IconPickerControl: React.FC<IconPickerControlProps> = ({
   value,
   onChange,
   showAlignmentControls = true,
+  showPositionControls = true,
+  showSizeControls = true,
   showToggle = true,
   label = 'Icon Customization',
   iconContext = 'all',
 }) => {
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
-  const [search, setSearch] = useState('');
   const [uploadError, setUploadError] = useState('');
+  const libraryBtnRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const showIcon = value.showIcon !== false;
@@ -160,18 +182,6 @@ export const IconPickerControl: React.FC<IconPickerControlProps> = ({
   const iconSize = value.iconSize ?? 16;
   const iconGap = value.iconGap ?? 8;
   const iconAlign = value.iconAlign || 'center';
-
-  const filteredIcons = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const contextual =
-      iconContext === 'all'
-        ? PLATFORM_ICON_LIBRARY
-        : PLATFORM_ICON_LIBRARY.filter((i) => i.contexts?.includes(iconContext));
-    if (!q) return contextual;
-    return contextual.filter(
-      (i) => i.label.toLowerCase().includes(q) || i.category.toLowerCase().includes(q) || i.id.includes(q)
-    );
-  }, [search, iconContext]);
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -243,8 +253,9 @@ export const IconPickerControl: React.FC<IconPickerControlProps> = ({
             </div>
 
             <button
+              ref={libraryBtnRef}
               type="button"
-              onClick={() => setIsLibraryOpen((prev) => !prev)}
+              onClick={() => setIsLibraryOpen(true)}
               style={{
                 flex: 1,
                 padding: '7px 10px',
@@ -257,7 +268,7 @@ export const IconPickerControl: React.FC<IconPickerControlProps> = ({
                 cursor: 'pointer',
               }}
             >
-              {isLibraryOpen ? 'Close Icon Library' : 'Choose from Library'}
+              Choose Icon
             </button>
 
             <input
@@ -312,137 +323,86 @@ export const IconPickerControl: React.FC<IconPickerControlProps> = ({
             <span style={{ fontSize: '11px', color: '#dc2626', fontWeight: 500 }}>{uploadError}</span>
           )}
 
-          {/* Expandable Icon Library Grid */}
+          {/* Universal Floating Icon Picker Portal */}
           {isLibraryOpen && (
-            <div style={{
-              backgroundColor: '#ffffff',
-              border: '1px solid #cbd5e1',
-              borderRadius: '9px',
-              padding: '8px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '8px',
-            }}>
-              <div style={{ position: 'relative' }}>
-                <Search size={12} color="#94a3b8" style={{ position: 'absolute', left: '8px', top: '50%', transform: 'translateY(-50%)' }} />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search icons..."
-                  style={{
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    padding: '5px 8px 5px 26px',
-                    fontSize: '11.5px',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '6px',
-                  }}
-                />
-              </div>
+            <FloatingIconPicker
+              anchorEl={libraryBtnRef.current}
+              selectedIconId={iconType}
+              customIconUrl={customIconUrl}
+              iconContext={iconContext}
+              title={label}
+              onSelect={(updates) => onChange(updates)}
+              onClose={() => setIsLibraryOpen(false)}
+            />
+          )}
 
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(6, 1fr)',
-                gap: '4px',
-                maxHeight: '160px',
-                overflowY: 'auto',
-              }}>
-                {filteredIcons.map((item) => {
-                  const IconComp = item.icon;
-                  const active = !customIconUrl && iconType === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      title={item.label}
-                      onClick={() => {
-                        onChange({ iconType: item.id, customIconUrl: '', showIcon: true });
-                        setIsLibraryOpen(false);
-                      }}
-                      style={{
-                        height: '34px',
-                        borderRadius: '6px',
-                        border: active ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                        backgroundColor: active ? '#eff6ff' : '#ffffff',
-                        color: active ? '#1d4ed8' : '#334155',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <IconComp size={15} />
-                    </button>
-                  );
-                })}
+          {/* Position */}
+          {showPositionControls && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 600, color: '#475569' }}>Icon Position</span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px' }}>
+                {([
+                  { id: 'left', label: 'Left' },
+                  { id: 'right', label: 'Right' },
+                  { id: 'top', label: 'Top' },
+                  { id: 'icon-only', label: 'Only' },
+                ] as const).map((pos) => (
+                  <button
+                    key={pos.id}
+                    type="button"
+                    onClick={() => onChange({ iconPosition: pos.id })}
+                    style={{
+                      padding: '5px 4px',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      borderRadius: '6px',
+                      border: iconPosition === pos.id ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                      backgroundColor: iconPosition === pos.id ? '#eff6ff' : '#ffffff',
+                      color: iconPosition === pos.id ? '#1d4ed8' : '#334155',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {pos.label}
+                  </button>
+                ))}
               </div>
             </div>
           )}
 
-          {/* Position */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 600, color: '#475569' }}>Icon Position</span>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px' }}>
-              {([
-                { id: 'left', label: 'Left' },
-                { id: 'right', label: 'Right' },
-                { id: 'top', label: 'Top' },
-                { id: 'icon-only', label: 'Only' },
-              ] as const).map((pos) => (
-                <button
-                  key={pos.id}
-                  type="button"
-                  onClick={() => onChange({ iconPosition: pos.id })}
-                  style={{
-                    padding: '5px 4px',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    borderRadius: '6px',
-                    border: iconPosition === pos.id ? '1.5px solid #0f172a' : '1px solid #cbd5e1',
-                    backgroundColor: iconPosition === pos.id ? '#0f172a' : '#ffffff',
-                    color: iconPosition === pos.id ? '#ffffff' : '#334155',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {pos.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Size & Spacing */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#475569' }}>
-                <span>Size</span>
-                <strong>{iconSize}px</strong>
+          {showSizeControls && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '10px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#475569' }}>
+                  <span>Size</span>
+                  <strong>{iconSize}px</strong>
+                </div>
+                <input
+                  type="range"
+                  min={12}
+                  max={28}
+                  value={iconSize}
+                  onChange={(e) => onChange({ iconSize: Number(e.target.value) })}
+                  style={{ width: '100%', accentColor: '#2563eb' }}
+                />
               </div>
-              <input
-                type="range"
-                min={12}
-                max={28}
-                value={iconSize}
-                onChange={(e) => onChange({ iconSize: Number(e.target.value) })}
-                style={{ accentColor: '#2563eb' }}
-              />
-            </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#475569' }}>
-                <span>Spacing</span>
-                <strong>{iconGap}px</strong>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#475569' }}>
+                  <span>Spacing</span>
+                  <strong>{iconGap}px</strong>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={20}
+                  value={iconGap}
+                  onChange={(e) => onChange({ iconGap: Number(e.target.value) })}
+                  style={{ width: '100%', accentColor: '#2563eb' }}
+                />
               </div>
-              <input
-                type="range"
-                min={0}
-                max={20}
-                value={iconGap}
-                onChange={(e) => onChange({ iconGap: Number(e.target.value) })}
-                style={{ accentColor: '#2563eb' }}
-              />
             </div>
-          </div>
+          )}
 
           {/* Alignment */}
           {showAlignmentControls && (

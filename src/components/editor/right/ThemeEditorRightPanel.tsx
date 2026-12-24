@@ -15,7 +15,11 @@ import {
   type ButtonsTabId,
 } from '../theme/panels/ButtonsPanel';
 import { LayoutPanel } from '../theme/panels/LayoutPanel';
-import { EffectsPanel } from '../theme/panels/EffectsPanel';
+import {
+  EffectsPanel,
+  EffectsTabsBar,
+  type EffectsTabId,
+} from '../theme/panels/EffectsPanel';
 import { CustomCssPanel } from '../theme/panels/CustomCssPanel';
 import { DesignJsonModal } from '../theme/ui/DesignJsonModal';
 import type { DesignJsonScope } from '../theme/designJsonEngine';
@@ -38,6 +42,7 @@ const ThemeCategoryRightPanel: React.FC<{ isHidden?: boolean }> = ({ isHidden = 
   const uploadedFontCount = useSiteStore((s) => (s.theme.uploadedFonts || []).length);
   const [typographyTab, setTypographyTab] = useState<TypographyTabId>('families');
   const [buttonsTab, setButtonsTab] = useState<ButtonsTabId>('primary');
+  const [effectsTab, setEffectsTab] = useState<EffectsTabId>('surfaces');
   const [jsonModalState, setJsonModalState] = useState<{ scope: DesignJsonScope; mode: 'export' | 'import' } | null>(null);
 
   const categoryTitles: Record<ThemeCategoryType, string> = {
@@ -94,6 +99,17 @@ const ThemeCategoryRightPanel: React.FC<{ isHidden?: boolean }> = ({ isHidden = 
             }}
           />
         )}
+        {activeCategory === 'effects' && (
+          <EffectsTabsBar
+            activeTab={effectsTab}
+            onChange={(tab) => {
+              setEffectsTab(tab);
+              if (scrollRef.current) {
+                scrollRef.current.scrollTop = 0;
+              }
+            }}
+          />
+        )}
 
         <div
           ref={scrollRef}
@@ -124,7 +140,13 @@ const ThemeCategoryRightPanel: React.FC<{ isHidden?: boolean }> = ({ isHidden = 
             />
           )}
           {activeCategory === 'layout' && <LayoutPanel />}
-          {activeCategory === 'effects' && <EffectsPanel />}
+          {activeCategory === 'effects' && (
+            <EffectsPanel
+              activeTab={effectsTab}
+              onTabChange={setEffectsTab}
+              hideTabs
+            />
+          )}
           {activeCategory === 'custom-css' && <CustomCssPanel />}
         </div>
 

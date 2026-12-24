@@ -24,7 +24,7 @@ export const FooterAppSection: React.FC<FooterAppSectionProps> = ({
   props = {},
   device = 'desktop',
   isEditorInteractive = false,
-  useEditorModel = true,
+  useEditorModel: _useEditorModel = true,
 }) => {
   const store = useEditorContextStore();
   const { selectedTarget, selectTarget } = store;
@@ -57,7 +57,7 @@ export const FooterAppSection: React.FC<FooterAppSectionProps> = ({
     (selectedTarget.rowId === activeRow?.id || selectedTarget.rowId === 'row-app');
 
   const handleRowClick = (e: React.MouseEvent) => {
-    if (!isEditorInteractive && !useEditorModel) return;
+    if (!isEditorInteractive) return;
     e.stopPropagation();
 
     const executeSelect = () => {

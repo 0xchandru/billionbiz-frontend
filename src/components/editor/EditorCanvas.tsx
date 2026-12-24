@@ -3,7 +3,7 @@ import { useLandingEditorStore } from '../../store/landingEditorStore';
 import { useSiteStore } from '../../store/siteStore';
 import { PageRenderer } from './PageRenderer';
 import { AddSectionWidget } from './AddSectionWidget';
-import { StorefrontSkeletonPreview } from './ui/StorefrontSkeletonPreview';
+import { PageLoaderRenderer } from './ui/PageLoaderRenderer';
 import styles from '../../pages/editor/EditorLayout.module.css';
 
 const SettingsRenderer = lazy(() => import('./SettingsRenderer').then(m => ({ default: m.SettingsRenderer })));
@@ -169,166 +169,18 @@ export const EditorCanvas: React.FC = () => {
                         boxShadow: isEdgeToEdge ? 'none' : undefined,
                      }}
                   >
-               {((activePanel === 'design' || activePanel === 'design-experience') && designSection === 'loader' && (settings.loaderStyle || 'skeleton') === 'skeleton') ? (
-                  <div
-                     style={{
-                        minHeight: '100%',
-                        width: '100%',
-                        backgroundColor: settings.loaderBg === 'solid' ? (settings.loaderCustomBg || '#ffffff') : '#ffffff',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        boxSizing: 'border-box',
-                     }}
-                  >
-                     <StorefrontSkeletonPreview
-                        layout={settings.skeletonLayout || 'storefront'}
-                        animation={settings.skeletonAnimation || 'wave'}
-                        baseColor={settings.skeletonBaseColor || '#e2e8f0'}
-                        highlightColor={settings.skeletonHighlightColor || '#f8fafc'}
-                        radius={settings.skeletonRadius ?? 8}
-                        showHeader={settings.skeletonShowHeader !== false}
-                        speedSec={settings.loaderSpeed === 'fast' ? '0.8s' : settings.loaderSpeed === 'slow' ? '2s' : '1.3s'}
-                        fullWidth
-                     />
-                  </div>
-               ) : (
-                  <PageRenderer page={previewPage} overrideDevice={deviceType} />
-               )}
+               <PageRenderer page={previewPage} overrideDevice={deviceType} />
 
-               {/* Live Loader Animation Overlay when in Loader editor for non-skeleton loaders */}
-               {(activePanel === 'design' || activePanel === 'design-experience') && designSection === 'loader' && (settings.loaderStyle || 'skeleton') !== 'skeleton' && (
-                  <div style={{
-                     position: 'absolute',
-                     inset: 0,
-                     zIndex: 99999,
-                     display: 'flex',
-                     flexDirection: 'column',
-                     alignItems: 'center',
-                     justifyContent: 'center',
-                     backdropFilter: settings.loaderBg === 'blur' ? 'blur(12px)' : 'none',
-                     backgroundColor: settings.loaderBg === 'solid'
-                        ? (settings.loaderCustomBg || '#ffffff')
-                        : settings.loaderBg === 'transparent'
-                           ? 'transparent'
-                           : 'rgba(255, 255, 255, 0.85)',
-                     transition: 'all 0.2s ease',
-                  }}>
-                     <div style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: '16px',
-                        padding: '28px 36px',
-                        borderRadius: '16px',
-                        background: settings.loaderBg === 'transparent' ? 'rgba(255,255,255,0.92)' : 'transparent',
-                        boxShadow: settings.loaderBg === 'transparent' ? '0 10px 25px -5px rgba(0,0,0,0.1)' : 'none',
-                     }}>
-                        {settings.loaderShowLogo && (settings.loaderStyle || 'skeleton') !== 'skeleton' && (
-                           <div style={{
-                              width: settings.loaderSize === 'large' ? '54px' : settings.loaderSize === 'small' ? '34px' : '44px',
-                              height: settings.loaderSize === 'large' ? '54px' : settings.loaderSize === 'small' ? '34px' : '44px',
-                              borderRadius: '12px',
-                              background: settings.loaderColor || 'var(--theme-brand-primary, #000000)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: '#fff',
-                              fontWeight: 800,
-                              fontSize: settings.loaderSize === 'large' ? '22px' : settings.loaderSize === 'small' ? '14px' : '18px',
-                              boxShadow: '0 4px 12px rgba(0,0,0,0.18)',
-                           }}>
-                              {settings.storeName ? settings.storeName.charAt(0).toUpperCase() : 'S'}
-                           </div>
-                        )}
-
-                        {(() => {
-                           const lColor = settings.loaderColor || 'var(--theme-brand-primary, #000000)';
-                           const lDur = settings.loaderSpeed === 'fast' ? '0.5s' : settings.loaderSpeed === 'slow' ? '1.4s' : '0.85s';
-                           const lStyle = settings.loaderStyle || 'skeleton';
-                           const lPx = settings.loaderSize === 'large' ? '52px' : settings.loaderSize === 'small' ? '26px' : '38px';
-                           return (
-                              <>
-                                 {lStyle === 'skeleton' && (
-                                    <div style={{ width: deviceType === 'mobile' ? '340px' : '860px', maxWidth: '92vw' }}>
-                                       <StorefrontSkeletonPreview
-                                          layout={settings.skeletonLayout || 'storefront'}
-                                          animation={settings.skeletonAnimation || 'wave'}
-                                          baseColor={settings.skeletonBaseColor || '#e2e8f0'}
-                                          highlightColor={settings.skeletonHighlightColor || '#f8fafc'}
-                                          radius={settings.skeletonRadius ?? 8}
-                                          showHeader={settings.skeletonShowHeader !== false}
-                                          speedSec={settings.loaderSpeed === 'fast' ? '0.8s' : settings.loaderSpeed === 'slow' ? '2s' : '1.3s'}
-                                       />
-                                    </div>
-                                 )}
-                                 {lStyle === 'spinner' && (
-                                    <div style={{
-                                       width: lPx,
-                                       height: lPx,
-                                       border: '3.5px solid #e2e8f0',
-                                       borderTopColor: lColor,
-                                       borderRadius: '50%',
-                                       animation: `canvasSpin ${lDur} linear infinite`,
-                                    }} />
-                                 )}
-                                 {lStyle === 'dots' && (
-                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                       <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: lColor, animation: `canvasPulse ${lDur} infinite 0s` }} />
-                                       <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: lColor, animation: `canvasPulse ${lDur} infinite 0.2s` }} />
-                                       <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: lColor, animation: `canvasPulse ${lDur} infinite 0.4s` }} />
-                                    </div>
-                                 )}
-                                 {lStyle === 'pulse' && (
-                                    <div style={{
-                                       width: lPx,
-                                       height: lPx,
-                                       borderRadius: '50%',
-                                       background: 'transparent',
-                                       border: `2.5px solid ${lColor}`,
-                                       animation: `canvasPing ${lDur} cubic-bezier(0, 0, 0.2, 1) infinite`,
-                                    }} />
-                                 )}
-                                 {lStyle === 'progress' && (
-                                    <div style={{ width: '180px', height: `${settings.loaderProgressHeight ?? 6}px`, background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden', boxShadow: settings.loaderProgressGlow !== false ? `0 0 12px ${lColor}55` : 'none' }}>
-                                       <div style={{ width: '50%', height: '100%', background: lColor, borderRadius: '999px', animation: `canvasIndeterminate ${lDur} infinite ease-in-out` }} />
-                                    </div>
-                                 )}
-                                 {lStyle === 'bars' && (
-                                    <div style={{ display: 'flex', gap: '5px', alignItems: 'center', height: '28px' }}>
-                                       {[0, 0.15, 0.3, 0.45].map((delay, i) => (
-                                          <div key={i} style={{ width: '5px', height: '22px', borderRadius: '3px', background: lColor, animation: `canvasPulse ${lDur} infinite ${delay}s` }} />
-                                       ))}
-                                    </div>
-                                 )}
-                                 {lStyle === 'ring' && (
-                                    <div style={{
-                                       width: lPx,
-                                       height: lPx,
-                                       border: '2.5px solid rgba(148,163,184,0.25)',
-                                       borderTopColor: lColor,
-                                       borderBottomColor: lColor,
-                                       borderRadius: '50%',
-                                       animation: `canvasSpin ${lDur} linear infinite`,
-                                    }} />
-                                 )}
-                              </>
-                           );
-                        })()}
-
-                        {settings.loaderShowText !== false && (settings.loaderStyle || 'skeleton') !== 'skeleton' && (
-                           <span style={{ fontSize: '13px', color: '#475569', fontWeight: 600, letterSpacing: '0.01em' }}>
-                              {settings.loaderLoadingText || 'Loading...'}
-                           </span>
-                        )}
-                     </div>
-                     <style>{`
-                        @keyframes canvasSpin { to { transform: rotate(360deg); } }
-                        @keyframes canvasPulse { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
-                        @keyframes canvasPing { 75%, 100% { transform: scale(1.6); opacity: 0; } }
-                        @keyframes canvasIndeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(200%); } }
-                     `}</style>
-                  </div>
-               )}
+               {/* Live Page Loader Overlay (single shared renderer — matches sidebar & fullscreen) */}
+               {(activePanel === 'design' || activePanel === 'design-experience') &&
+                 designSection === 'loader' &&
+                 settings.loaderEnabled !== false && (
+                   <PageLoaderRenderer
+                     settings={settings}
+                     mode="canvas"
+                     deviceWidth={deviceType === 'mobile' ? 'mobile' : deviceType === 'tablet' ? 'tablet' : 'desktop'}
+                   />
+                 )}
             </div>
                   {/* Scoped Menubar Drawer Portal Root inside device viewport frame */}
                   <div

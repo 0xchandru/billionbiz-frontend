@@ -1,17 +1,15 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   ChevronDown,
   ChevronRight,
-  Search,
   UploadCloud,
   Trash2,
-  Check,
   Type,
   Sparkles,
   RotateCcw,
 } from 'lucide-react';
 import { useSiteStore } from '../../../../store/siteStore';
+import { FloatingFontPicker } from '../../ui/FloatingFontPicker';
 import {
   DEFAULT_TYPOGRAPHY_STYLES,
   type TypographyFontRole,
@@ -19,14 +17,11 @@ import {
   type ThemeTypography,
 } from '../themePresets';
 import {
-  GOOGLE_FONT_CATALOG,
   ensureGoogleFontLoaded,
-  extractFontFamilyName,
   formatFontStack,
   detectFontFormat,
   getSupportedWeights,
   syncUploadedFontsToHead,
-  type FontCategory,
   type UploadedFontPack,
 } from '../fontCatalog';
 
@@ -56,300 +51,6 @@ const STYLE_LABELS: Record<keyof ThemeTypography['styles'], { label: string; des
   navigation: { label: 'Navigation', desc: 'Header menu & tab links', sample: 'Shop All   Collections   Journal' },
   button: { label: 'Button', desc: 'Call to action labels', sample: 'ADD TO CART' },
   quote: { label: 'Quote', desc: 'Testimonials & pull quotes', sample: '“The quality exceeded every expectation.”' },
-};
-
-interface FontSearchPickerProps {
-  label: string;
-  value: string;
-  uploadedFonts: UploadedFontPack[];
-  onChange: (fontStack: string) => void;
-}
-
-const FontSearchPicker: React.FC<FontSearchPickerProps> = ({
-  label,
-  value,
-  uploadedFonts,
-  onChange,
-}) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<'All' | 'Uploaded' | FontCategory>('All');
-  const containerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const portalRef = useRef<HTMLDivElement>(null);
-  const [menuPos, setMenuPos] = useState<{
-    top?: number;
-    bottom?: number;
-    left: number;
-    width: number;
-    maxListHeight: number;
-    placement: 'bottom' | 'top';
-  }>({ left: 0, width: 260, maxListHeight: 210, placement: 'bottom' });
-
-  const currentFamily = extractFontFamilyName(value);
-
-  useEffect(() => {
-    ensureGoogleFontLoaded(value);
-  }, [value]);
-
-  const computeDropdownPosition = () => {
-    if (!triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const vh = window.innerHeight;
-    const vw = window.innerWidth;
-    const width = Math.max(248, Math.min(rect.width, vw - 16));
-    const left = Math.max(8, Math.min(rect.left, vw - width - 8));
-    const spaceBelow = vh - rect.bottom - 12;
-    const spaceAbove = rect.top - 12;
-    const openUpward = spaceBelow < 290 && spaceAbove > spaceBelow;
-    const availableSpace = openUpward ? spaceAbove : spaceBelow;
-    const maxListHeight = Math.max(120, Math.min(240, availableSpace - 98));
-
-    setMenuPos(
-      openUpward
-        ? {
-            bottom: vh - rect.top + 6,
-            left,
-            width,
-            maxListHeight,
-            placement: 'top',
-          }
-        : {
-            top: rect.bottom + 6,
-            left,
-            width,
-            maxListHeight,
-            placement: 'bottom',
-          }
-    );
-  };
-
-  useEffect(() => {
-    if (!isOpen) return;
-    computeDropdownPosition();
-    const handleOutside = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(t) &&
-        (!portalRef.current || !portalRef.current.contains(t))
-      ) {
-        setIsOpen(false);
-      }
-    };
-    const handleReposition = () => computeDropdownPosition();
-    window.addEventListener('mousedown', handleOutside);
-    window.addEventListener('resize', handleReposition);
-    window.addEventListener('scroll', handleReposition, true);
-    return () => {
-      window.removeEventListener('mousedown', handleOutside);
-      window.removeEventListener('resize', handleReposition);
-      window.removeEventListener('scroll', handleReposition, true);
-    };
-  }, [isOpen]);
-
-  const filteredGoogleFonts = useMemo(() => {
-    if (category === 'Uploaded') return [];
-    const q = query.trim().toLowerCase();
-    return GOOGLE_FONT_CATALOG.filter((font) => {
-      if (category !== 'All' && font.category !== category) return false;
-      if (!q) return true;
-      return (
-        font.family.toLowerCase().includes(q) ||
-        font.category.toLowerCase().includes(q) ||
-        (font.pairingNote || '').toLowerCase().includes(q)
-      );
-    });
-  }, [query, category]);
-
-  const filteredUploaded = useMemo(() => {
-    if (category !== 'All' && category !== 'Uploaded') return [];
-    const q = query.trim().toLowerCase();
-    return uploadedFonts.filter((u) => !q || u.family.toLowerCase().includes(q) || u.name.toLowerCase().includes(q));
-  }, [uploadedFonts, query, category]);
-
-  return (
-    <div ref={containerRef} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <label style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>{label}</label>
-        <span style={{ fontSize: '11px', color: '#64748b', fontFamily: value }}>Aa Bb Cc</span>
-      </div>
-
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => {
-          if (!isOpen) computeDropdownPosition();
-          setIsOpen((prev) => !prev);
-        }}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '8px 10px',
-          borderRadius: '8px',
-          border: isOpen ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
-          backgroundColor: '#ffffff',
-          cursor: 'pointer',
-          textAlign: 'left',
-          gap: '8px',
-        }}
-      >
-        <span style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a', fontFamily: value, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {currentFamily}
-        </span>
-        <ChevronDown size={14} color="#64748b" style={{ flexShrink: 0 }} />
-      </button>
-
-      {isOpen && createPortal(
-        <div
-          ref={portalRef}
-          style={{
-            position: 'fixed',
-            ...(menuPos.placement === 'top' ? { bottom: menuPos.bottom } : { top: menuPos.top }),
-            left: menuPos.left,
-            width: menuPos.width,
-            backgroundColor: '#ffffff',
-            borderRadius: '10px',
-            border: '1px solid #cbd5e1',
-            boxShadow: '0 16px 36px rgba(15, 23, 42, 0.2)',
-            zIndex: 100020,
-            padding: '10px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-            boxSizing: 'border-box',
-          }}
-        >
-          {/* Search Input */}
-          <div style={{ position: 'relative' }}>
-            <Search size={13} color="#94a3b8" style={{ position: 'absolute', left: '9px', top: '50%', transform: 'translateY(-50%)' }} />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search Google Fonts or uploaded..."
-              autoFocus
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                padding: '6px 8px 6px 28px',
-                fontSize: '12px',
-                border: '1px solid #cbd5e1',
-                borderRadius: '6px',
-                outline: 'none',
-              }}
-            />
-          </div>
-
-          {/* Category Filter Chips */}
-          <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-            {(['All', 'Sans Serif', 'Serif', 'Display', 'Monospace', 'Handwriting', 'Uploaded'] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(cat)}
-                style={{
-                  padding: '3px 7px',
-                  fontSize: '10.5px',
-                  fontWeight: 600,
-                  borderRadius: '999px',
-                  border: category === cat ? '1px solid #2563eb' : '1px solid #e2e8f0',
-                  backgroundColor: category === cat ? '#0f172a' : '#f8fafc',
-                  color: category === cat ? '#ffffff' : '#475569',
-                  cursor: 'pointer',
-                }}
-              >
-                {cat === 'Sans Serif' ? 'Sans' : cat === 'Handwriting' ? 'Script' : cat}
-              </button>
-            ))}
-          </div>
-
-          {/* Font Results List */}
-          <div style={{ maxHeight: `${menuPos.maxListHeight}px`, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-            {filteredUploaded.map((pack) => {
-              const stack = formatFontStack(pack.family, 'Sans Serif');
-              const isSelected = currentFamily.toLowerCase() === pack.family.toLowerCase();
-              return (
-                <button
-                  key={pack.id}
-                  type="button"
-                  onClick={() => {
-                    onChange(stack);
-                    setIsOpen(false);
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '6px 8px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    backgroundColor: isSelected ? '#eff6ff' : 'transparent',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#0f172a', fontFamily: stack }}>
-                      {pack.family}
-                    </span>
-                    <span style={{ fontSize: '10px', color: '#2563eb' }}>Uploaded Font Pack</span>
-                  </div>
-                  {isSelected && <Check size={13} color="#2563eb" />}
-                </button>
-              );
-            })}
-
-            {filteredGoogleFonts.map((font) => {
-              const stack = formatFontStack(font.family, font.category);
-              const isSelected = currentFamily.toLowerCase() === font.family.toLowerCase();
-              return (
-                <button
-                  key={font.family}
-                  type="button"
-                  onMouseEnter={() => ensureGoogleFontLoaded(font.family)}
-                  onClick={() => {
-                    ensureGoogleFontLoaded(font.family);
-                    onChange(stack);
-                    setIsOpen(false);
-                  }}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '6px 8px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    backgroundColor: isSelected ? '#eff6ff' : 'transparent',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                    <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#0f172a', fontFamily: stack }}>
-                      {font.family}
-                    </span>
-                    <span style={{ fontSize: '10px', color: '#64748b' }}>
-                      {font.category}{font.pairingNote ? ` • ${font.pairingNote}` : ''}
-                    </span>
-                  </div>
-                  {isSelected && <Check size={13} color="#2563eb" />}
-                </button>
-              );
-            })}
-
-            {filteredGoogleFonts.length === 0 && filteredUploaded.length === 0 && (
-              <span style={{ padding: '12px', textAlign: 'center', fontSize: '12px', color: '#94a3b8' }}>
-                No matching fonts found.
-              </span>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
-    </div>
-  );
 };
 
 export type TypographyTabId = 'families' | 'scale' | 'packs';
@@ -654,37 +355,37 @@ export const TypographyPanel: React.FC<TypographyPanelProps> = ({
               flexDirection: 'column',
               gap: '13px',
             }}>
-              <FontSearchPicker
+              <FloatingFontPicker
                 label="Brand / Wordmark Font"
                 value={brandFont}
                 uploadedFonts={uploadedFonts}
                 onChange={(val) => updateFamily('brandFont', val)}
               />
-              <FontSearchPicker
+              <FloatingFontPicker
                 label="Heading Font"
                 value={typography.headingFont}
                 uploadedFonts={uploadedFonts}
                 onChange={(val) => updateFamily('headingFont', val)}
               />
-              <FontSearchPicker
+              <FloatingFontPicker
                 label="Subheading Font"
                 value={subheadingFont}
                 uploadedFonts={uploadedFonts}
                 onChange={(val) => updateFamily('subheadingFont', val)}
               />
-              <FontSearchPicker
+              <FloatingFontPicker
                 label="Body Font"
                 value={typography.bodyFont}
                 uploadedFonts={uploadedFonts}
                 onChange={(val) => updateFamily('bodyFont', val)}
               />
-              <FontSearchPicker
+              <FloatingFontPicker
                 label="Button Font"
                 value={buttonFont}
                 uploadedFonts={uploadedFonts}
                 onChange={(val) => updateFamily('buttonFont', val)}
               />
-              <FontSearchPicker
+              <FloatingFontPicker
                 label="Accent / Eyebrow Font"
                 value={accentFont}
                 uploadedFonts={uploadedFonts}

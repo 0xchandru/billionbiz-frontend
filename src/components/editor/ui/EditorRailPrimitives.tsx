@@ -485,6 +485,10 @@ export const RailBlockRow: React.FC<{
   onMoveDown?: (e: React.MouseEvent) => void;
   onDragStart?: (e: React.DragEvent) => void;
   onDragEnd?: (e: React.DragEvent) => void;
+  onDragOver?: (e: React.DragEvent) => void;
+  onDragLeave?: (e: React.DragEvent) => void;
+  onDrop?: (e: React.DragEvent) => void;
+  isDragging?: boolean;
   extraHoverActions?: React.ReactNode;
 }> = ({
   label,
@@ -506,6 +510,10 @@ export const RailBlockRow: React.FC<{
   onMoveDown,
   onDragStart,
   onDragEnd,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  isDragging = false,
 }) => {
   const [hovered, setHovered] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -537,6 +545,9 @@ export const RailBlockRow: React.FC<{
       draggable={draggable && !isLocked}
       onDragStart={isLocked ? undefined : onDragStart}
       onDragEnd={isLocked ? undefined : onDragEnd}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
       onClick={onClick}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -548,7 +559,9 @@ export const RailBlockRow: React.FC<{
         gap: '7px',
         padding: '7px 10px',
         paddingLeft: `${10 + depth * 14}px`,
-        backgroundColor: isSelected
+        backgroundColor: isDragging
+          ? '#eff6ff'
+          : isSelected
           ? EDITOR_CHROME_COLORS.accentTint
           : hovered
           ? EDITOR_CHROME_COLORS.surfaceSubtle
@@ -557,9 +570,11 @@ export const RailBlockRow: React.FC<{
           ? `3px solid ${EDITOR_CHROME_COLORS.accent}`
           : '3px solid transparent',
         borderRadius: '6px',
-        cursor: 'pointer',
+        cursor: isDragging ? 'grabbing' : draggable && hovered && !isLocked ? 'grab' : 'pointer',
+        opacity: isDragging ? 0.55 : 1,
+        boxShadow: isDragging ? '0 4px 12px rgba(37, 99, 235, 0.18)' : 'none',
         minHeight: '36px',
-        transition: 'all 0.12s ease',
+        transition: 'background-color 0.12s ease, opacity 0.12s ease, box-shadow 0.12s ease',
         userSelect: 'none',
         position: 'relative',
       }}

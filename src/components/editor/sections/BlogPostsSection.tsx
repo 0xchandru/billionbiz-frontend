@@ -50,7 +50,7 @@ const BlogPostsSection: React.FC<{ props: Record<string, any> }> = ({ props }) =
           gap: '32px',
         }}>
           {posts.map((post: any, i: number) => (
-            <article key={i} style={{
+            <article key={i} className="bb-surface-card" style={{
               display: 'flex',
               flexDirection: 'column',
               cursor: 'pointer',
@@ -60,7 +60,7 @@ const BlogPostsSection: React.FC<{ props: Record<string, any> }> = ({ props }) =
               border: `1px solid ${borderColor}`,
               transition: 'box-shadow 0.2s',
             }}>
-              <div style={{ aspectRatio: '16/10', overflow: 'hidden' }}>
+              <div className="bb-media-frame" style={{ aspectRatio: '16/10', overflow: 'hidden' }}>
                 <img
                   src={post.image}
                   alt={post.title}

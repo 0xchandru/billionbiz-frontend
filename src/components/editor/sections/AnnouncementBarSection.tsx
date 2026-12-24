@@ -1,41 +1,128 @@
+// ============================================================
+// ANNOUNCEMENT BAR SECTION (Modern, Responsive, Theme-Inherited)
+// Modes: single | carousel | marquee | split
+// ZERO mock/default messages — renders ONLY content explicitly added.
+// Shared resolver functions exported so HeaderUnifiedInspector and
+// live preview stay 100% synchronized with zero drift.
+// ============================================================
+
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  X,
-  ArrowRight,
-  Flame,
-  Clock,
-  Sparkles,
-  Tag,
-  Truck,
-  Gift,
-  Star,
-  Zap,
-  Shield,
-  Bell,
-  Info,
-  Heart,
-  ShoppingBag,
-  Percent,
-  Megaphone,
-  Award,
-  CheckCircle2,
-  ExternalLink,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, Check, Copy, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getEditorPath } from '../utils/editorNavigation';
 import { useEditorContextStore } from '../../../store/editorContextStore';
 import { useLandingEditorStore } from '../../../store/landingEditorStore';
-import { createDefaultHeaderStack } from '../engine/headerPresets';
-import type { HeaderRow } from '../engine/types';
 import { useSiteStore } from '../../../store/siteStore';
-import { getDefaultTheme } from '../theme/themePresets';
-import {
-  resolveAnnouncementBarData,
-  type AnnouncementBarData,
-} from '../engine/announcementBarModel';
+import { createDefaultHeaderStack } from '../engine/headerPresets';
+import { RenderedPlatformIcon } from '../ui/IconPickerControl';
+import { ensureGoogleFontLoaded } from '../theme/fontCatalog';
+import type { HeaderRow } from '../engine/types';
 import styles from './HeaderSections.module.css';
+
+export type AnnouncementMode = 'single' | 'carousel' | 'marquee' | 'split';
+export type AnnouncementBgMode = 'solid' | 'gradient' | 'image';
+
+export interface AnnouncementMessageItem {
+  id: string;
+  text: string;
+  link?: string;
+  ctaText?: string;
+  icon?: string;
+  customIconUrl?: string;
+  badge?: string;
+  code?: string;
+}
+
+/** Single source of truth for resolving Announcement Bar mode. */
+export function resolveAnnouncementMode(elProps: Record<string, any> = {}): AnnouncementMode {
+  const raw = elProps.stylePreset || elProps.variant;
+  if (raw === 'carousel' || raw === 'marquee' || raw === 'split' || raw === 'single') {
+    return raw;
+  }
+  return 'single';
+}
+
+/** Single source of truth for resolving Announcement Bar background mode. */
+export function resolveAnnouncementBgMode(
+  row: HeaderRow | undefined,
+  elProps: Record<string, any> = {},
+): AnnouncementBgMode {
+  const raw = elProps.bgMode || row?.styling?.bgType;
+  if (raw === 'gradient' || raw === 'image') return raw;
+  return 'solid';
+}
+
+/**
+ * Single source of truth for reading Announcement Bar messages.
+ * NEVER injects fake/mock default content. Returns [] when empty.
+ */
+export function resolveAnnouncementMessages(
+  elProps: Record<string, any> = {},
+): AnnouncementMessageItem[] {
+  if (Array.isArray(elProps.announcements)) {
+    return elProps.announcements
+      .filter((m: any) => m && typeof m === 'object')
+      .map((m: any, idx: number) => ({
+        id: m.id || `ann-${idx}`,
+        text: typeof m.text === 'string' ? m.text : '',
+        link: m.link || m.url || '',
+        ctaText: m.ctaText || '',
+        icon: m.icon || '',
+        customIconUrl: m.customIconUrl || '',
+        badge: m.badge || '',
+        code: m.code || '',
+      }));
+  }
+  if (Array.isArray(elProps.messages)) {
+    return elProps.messages
+      .filter((m: any) => m && typeof m === 'object')
+      .map((m: any, idx: number) => ({
+        id: m.id || `ann-${idx}`,
+        text: typeof m.text === 'string' ? m.text : '',
+        link: m.link || m.url || '',
+        ctaText: m.ctaText || '',
+        icon: m.icon || '',
+        customIconUrl: m.customIconUrl || '',
+        badge: m.badge || '',
+        code: m.code || '',
+      }));
+  }
+  if (typeof elProps.text === 'string' && elProps.text.trim().length > 0) {
+    return [
+      {
+        id: 'ann-0',
+        text: elProps.text,
+        link: elProps.link || elProps.ctaLink || '',
+        ctaText: elProps.ctaText || '',
+        icon: elProps.icon || '',
+        customIconUrl: elProps.customIconUrl || '',
+        badge: elProps.badge || '',
+        code: elProps.couponCode || '',
+      },
+    ];
+  }
+  return [];
+}
+
+function computeTimeLeft(targetIso?: string) {
+  if (!targetIso) {
+    return { d: 0, h: 0, m: 0, s: 0, expired: true, unset: true };
+  }
+  const diff = new Date(targetIso).getTime() - Date.now();
+  if (!Number.isFinite(diff) || diff <= 0) {
+    return { d: 0, h: 0, m: 0, s: 0, expired: true, unset: false };
+  }
+  return {
+    d: Math.floor(diff / 86400000),
+    h: Math.floor((diff / 3600000) % 24),
+    m: Math.floor((diff / 60000) % 60),
+    s: Math.floor((diff / 1000) % 60),
+    expired: false,
+    unset: false,
+  };
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
 
 interface AnnouncementBarSectionProps {
   props?: any;
@@ -44,84 +131,6 @@ interface AnnouncementBarSectionProps {
   useEditorModel?: boolean;
 }
 
-// Icon helper supporting Lucide icons, custom image URLs/base64, and emojis
-const renderIcon = (name?: string, size = 14, color?: string) => {
-  if (!name || name === 'none') return null;
-
-  // 1. Custom image / base64 / external URL
-  if (name.startsWith('data:image/') || name.startsWith('http://') || name.startsWith('https://') || name.startsWith('/') || name.startsWith('blob:')) {
-    return (
-      <img
-        src={name}
-        alt=""
-        style={{
-          width: `${size}px`,
-          height: `${size}px`,
-          objectFit: 'contain',
-          display: 'inline-block',
-          verticalAlign: 'middle',
-          flexShrink: 0,
-        }}
-      />
-    );
-  }
-
-  // 2. Preset Lucide Icons
-  const props = { size, color: color || 'currentColor', style: { flexShrink: 0 } };
-  switch (name) {
-    case 'Sparkles':
-      return <Sparkles {...props} />;
-    case 'Flame':
-      return <Flame {...props} />;
-    case 'Tag':
-      return <Tag {...props} />;
-    case 'Truck':
-      return <Truck {...props} />;
-    case 'Gift':
-      return <Gift {...props} />;
-    case 'Star':
-      return <Star {...props} />;
-    case 'Zap':
-      return <Zap {...props} />;
-    case 'Shield':
-      return <Shield {...props} />;
-    case 'Bell':
-      return <Bell {...props} />;
-    case 'Clock':
-      return <Clock {...props} />;
-    case 'Heart':
-      return <Heart {...props} />;
-    case 'Info':
-      return <Info {...props} />;
-    case 'ShoppingBag':
-      return <ShoppingBag {...props} />;
-    case 'Percent':
-      return <Percent {...props} />;
-    case 'Megaphone':
-      return <Megaphone {...props} />;
-    case 'Award':
-      return <Award {...props} />;
-    case 'CheckCircle2':
-      return <CheckCircle2 {...props} />;
-    default:
-      // 3. Fallback emoji or raw symbol
-      return (
-        <span
-          style={{
-            fontSize: `${size}px`,
-            lineHeight: 1,
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          {name}
-        </span>
-      );
-  }
-};
-
 export const AnnouncementBarSection: React.FC<AnnouncementBarSectionProps> = ({
   props: passedProps,
   device: passedDevice,
@@ -129,162 +138,173 @@ export const AnnouncementBarSection: React.FC<AnnouncementBarSectionProps> = ({
   useEditorModel = false,
 }) => {
   const navigate = useNavigate();
-  const headerRows = useEditorContextStore((s) => s.headerRows);
   const store = useEditorContextStore();
-  const { selectedPageId, navigateToPage, setRightSidebarOpen, isRightSidebarOpen, requestEditorSwitch } = useLandingEditorStore();
-  const editorDevice = useLandingEditorStore((s) => s.device);
+  const headerRows = store.headerRows;
+  const {
+    selectedPageId,
+    navigateToPage,
+    setRightSidebarOpen,
+    isRightSidebarOpen,
+    requestEditorSwitch,
+    device: editorDevice,
+  } = useLandingEditorStore();
+  const theme = useSiteStore((s) => s.theme);
   const effectiveDevice = passedDevice || editorDevice || 'desktop';
   const isMobile = effectiveDevice === 'mobile';
-
   const isEditingHeader = selectedPageId === 'header-global';
-  const effectiveUseEditorModel = Boolean(
-    useEditorModel ||
-    passedProps?.useEditorModel ||
-    isEditingHeader ||
-    (headerRows && headerRows.length > 0)
-  );
 
-  const previewRows = store.presetPreview?.isActive && store.presetPreview.editorType === 'header'
-    ? store.presetPreview.previewRows as HeaderRow[] | undefined
-    : undefined;
-  const persistedRows = (passedProps?._headerEditor?.rows || passedProps?._headerRows) as HeaderRow[] | undefined;
-  const effectiveRows = previewRows || (effectiveUseEditorModel ? headerRows : (persistedRows || headerRows));
+  const previewRows =
+    store.presetPreview?.isActive && store.presetPreview.editorType === 'header'
+      ? (store.presetPreview.previewRows as HeaderRow[] | undefined)
+      : undefined;
+  const persistedRows = (passedProps?._headerEditor?.rows || passedProps?._headerRows) as
+    | HeaderRow[]
+    | undefined;
+  const effectiveRows =
+    previewRows ||
+    (useEditorModel || isEditingHeader || headerRows.length > 0
+      ? headerRows
+      : persistedRows || headerRows);
 
-  const row: HeaderRow = useMemo(() => {
+  const row: HeaderRow | undefined = useMemo(() => {
     const found = effectiveRows.find(
-      (r) => r.type === 'announcement' || r.id === 'row-announcement' || r.id.includes('announcement')
+      (r) =>
+        r.type === 'announcement' ||
+        r.id === 'row-announcement' ||
+        r.id.includes('announcement'),
     );
     if (found) return found;
-    const defaultStack = createDefaultHeaderStack();
-    const fallback = defaultStack.find((r) => r.type === 'announcement') || defaultStack[0];
-    if (passedProps && fallback.elements[0]) {
-      return {
-        ...fallback,
-        elements: [{ ...fallback.elements[0], props: { ...fallback.elements[0].props, ...passedProps } }],
-      };
-    }
-    return fallback;
-  }, [effectiveRows, passedProps, headerRows]);
+    if (isEditorInteractive) return undefined;
+    const stack = createDefaultHeaderStack();
+    return stack.find((r) => r.type === 'announcement');
+  }, [effectiveRows, isEditorInteractive]);
 
-  const theme = useSiteStore((s) => s.theme);
-  const themePalette = theme?.palette || (theme as any)?.colors || getDefaultTheme().palette;
-
-  // Unified Announcement Bar Model
-  const barData: AnnouncementBarData = useMemo(() => {
-    return resolveAnnouncementBarData(row, passedProps, themePalette);
-  }, [row, passedProps, themePalette]);
-
-  const { look, content, design, behavior } = barData;
-
-  // Reduced motion preference
-  const [systemReducedMotion, setSystemReducedMotion] = useState(false);
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.matchMedia) {
-      const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-      setSystemReducedMotion(media.matches);
-      const listener = (e: MediaQueryListEvent) => setSystemReducedMotion(e.matches);
-      media.addEventListener('change', listener);
-      return () => media.removeEventListener('change', listener);
-    }
-  }, []);
-
-  // Dismissal state
-  const [isDismissed, setIsDismissed] = useState(false);
+  const elProps = (row?.elements?.[0]?.props || passedProps || {}) as Record<string, any>;
+  const mode = resolveAnnouncementMode(elProps);
+  const bgMode = resolveAnnouncementBgMode(row, elProps);
+  const customFontFamily =
+    elProps.fontFamily && elProps.fontFamily !== 'inherit' ? String(elProps.fontFamily) : '';
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && behavior.rememberDismissal === 'persistent') {
-      try {
-        const stored = localStorage.getItem(`announcement_dismissed_${row.id}`);
-        if (stored === 'true') setIsDismissed(true);
-      } catch {
-        // Ignore storage errors
-      }
-    }
-  }, [row.id, behavior.rememberDismissal]);
+    if (customFontFamily) ensureGoogleFontLoaded(customFontFamily);
+  }, [customFontFamily]);
 
-  // Carousel / Slide state
-  const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const slides = content.slides && content.slides.length > 0 ? content.slides : [];
+  // Only render messages that actually have text content
+  const allMessages = useMemo(() => resolveAnnouncementMessages(elProps), [elProps]);
+  const messages = useMemo(
+    () => allMessages.filter((m) => m.text.trim().length > 0 || m.code || m.ctaText || m.badge),
+    [allMessages],
+  );
+
+  const [hovered, setHovered] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [timeLeft, setTimeLeft] = useState(() => computeTimeLeft(elProps.countdownTarget));
+
+  const safeIdx = messages.length > 0 ? activeIdx % messages.length : 0;
+  const activeMsg = messages[safeIdx];
+
+  const autoRotate = elProps.autoRotate !== false;
+  const rotateMs = Math.max(2000, Math.min(12000, Number(elProps.rotateInterval ?? 4500)));
+  const pauseOnHover = elProps.pauseOnHover !== false;
+  const showArrows = mode === 'carousel' && elProps.showArrows !== false && messages.length > 1;
+  const showDots = mode === 'carousel' && Boolean(elProps.showDots) && messages.length > 1;
+  const showCountdown = Boolean(elProps.showCountdown) && !timeLeft.unset;
+  const countdownStyle: 'pills' | 'compact' | 'minimal' =
+    elProps.countdownStyle === 'compact' || elProps.countdownStyle === 'minimal'
+      ? elProps.countdownStyle
+      : 'pills';
+  const countdownLabel = elProps.countdownLabel ?? 'Ends in';
+  const isDismissible = Boolean(elProps.dismissible);
+  const marqueeSpeed = Math.max(12, Math.min(60, Number(elProps.marqueeSpeed ?? 26)));
+  const marqueeDirection: 'left' | 'right' = elProps.marqueeDirection === 'right' ? 'right' : 'left';
+  const marqueeGap = Math.max(24, Math.min(96, Number(elProps.marqueeGap ?? 48)));
+  const marqueeSeparator: 'dot' | 'star' | 'slash' | 'none' =
+    elProps.marqueeSeparator === 'star' ||
+    elProps.marqueeSeparator === 'slash' ||
+    elProps.marqueeSeparator === 'none'
+      ? elProps.marqueeSeparator
+      : 'dot';
 
   useEffect(() => {
-    if (look !== 'slider' || slides.length <= 1 || !behavior.slideAutoplay || isPaused) return;
-    const intervalMs = Math.max(1500, (behavior.slideInterval || 4) * 1000);
-    const timer = setInterval(() => {
-      setCurrentSlideIndex((prev) => (prev + 1) % slides.length);
-    }, intervalMs);
-    return () => clearInterval(timer);
-  }, [look, slides.length, behavior.slideAutoplay, behavior.slideInterval, isPaused]);
-
-  // Countdown timer calculation
-  const [timeLeft, setTimeLeft] = useState<{ days: number; hours: number; minutes: number; seconds: number; isExpired: boolean }>({
-    days: 0,
-    hours: 23,
-    minutes: 59,
-    seconds: 59,
-    isExpired: false,
-  });
+    if (mode !== 'carousel' || !autoRotate || messages.length <= 1) return;
+    if (pauseOnHover && hovered) return;
+    const id = window.setInterval(() => {
+      setActiveIdx((prev) => (prev + 1) % messages.length);
+    }, rotateMs);
+    return () => window.clearInterval(id);
+  }, [mode, autoRotate, messages.length, pauseOnHover, hovered, rotateMs]);
 
   useEffect(() => {
-    if (look !== 'countdown') return;
+    if (!elProps.showCountdown) return;
+    setTimeLeft(computeTimeLeft(elProps.countdownTarget));
+    const id = window.setInterval(() => {
+      setTimeLeft(computeTimeLeft(elProps.countdownTarget));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [elProps.showCountdown, elProps.countdownTarget]);
 
-    const calculateTime = () => {
-      if (!content.countdownTarget) {
-        setTimeLeft({ days: 0, hours: 23, minutes: 59, seconds: 59, isExpired: false });
-        return;
-      }
+  if (!row || !row.isVisible || (dismissed && !isEditorInteractive)) return null;
+  if (effectiveDevice === 'desktop' && row.responsive?.showOnDesktop === false) return null;
+  if (effectiveDevice === 'tablet' && row.responsive?.showOnTablet === false) return null;
+  if (effectiveDevice === 'mobile' && row.responsive?.showOnMobile === false) return null;
 
-      const target = new Date(content.countdownTarget).getTime();
-      const now = Date.now();
-      const diff = target - now;
+  const isEmpty = messages.length === 0 && !showCountdown;
+  if (isEmpty && !isEditorInteractive) return null;
 
-      if (diff <= 0) {
-        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0, isExpired: true });
-        return;
-      }
+  // Theme-inherited colors & typography (supports Solid, Gradient, and Image backgrounds)
+  const brandPrimary = theme?.palette?.brand?.primary || '#0f172a';
+  const brandSecondary = theme?.palette?.brand?.secondary || '#1d4ed8';
+  const gradFrom = elProps.gradientFrom || row.styling?.bgGradientFrom || brandPrimary;
+  const gradTo = elProps.gradientTo || row.styling?.bgGradientTo || brandSecondary;
+  const gradAngle = Number(elProps.gradientAngle ?? row.styling?.bgGradientAngle ?? 90);
+  const bgImageUrl = elProps.bgImage || row.styling?.bgImage || '';
+  const overlayColor = elProps.bgOverlayColor || row.styling?.bgOverlayColor || '#0f172a';
+  const overlayOpacity = Math.max(0, Math.min(95, Number(elProps.bgOverlayOpacity ?? row.styling?.bgOverlayOpacity ?? 45))) / 100;
 
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-      const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+  const solidBg =
+    row.styling?.bgColor && row.styling.bgColor !== 'inherit'
+      ? row.styling.bgColor
+      : elProps.bgColor && elProps.bgColor !== 'inherit'
+      ? elProps.bgColor
+      : 'var(--theme-brand-primary, #0f172a)';
 
-      setTimeLeft({ days, hours, minutes, seconds, isExpired: false });
-    };
+  const rawCustomGradient = String(elProps.bgGradient || row.styling?.bgGradient || '')
+    .trim()
+    .replace(/^background(-image)?\s*:\s*/i, '')
+    .replace(/;\s*$/, '')
+    .trim();
 
-    calculateTime();
-    const timer = setInterval(calculateTime, 1000);
-    return () => clearInterval(timer);
-  }, [look, content.countdownTarget, content.timezone]);
+  const bgCss =
+    bgMode === 'gradient'
+      ? rawCustomGradient || `linear-gradient(${gradAngle}deg, ${gradFrom}, ${gradTo})`
+      : bgMode === 'image' && bgImageUrl
+      ? solidBg
+      : solidBg;
 
-  // Scheduling check
-  const isScheduleActive = useMemo(() => {
-    if (behavior.visibilityMode !== 'scheduled') return true;
-    const now = Date.now();
-    if (behavior.startDate) {
-      const start = new Date(behavior.startDate).getTime();
-      if (now < start) return false;
-    }
-    if (behavior.endDate) {
-      const end = new Date(behavior.endDate).getTime();
-      if (now > end) return false;
-    }
-    return true;
-  }, [behavior.visibilityMode, behavior.startDate, behavior.endDate]);
+  const textColor =
+    row.styling?.textColor && row.styling.textColor !== 'inherit'
+      ? row.styling.textColor
+      : elProps.textColor && elProps.textColor !== 'inherit'
+      ? elProps.textColor
+      : 'var(--theme-text-inverse, #ffffff)';
+  const accentColor = elProps.accentColor || 'rgba(255, 255, 255, 0.22)';
+  const barHeight = Math.max(28, Math.min(72, Number(row.layout?.height ?? elProps.barHeight ?? 40)));
+  const fontSize = Math.max(11, Math.min(16, Number(elProps.fontSize ?? (isMobile ? 12 : 12.5))));
+  const fontWeight = Number(elProps.fontWeight ?? 500);
+  const letterSpacing = Number(elProps.letterSpacing ?? 0.2);
+  const textTransform = elProps.textTransform || 'none';
+  const fontFamily = customFontFamily || 'var(--theme-font-body)';
+  const containerMaxWidth =
+    mode === 'marquee' || row.layout?.container === 'full'
+      ? '100%'
+      : 'var(--theme-max-width, 1280px)';
+  const textAlign =
+    elProps.alignment === 'left' || elProps.alignment === 'right'
+      ? elProps.alignment
+      : 'center';
 
-  // Check if countdown expired action should hide the bar
-  if (!row.isVisible || isDismissed) {
-    return null;
-  }
-
-  if (!isScheduleActive && !isEditorInteractive) {
-    return null;
-  }
-
-  if (look === 'countdown' && timeLeft.isExpired && behavior.countdownEndAction === 'hide' && !isEditorInteractive) {
-    return null;
-  }
-
-  // Selection & Hover
   const isSelected =
     isEditingHeader &&
     isRightSidebarOpen &&
@@ -294,27 +314,23 @@ export const AnnouncementBarSection: React.FC<AnnouncementBarSectionProps> = ({
       store.selectedTarget.rowId === 'announcement-bar' ||
       store.selectedTarget.rowId.includes('announcement'));
 
-  const [hovered, setHovered] = useState(false);
-  const [linkToast, setLinkToast] = useState<string | null>(null);
-
-  const handleClick = (e: React.MouseEvent) => {
+  const handleBarClick = (e: React.MouseEvent) => {
     if (!isEditorInteractive) return;
     e.stopPropagation();
     const executeSelect = () => {
       if (selectedPageId !== 'header-global') {
-        navigateToPage('header-global', 'announcement-bar');
-        navigate(getEditorPath('header-global', 'announcement-bar'));
+        navigateToPage('header-global', row.id);
+        navigate(getEditorPath('header-global', row.id));
         useEditorContextStore.getState().setEditorType('header');
       }
       store.selectTarget({ type: 'row', editorType: 'header', rowId: row.id });
-      useLandingEditorStore.getState().setSelectedSectionId('announcement-bar');
+      useLandingEditorStore.getState().setSelectedSectionId(row.id);
       setRightSidebarOpen(true);
     };
-
     if (selectedPageId !== 'header-global') {
       requestEditorSwitch({
         targetPageId: 'header-global',
-        targetSectionId: 'announcement-bar',
+        targetSectionId: row.id,
         targetName: 'Header Editor',
         onConfirm: executeSelect,
       });
@@ -323,805 +339,500 @@ export const AnnouncementBarSection: React.FC<AnnouncementBarSectionProps> = ({
     executeSelect();
   };
 
-  const handleLinkClick = (e: React.MouseEvent) => {
-    if (isEditorInteractive) {
-      e.preventDefault();
-      handleClick(e);
-      setLinkToast('Link does not work here');
-      setTimeout(() => setLinkToast(null), 2500);
-    }
-  };
-
-  const handleDismiss = (e: React.MouseEvent) => {
+  const handleCopyCode = (e: React.MouseEvent, code: string) => {
     e.stopPropagation();
-    setIsDismissed(true);
-    if (behavior.rememberDismissal === 'persistent' && typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(`announcement_dismissed_${row.id}`, 'true');
-      } catch {
-        // ignore
-      }
+    if (navigator?.clipboard) {
+      navigator.clipboard.writeText(code).catch(() => {});
     }
+    setCopiedCode(code);
+    window.setTimeout(() => setCopiedCode((prev) => (prev === code ? null : prev)), 1800);
   };
 
-  // Background style computation
-  let backgroundStyle: string = design.bgColor || '#0f172a';
-  if (design.bgType === 'gradient' && design.bgGradient) {
-    const { angle = 90, from = '#1e293b', to = '#0f172a', type = 'linear' } = design.bgGradient;
-    backgroundStyle = type === 'radial'
-      ? `radial-gradient(circle, ${from}, ${to})`
-      : `linear-gradient(${angle}deg, ${from}, ${to})`;
-  }
-
-  // Border style computation
-  const borderPosition = design.borderPosition || 'bottom';
-  const borderType = design.borderType || 'solid';
-  const borderWidth = `${design.borderWidth || 1}px`;
-  const borderColor = design.borderColor || 'rgba(255, 255, 255, 0.12)';
-  const borderDef = borderType !== 'none' ? `${borderWidth} ${borderType} ${borderColor}` : 'none';
-
-  const borderStyles: React.CSSProperties = {
-    borderTop: borderPosition === 'top' || borderPosition === 'all' ? borderDef : 'none',
-    borderBottom: borderPosition === 'bottom' || borderPosition === 'all' ? borderDef : 'none',
-    borderLeft: borderPosition === 'all' ? borderDef : 'none',
-    borderRight: borderPosition === 'all' ? borderDef : 'none',
-    borderRadius: design.borderRadius ? `${design.borderRadius}px` : undefined,
-  };
-
-  const isSticky = Boolean(behavior.isSticky || behavior.position === 'sticky');
-  const effectiveHeight = isMobile ? Math.max(34, design.barHeight - 4) : design.barHeight;
-  const effectiveFontSize = isMobile ? Math.max(10, design.fontSize - 1) : design.fontSize;
-
-  // Render CTA helper
-  const renderCtaButton = (text: string, link: string, inNewTab = false, isItemCta = false) => {
-    const styleType = design.ctaStyle || 'solid';
-    const ctaRadius = `${design.ctaRadius ?? 6}px`;
-
-    let ctaBg = design.ctaBgColor || 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #000000))';
-    let ctaFg = design.ctaTextColor || 'var(--theme-btn-primary-text, #ffffff)';
-    let ctaBorder = 'none';
-
-    if (styleType === 'outline') {
-      ctaBg = 'transparent';
-      ctaFg = design.ctaBgColor || '#ffffff';
-      ctaBorder = `1.5px solid ${design.ctaBgColor || '#ffffff'}`;
-    } else if (styleType === 'ghost') {
-      ctaBg = 'rgba(255, 255, 255, 0.12)';
-      ctaFg = design.textColor || '#ffffff';
-      ctaBorder = 'none';
+  const renderCountdown = () => {
+    if (!showCountdown) return null;
+    if (countdownStyle === 'minimal') {
+      return (
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+            fontVariantNumeric: 'tabular-nums',
+            fontWeight: 700,
+            fontSize: `${Math.max(11, fontSize - 0.5)}px`,
+            opacity: 0.96,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {countdownLabel && <span style={{ opacity: 0.8, fontWeight: 500 }}>{countdownLabel}</span>}
+          <span>
+            {timeLeft.d > 0 ? `${timeLeft.d}d ` : ''}
+            {pad2(timeLeft.h)}:{pad2(timeLeft.m)}:{pad2(timeLeft.s)}
+          </span>
+        </span>
+      );
     }
-
-    const padding = design.ctaSize === 'lg' ? '6px 14px' : design.ctaSize === 'sm' ? '3px 9px' : '4px 11px';
-    const ctaFontSize = design.ctaSize === 'lg' ? '12px' : design.ctaSize === 'sm' ? '10px' : '11px';
-
+    if (countdownStyle === 'compact') {
+      return (
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            padding: '2px 8px',
+            borderRadius: '999px',
+            backgroundColor: accentColor,
+            fontVariantNumeric: 'tabular-nums',
+            fontWeight: 700,
+            fontSize: `${Math.max(10.5, fontSize - 1)}px`,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {timeLeft.d > 0 ? `${timeLeft.d}d ` : ''}
+          {pad2(timeLeft.h)}h {pad2(timeLeft.m)}m {pad2(timeLeft.s)}s
+        </span>
+      );
+    }
+    const parts = [
+      ...(timeLeft.d > 0 ? [{ v: pad2(timeLeft.d), l: 'd' }] : []),
+      { v: pad2(timeLeft.h), l: 'h' },
+      { v: pad2(timeLeft.m), l: 'm' },
+      { v: pad2(timeLeft.s), l: 's' },
+    ];
     return (
-      <a
-        href={link || '#'}
-        target={inNewTab ? '_blank' : '_self'}
-        rel={inNewTab ? 'noopener noreferrer' : undefined}
-        onClick={handleLinkClick}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '5px',
-          backgroundColor: ctaBg,
-          color: ctaFg,
-          border: ctaBorder,
-          borderRadius: ctaRadius,
-          padding,
-          fontSize: ctaFontSize,
-          fontWeight: 700,
-          textDecoration: 'none',
-          cursor: 'pointer',
-          whiteSpace: 'nowrap',
-          transition: 'all 0.15s ease',
-          boxShadow: styleType === 'solid' ? '0 1px 3px rgba(0,0,0,0.15)' : 'none',
-          marginLeft: isItemCta ? '4px' : `${design.ctaSpacing || 12}px`,
-        }}
-      >
-        <span>{text}</span>
-        {inNewTab ? <ExternalLink size={10} /> : <ArrowRight size={11} />}
-      </a>
-    );
-  };
-
-  // Separator helper for marquee
-  const renderMarqueeSeparator = () => {
-    const sep = design.marqueeSeparatorStyle || 'star';
-    if (sep === 'none') return null;
-    let symbol = '★';
-    if (sep === 'bullet') symbol = '•';
-    else if (sep === 'dash') symbol = '—';
-    else if (sep === 'slash') symbol = '/';
-    else if (sep === 'emoji') symbol = '✨';
-    return (
-      <span
-        style={{
-          color: design.accentColor || '#f59e0b',
-          opacity: 0.8,
-          margin: `0 ${Math.max(6, Math.floor(design.messageSpacing / 2))}px`,
-          fontSize: '11px',
-        }}
-      >
-        {symbol}
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+        {countdownLabel && !isMobile && (
+          <span style={{ fontSize: `${Math.max(10.5, fontSize - 1)}px`, opacity: 0.85, marginRight: '2px' }}>
+            {countdownLabel}
+          </span>
+        )}
+        {parts.map((pt, i) => (
+          <span
+            key={i}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'baseline',
+              gap: '1px',
+              padding: '2px 5px',
+              borderRadius: '4px',
+              backgroundColor: accentColor,
+              fontSize: `${Math.max(10.5, fontSize - 1)}px`,
+              fontWeight: 700,
+              fontVariantNumeric: 'tabular-nums',
+              lineHeight: 1.2,
+            }}
+          >
+            {pt.v}
+            <span style={{ opacity: 0.72, fontWeight: 500, fontSize: '0.82em' }}>{pt.l}</span>
+          </span>
+        ))}
       </span>
     );
   };
 
-  // Marquee animation speed and direction
-  const isReducedMotionActive =
-    (systemReducedMotion || behavior.marqueeReducedMotion === 'pause') && look === 'marquee';
-  const marqueeDuration = behavior.marqueeSpeed ? `${behavior.marqueeSpeed}s` : '25s';
-  const marqueeReverse = behavior.marqueeDirection === 'rtl';
+  const renderMessageContent = (msg: AnnouncementMessageItem) => (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent:
+          mode === 'split'
+            ? 'flex-start'
+            : textAlign === 'left'
+            ? 'flex-start'
+            : textAlign === 'right'
+            ? 'flex-end'
+            : 'center',
+        flexWrap: isMobile && mode !== 'marquee' ? 'wrap' : 'nowrap',
+        gap: isMobile ? '6px' : '9px',
+        lineHeight: 1.35,
+      }}
+    >
+      {msg.badge && (
+        <span
+          style={{
+            padding: '1px 7px',
+            borderRadius: 'var(--theme-badge-radius, 999px)',
+            backgroundColor: accentColor,
+            fontSize: `${Math.max(9.5, fontSize - 2.5)}px`,
+            fontWeight: 700,
+            letterSpacing: '0.04em',
+            textTransform: 'uppercase',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {msg.badge}
+        </span>
+      )}
+      {(msg.customIconUrl || (msg.icon && msg.icon !== 'none')) && (
+        <span style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, opacity: 0.92 }}>
+          <RenderedPlatformIcon
+            iconType={msg.icon || 'sparkles'}
+            customIconUrl={msg.customIconUrl}
+            size={Math.max(13, fontSize + 1)}
+            color="currentColor"
+          />
+        </span>
+      )}
+      {msg.text && (
+        <span style={{ letterSpacing: `${letterSpacing}px`, textTransform: textTransform as any }}>
+          {msg.text}
+        </span>
+      )}
+      {msg.code && (
+        <button
+          type="button"
+          onClick={(e) => handleCopyCode(e, msg.code!)}
+          title="Click to copy promo code"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            padding: '2px 7px',
+            borderRadius: '4px',
+            border: '1px dashed currentColor',
+            backgroundColor: 'rgba(255, 255, 255, 0.14)',
+            color: 'inherit',
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontSize: `${Math.max(10.5, fontSize - 1)}px`,
+            fontWeight: 700,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            opacity: 0.95,
+          }}
+        >
+          {copiedCode === msg.code ? <Check size={11} /> : <Copy size={11} />}
+          <span>{copiedCode === msg.code ? 'Copied!' : msg.code}</span>
+        </button>
+      )}
+      {msg.ctaText && (
+        <a
+          href={msg.link || '#'}
+          onClick={(e) => {
+            if (isEditorInteractive) {
+              e.preventDefault();
+              handleBarClick(e);
+            }
+          }}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '3px',
+            color: 'inherit',
+            fontFamily: 'var(--theme-font-button)',
+            fontWeight: 700,
+            fontSize: `${Math.max(11, fontSize - 0.5)}px`,
+            textDecoration: elProps.ctaStyle === 'pill' ? 'none' : 'underline',
+            textUnderlineOffset: '3px',
+            padding: elProps.ctaStyle === 'pill' ? '2px 9px' : 0,
+            borderRadius: elProps.ctaStyle === 'pill' ? 'var(--theme-btn-primary-radius, 999px)' : 0,
+            backgroundColor: elProps.ctaStyle === 'pill' ? accentColor : 'transparent',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <span>{msg.ctaText}</span>
+          <ArrowRight size={12} />
+        </a>
+      )}
+    </span>
+  );
+
+  const sepGlyph =
+    marqueeSeparator === 'star'
+      ? '✦'
+      : marqueeSeparator === 'slash'
+      ? '/'
+      : marqueeSeparator === 'dot'
+      ? '•'
+      : '';
+
+  const showBorderBottom = Boolean(row.styling?.borderBottom);
+  const borderColor = row.styling?.borderColor || 'rgba(255, 255, 255, 0.16)';
 
   return (
     <div
       id={`header-row-${row.id}`}
       data-header-row-id={row.id}
       data-header-row-type="announcement"
-      className={`${styles.headerRow} ${isEditorInteractive ? styles.headerRowEditable : ''} ${isSelected && isEditingHeader ? styles.headerRowSelected : ''
-        } ${hovered && !isSelected && isEditingHeader ? styles.headerRowHovered : ''}`}
-      onClick={handleClick}
-      onMouseEnter={() => {
-        setHovered(true);
-        if (behavior.marqueePauseOnHover || behavior.slidePauseOnHover) setIsPaused(true);
-      }}
-      onMouseLeave={() => {
-        setHovered(false);
-        setIsPaused(false);
-      }}
+      className={`${styles.headerRow} ${isEditorInteractive ? styles.headerRowEditable : ''} ${
+        isSelected ? styles.headerRowSelected : ''
+      } ${hovered && !isSelected && isEditingHeader ? styles.headerRowHovered : ''}`}
+      onClick={handleBarClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       style={{
-        background: backgroundStyle,
-        color: design.textColor || '#ffffff',
-        minHeight: `${effectiveHeight}px`,
-        fontFamily: design.fontFamily || 'var(--theme-font-body, sans-serif)',
-        fontSize: `${effectiveFontSize}px`,
-        fontWeight: design.fontWeight || 500,
-        lineHeight: design.lineHeight || 1.3,
-        letterSpacing: design.letterSpacing ? `${design.letterSpacing}px` : undefined,
-        padding: `${design.paddingY || 8}px ${design.paddingX || 16}px`,
-        position: isSticky ? 'sticky' : 'relative',
-        top: isSticky ? 0 : undefined,
-        zIndex: isSticky ? 100 : 25,
+        background: bgCss,
+        backgroundImage: bgMode === 'image' && bgImageUrl ? `url("${bgImageUrl}")` : undefined,
+        backgroundSize: bgMode === 'image' ? 'cover' : undefined,
+        backgroundPosition: bgMode === 'image' ? 'center' : undefined,
+        color: textColor,
+        fontFamily,
+        fontSize: `${fontSize}px`,
+        fontWeight,
+        minHeight: `${barHeight}px`,
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: design.alignment === 'left' ? 'flex-start' : design.alignment === 'right' ? 'flex-end' : 'center',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        position: 'relative',
+        borderBottom: showBorderBottom ? `1px solid ${borderColor}` : 'none',
         overflow: 'hidden',
-        boxSizing: 'border-box',
-        ...borderStyles,
       }}
     >
-      {/* Background Image Overlay if image background is active */}
-      {design.bgType === 'image' && design.bgImage?.url && (
+      {bgMode === 'image' && bgImageUrl && overlayOpacity > 0 && (
         <div
+          aria-hidden="true"
           style={{
             position: 'absolute',
             inset: 0,
-            backgroundImage: `url(${design.bgImage.url})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            opacity: design.bgImage.opacity ?? 0.8,
+            backgroundColor: overlayColor,
+            opacity: overlayOpacity,
+            pointerEvents: 'none',
             zIndex: 0,
           }}
+        />
+      )}
+      <div style={{ position: 'relative', zIndex: 1, width: '100%' }}>
+      {isEmpty ? (
+        <div
+          style={{
+            width: '100%',
+            padding: '8px 16px',
+            textAlign: 'center',
+            fontSize: '12px',
+            opacity: 0.72,
+            letterSpacing: '0.01em',
+          }}
         >
-          {design.bgImage.overlayColor && (
-            <div
+          Announcement Bar — add a message in the right panel
+        </div>
+      ) : mode === 'marquee' && messages.length > 0 ? (
+        <div
+          style={{
+            width: '100%',
+            overflow: 'hidden',
+            padding: `${isMobile ? 7 : 8}px 0`,
+            display: 'flex',
+            alignItems: 'center',
+            position: 'relative',
+          }}
+        >
+          <div
+            className={styles.marqueeTrack}
+            style={{
+              gap: `${marqueeGap}px`,
+              paddingRight: `${marqueeGap}px`,
+              animationDuration: `${marqueeSpeed}s`,
+              animationDirection: marqueeDirection === 'right' ? 'reverse' : 'normal',
+              animationPlayState: pauseOnHover && hovered ? 'paused' : 'running',
+            }}
+          >
+            {[0, 1].map((dup) => (
+              <div
+                key={dup}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: `${marqueeGap}px`,
+                  flexShrink: 0,
+                }}
+              >
+                {[...messages, ...messages].map((msg, i) => (
+                  <React.Fragment key={`${dup}-${i}`}>
+                    {renderMessageContent(msg)}
+                    {showCountdown && i === 0 && renderCountdown()}
+                    {sepGlyph && (
+                      <span aria-hidden="true" style={{ opacity: 0.45, fontSize: '0.85em' }}>
+                        {sepGlyph}
+                      </span>
+                    )}
+                  </React.Fragment>
+                ))}
+              </div>
+            ))}
+          </div>
+          {isDismissible && (
+            <button
+              type="button"
+              aria-label="Dismiss announcement"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDismissed(true);
+              }}
               style={{
                 position: 'absolute',
-                inset: 0,
-                backgroundColor: design.bgImage.overlayColor,
+                right: '8px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                border: 'none',
+                background: 'rgba(15, 23, 42, 0.22)',
+                color: 'inherit',
+                borderRadius: '50%',
+                width: '22px',
+                height: '22px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                backdropFilter: 'blur(4px)',
               }}
-            />
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <div
+          style={{
+            width: '100%',
+            maxWidth: containerMaxWidth,
+            margin: '0 auto',
+            padding: `${isMobile ? 7 : 6}px ${isMobile ? 12 : 20}px`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent:
+              mode === 'split'
+                ? 'space-between'
+                : textAlign === 'left'
+                ? 'flex-start'
+                : textAlign === 'right'
+                ? 'flex-end'
+                : 'center',
+            flexWrap: mode === 'split' && isMobile ? 'wrap' : 'nowrap',
+            gap: isMobile ? '8px' : '14px',
+            boxSizing: 'border-box',
+            position: 'relative',
+          }}
+        >
+          {showArrows && (
+            <button
+              type="button"
+              aria-label="Previous announcement"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveIdx((prev) => (prev - 1 + messages.length) % messages.length);
+              }}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: 'inherit',
+                opacity: 0.78,
+                cursor: 'pointer',
+                padding: '3px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <ChevronLeft size={15} />
+            </button>
+          )}
+
+          <div
+            key={activeMsg?.id || safeIdx}
+            style={{
+              flex: mode === 'split' ? '1 1 auto' : mode === 'carousel' ? '1 1 auto' : undefined,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent:
+                mode === 'split'
+                  ? 'flex-start'
+                  : textAlign === 'left'
+                  ? 'flex-start'
+                  : textAlign === 'right'
+                  ? 'flex-end'
+                  : 'center',
+              flexWrap: 'wrap',
+              gap: '10px',
+              minWidth: 0,
+              textAlign,
+              transition: 'opacity var(--theme-motion-duration, 220ms) var(--theme-motion-ease, ease)',
+            }}
+          >
+            {activeMsg && renderMessageContent(activeMsg)}
+            {mode !== 'split' && showCountdown && renderCountdown()}
+          </div>
+
+          {mode === 'split' && showCountdown && (
+            <div style={{ flexShrink: 0 }}>{renderCountdown()}</div>
+          )}
+
+          {showArrows && (
+            <button
+              type="button"
+              aria-label="Next announcement"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveIdx((prev) => (prev + 1) % messages.length);
+              }}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: 'inherit',
+                opacity: 0.78,
+                cursor: 'pointer',
+                padding: '3px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <ChevronRight size={15} />
+            </button>
+          )}
+
+          {isDismissible && (
+            <button
+              type="button"
+              aria-label="Dismiss announcement"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDismissed(true);
+              }}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: 'inherit',
+                opacity: 0.78,
+                cursor: 'pointer',
+                padding: '3px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <X size={14} />
+            </button>
           )}
         </div>
       )}
 
-      {/* Background Video Overlay if video background is active */}
-      {design.bgType === 'video' && (design as any).bgVideo?.url && (
-        <video
-          autoPlay
-          loop
-          muted
-          playsInline
-          src={(design as any).bgVideo.url}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            opacity: (design as any).bgVideo.opacity ?? 0.6,
-            zIndex: 0,
-            pointerEvents: 'none',
-          }}
-        />
-      )}
-
-      {/* Content wrapper */}
-      <div
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          width: '100%',
-          maxWidth: look === 'marquee' ? '100%' : '1280px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: design.alignment === 'left' ? 'flex-start' : design.alignment === 'right' ? 'flex-end' : 'center',
-          textAlign: design.alignment,
-        }}
-      >
-        {/* ══════════════════════════════════════════════════════
-            LOOK 1: SINGLE MESSAGE
-           ══════════════════════════════════════════════════════ */}
-        {look === 'single' && (
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: `${design.iconSpacing || 8}px`,
-              maxWidth: '100%',
-            }}
-          >
-            {content.icon && content.icon !== 'none' && (
-              <span style={{ color: design.accentColor || 'currentColor', display: 'inline-flex' }}>
-                {renderIcon(content.icon, design.iconSize || 14, design.accentColor)}
-              </span>
-            )}
-
-            {content.link ? (
-              <a
-                href={content.link}
-                target={content.openInNewTab ? '_blank' : '_self'}
-                rel={content.openInNewTab ? 'noopener noreferrer' : undefined}
-                onClick={handleLinkClick}
-                style={{
-                  color: 'inherit',
-                  textDecoration: 'underline',
-                  textUnderlineOffset: '2px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  cursor: 'pointer',
-                }}
-              >
-                <span>{content.message}</span>
-                {content.openInNewTab && <ExternalLink size={10} style={{ opacity: 0.7 }} />}
-              </a>
-            ) : (
-              <span>{content.message}</span>
-            )}
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════
-            LOOK 2: SINGLE MESSAGE + CTA
-           ══════════════════════════════════════════════════════ */}
-        {look === 'single_cta' && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: isMobile ? 'center' : design.alignment === 'left' ? 'space-between' : 'center',
-              flexWrap: isMobile ? 'wrap' : 'nowrap',
-              gap: `${isMobile ? 6 : design.ctaSpacing || 12}px`,
-              width: isMobile ? '100%' : 'auto',
-            }}
-          >
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: `${design.iconSpacing || 8}px` }}>
-              {content.icon && content.icon !== 'none' && (
-                <span style={{ color: design.accentColor || 'currentColor', display: 'inline-flex' }}>
-                  {renderIcon(content.icon, design.iconSize || 14, design.accentColor)}
-                </span>
-              )}
-              <span>{content.message}</span>
-            </div>
-
-            {content.ctaLabel && (
-              <div>
-                {renderCtaButton(
-                  content.ctaLabel,
-                  content.ctaLink || '#',
-                  content.ctaOpenInNewTab || false
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════
-            LOOK 3: MESSAGE + COUNTDOWN
-           ══════════════════════════════════════════════════════ */}
-        {look === 'countdown' && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexWrap: isMobile ? 'wrap' : 'nowrap',
-              gap: `${isMobile ? 8 : 14}px`,
-            }}
-          >
-            {/* If expired and replacement message requested */}
-            {timeLeft.isExpired && behavior.countdownEndAction === 'replacement_message' ? (
-              <span style={{ fontWeight: 600 }}>
-                {behavior.countdownReplacementMessage || 'This limited time sale has ended!'}
-              </span>
-            ) : (
-              <>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  {content.icon && content.icon !== 'none' ? (
-                    <span style={{ color: design.accentColor || '#f59e0b', display: 'inline-flex' }}>
-                      {renderIcon(content.icon, design.iconSize || 14, design.accentColor || '#f59e0b')}
-                    </span>
-                  ) : (
-                    <Flame size={14} color={design.accentColor || '#f59e0b'} />
-                  )}
-                  <span style={{ fontWeight: 600 }}>{content.message}</span>
-                </div>
-
-                {/* Offer ended tag */}
-                {timeLeft.isExpired && behavior.countdownEndAction === 'offer_ended' ? (
-                  <span
-                    style={{
-                      fontSize: '10px',
-                      fontWeight: 800,
-                      backgroundColor: 'rgba(239, 68, 68, 0.2)',
-                      color: '#ef4444',
-                      padding: '2px 8px',
-                      borderRadius: '4px',
-                      textTransform: 'uppercase',
-                      border: '1px solid rgba(239, 68, 68, 0.4)',
-                    }}
-                  >
-                    Offer Ended
-                  </span>
-                ) : (
-                  /* Stacked Countdown Display: days:hours:minutes:seconds with unit labels underneath */
-                  <div
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                    }}
-                  >
-                    {[
-                      { val: String(timeLeft.days).padStart(2, '0'), label: 'Days' },
-                      { val: String(timeLeft.hours).padStart(2, '0'), label: 'Hours' },
-                      { val: String(timeLeft.minutes).padStart(2, '0'), label: 'Minutes' },
-                      { val: String(timeLeft.seconds).padStart(2, '0'), label: 'Seconds' },
-                    ].map((unit, uIdx) => (
-                      <React.Fragment key={unit.label}>
-                        <div
-                          style={{
-                            display: 'inline-flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            minWidth: isMobile ? '28px' : '36px',
-                            background: design.countdownNumberStyle !== 'plain'
-                              ? (design.countdownDigitBg || 'rgba(255, 255, 255, 0.18)')
-                              : 'transparent',
-                            color: design.countdownDigitColor || design.textColor || '#ffffff',
-                            padding: design.countdownNumberStyle === 'card'
-                              ? '2px 6px'
-                              : design.countdownNumberStyle === 'pill'
-                              ? '2px 8px'
-                              : '0 2px',
-                            borderRadius: design.countdownNumberStyle === 'pill' ? '9999px' : '5px',
-                            boxShadow: design.countdownNumberStyle === 'card' ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontFamily: design.countdownTypography === 'sans' ? 'inherit' : 'ui-monospace, SFMono-Regular, monospace',
-                              fontSize: isMobile ? '11px' : `${Math.max(12, effectiveFontSize)}px`,
-                              fontWeight: 700,
-                              lineHeight: 1.1,
-                            }}
-                          >
-                            {unit.val}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: isMobile ? '8px' : '9px',
-                              fontWeight: 600,
-                              opacity: 0.8,
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.2px',
-                              lineHeight: 1,
-                              marginTop: '1px',
-                            }}
-                          >
-                            {unit.label}
-                          </span>
-                        </div>
-
-                        {uIdx < 3 && (
-                          <span
-                            style={{
-                              fontSize: isMobile ? '12px' : '14px',
-                              fontWeight: 800,
-                              opacity: 0.6,
-                              marginBottom: '8px',
-                            }}
-                          >
-                            {design.countdownSeparatorStyle === 'dot' ? '•' : design.countdownSeparatorStyle === 'slash' ? '/' : ':'}
-                          </span>
-                        )}
-                      </React.Fragment>
-                    ))}
-                  </div>
-                )}
-
-                {/* Optional Countdown CTA */}
-                {content.showCountdownCta && content.countdownCtaText && !timeLeft.isExpired && (
-                  <div>
-                    {renderCtaButton(
-                      content.countdownCtaText,
-                      content.countdownCtaLink || '#',
-                      content.countdownCtaOpenInNewTab || false
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════
-            LOOK 4: MARQUEE TICKER
-           ══════════════════════════════════════════════════════ */}
-        {look === 'marquee' && (
-          <div
-            style={{
-              width: '100%',
-              overflow: 'hidden',
-              display: 'flex',
-              alignItems: 'center',
-              maskImage: 'linear-gradient(to right, transparent, black 2%, black 98%, transparent)',
-              WebkitMaskImage: 'linear-gradient(to right, transparent, black 2%, black 98%, transparent)',
-            }}
-          >
-            <style>{`
-              @keyframes abMarqueeScrollLeft {
-                0% { transform: translate3d(0, 0, 0); }
-                100% { transform: translate3d(-50%, 0, 0); }
-              }
-              @keyframes abMarqueeScrollRight {
-                0% { transform: translate3d(-50%, 0, 0); }
-                100% { transform: translate3d(0, 0, 0); }
-              }
-            `}</style>
-            {behavior.marqueeReducedMotion === 'static' ? (
-              // Static display for reduced motion
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: `${design.messageSpacing || 24}px`,
-                  width: '100%',
-                  overflowX: 'auto',
-                  padding: '0 8px',
-                }}
-              >
-                {(content.marqueeItems || []).map((item, idx) => (
-                  <div key={item.id || idx} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
-                    {item.badge && (
-                      <span style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', backgroundColor: design.accentColor || '#2563eb', color: '#ffffff', padding: '1px 5px', borderRadius: '3px' }}>
-                        {item.badge}
-                      </span>
-                    )}
-                    <span>{item.text}</span>
-                    {idx < (content.marqueeItems || []).length - 1 && renderMarqueeSeparator()}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              // Animated seamless marquee
-              <div
-                className={styles.marqueeTrack}
-                style={{
-                  display: 'flex',
-                  width: 'max-content',
-                  willChange: 'transform',
-                  animation: `${marqueeReverse ? 'abMarqueeScrollRight' : 'abMarqueeScrollLeft'} ${marqueeDuration} linear infinite`,
-                  animationPlayState: (!isEditorInteractive && behavior.marqueePauseOnHover && isPaused) || isReducedMotionActive ? 'paused' : 'running',
-                }}
-              >
-                {(() => {
-                  const rawItems = (content.marqueeItems && content.marqueeItems.length > 0)
-                    ? content.marqueeItems
-                    : [
-                        { id: 'm-1', text: content.message || 'Free worldwide shipping on orders over $50', badge: 'SALE' },
-                        { id: 'm-2', text: '⚡ Exclusive seasonal promotions and discounts', badge: 'HOT' },
-                      ];
-                  const half = rawItems.length < 3 ? [...rawItems, ...rawItems] : rawItems;
-                  const loopItems = [...half, ...half];
-
-                  return loopItems.map((item, idx) => (
-                    <div
-                      key={`${item.id || idx}-${idx}`}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: `0 ${Math.max(12, Math.floor((design.messageSpacing || 32) / 2))}px`,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {item.badge && (
-                        <span
-                          style={{
-                            fontSize: '9px',
-                            fontWeight: 800,
-                            textTransform: 'uppercase',
-                            backgroundColor: design.accentColor || '#f59e0b',
-                            color: '#000000',
-                            padding: '1px 5px',
-                            borderRadius: '3px',
-                            lineHeight: 1.2,
-                          }}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-
-                      {item.icon && renderIcon(item.icon, design.iconSize || 13, design.accentColor)}
-
-                      {item.link ? (
-                        <a
-                          href={item.link}
-                          onClick={handleLinkClick}
-                          style={{
-                            color: 'inherit',
-                            textDecoration: 'none',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <span>{item.text}</span>
-                        </a>
-                      ) : (
-                        <span>{item.text}</span>
-                      )}
-
-                      {item.ctaText && (
-                        <span
-                          onClick={handleLinkClick}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '3px',
-                            fontWeight: 700,
-                            color: design.accentColor || '#f59e0b',
-                            textDecoration: 'underline',
-                            cursor: 'pointer',
-                            fontSize: '11px',
-                            marginLeft: '2px',
-                          }}
-                        >
-                          {item.ctaText} <ArrowRight size={11} />
-                        </span>
-                      )}
-
-                      {renderMarqueeSeparator()}
-                    </div>
-                  ));
-                })()}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════
-            LOOK 5: SLIDE MESSAGES
-           ══════════════════════════════════════════════════════ */}
-        {look === 'slider' && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '12px',
-              width: '100%',
-              maxWidth: '1200px',
-              position: 'relative',
-            }}
-          >
-            {/* Left arrow */}
-            {slides.length > 1 && (behavior.slideNavigation === 'arrows' || behavior.slideNavigation === 'both') && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setCurrentSlideIndex((prev) => (prev - 1 + slides.length) % slides.length);
-                }}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: design.slideNavColor || design.textColor || '#ffffff',
-                  opacity: 0.75,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '4px',
-                  borderRadius: '4px',
-                  transition: 'opacity 0.15s ease',
-                }}
-                aria-label="Previous announcement"
-              >
-                <ChevronLeft size={16} />
-              </button>
-            )}
-
-            {/* Slide active content with transition */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: design.slideAlignment === 'left' ? 'flex-start' : design.slideAlignment === 'right' ? 'flex-end' : 'center',
-                gap: '8px',
-                textAlign: design.slideAlignment || 'center',
-                transition: behavior.slideTransition === 'fade' ? 'opacity 0.3s ease' : 'transform 0.3s ease',
+      {showDots && (
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '5px', paddingBottom: '5px' }}>
+          {messages.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-label={`Slide ${i + 1}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveIdx(i);
               }}
-            >
-              {slides[currentSlideIndex]?.badge && (
-                <span
-                  style={{
-                    fontSize: '9px',
-                    fontWeight: 800,
-                    textTransform: 'uppercase',
-                    backgroundColor: design.accentColor || '#ffffff',
-                    color: design.bgColor || '#0f766e',
-                    padding: '1px 6px',
-                    borderRadius: '4px',
-                  }}
-                >
-                  {slides[currentSlideIndex].badge}
-                </span>
-              )}
-
-              {slides[currentSlideIndex]?.icon &&
-                renderIcon(slides[currentSlideIndex].icon, design.iconSize || 14, design.accentColor)}
-
-              <span style={{ fontWeight: 500 }}>
-                {slides[currentSlideIndex]?.text || 'Announcing our new seasonal collection'}
-              </span>
-
-              {slides[currentSlideIndex]?.ctaText && (
-                <div>
-                  {renderCtaButton(
-                    slides[currentSlideIndex].ctaText!,
-                    slides[currentSlideIndex].ctaLink || '#',
-                    false,
-                    true
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Right arrow */}
-            {slides.length > 1 && (behavior.slideNavigation === 'arrows' || behavior.slideNavigation === 'both') && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setCurrentSlideIndex((prev) => (prev + 1) % slides.length);
-                }}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: design.slideNavColor || design.textColor || '#ffffff',
-                  opacity: 0.75,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '4px',
-                  borderRadius: '4px',
-                  transition: 'opacity 0.15s ease',
-                }}
-                aria-label="Next announcement"
-              >
-                <ChevronRight size={16} />
-              </button>
-            )}
-
-            {/* Dot indicators */}
-            {slides.length > 1 && (behavior.slideNavigation === 'dots' || behavior.slideNavigation === 'both') && (
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  marginLeft: '8px',
-                }}
-              >
-                {slides.map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setCurrentSlideIndex(i);
-                    }}
-                    style={{
-                      width: currentSlideIndex === i ? '12px' : '5px',
-                      height: '5px',
-                      borderRadius: '3px',
-                      backgroundColor: currentSlideIndex === i ? (design.accentColor || '#ffffff') : (design.slideNavColor || 'rgba(255,255,255,0.4)'),
-                      border: 'none',
-                      padding: 0,
-                      cursor: 'pointer',
-                      transition: 'all 0.2s ease',
-                    }}
-                    aria-label={`Go to slide ${i + 1}`}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Dismiss button */}
-      {behavior.dismissible && (
-        <button
-          type="button"
-          onClick={handleDismiss}
-          style={{
-            position: 'absolute',
-            right: '12px',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            background: 'transparent',
-            border: 'none',
-            color: design.textColor || '#ffffff',
-            opacity: 0.65,
-            cursor: 'pointer',
-            padding: '4px',
-            display: 'flex',
-            alignItems: 'center',
-            borderRadius: '4px',
-            zIndex: 10,
-          }}
-          title="Dismiss Announcement"
-          aria-label="Dismiss Announcement"
-        >
-          <X size={14} />
-        </button>
-      )}
-
-      {/* Editor Link Notice Toast */}
-      {linkToast && (
-        <div
-          style={{
-            position: 'absolute',
-            bottom: '-32px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            backgroundColor: '#0f172a',
-            color: '#ffffff',
-            padding: '4px 12px',
-            borderRadius: '6px',
-            fontSize: '11px',
-            fontWeight: 600,
-            boxShadow: '0 4px 14px rgba(0,0,0,0.25)',
-            zIndex: 9999,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            whiteSpace: 'nowrap',
-            border: '1px solid rgba(255,255,255,0.15)',
-            pointerEvents: 'none',
-          }}
-        >
-          <Info size={12} color="#38bdf8" />
-          <span>{linkToast}</span>
+              style={{
+                width: i === safeIdx ? '14px' : '5px',
+                height: '5px',
+                padding: 0,
+                border: 'none',
+                borderRadius: '999px',
+                backgroundColor: 'currentColor',
+                opacity: i === safeIdx ? 0.95 : 0.35,
+                cursor: 'pointer',
+                transition: 'all 0.18s ease',
+              }}
+            />
+          ))}
         </div>
       )}
+      </div>
     </div>
   );
 };

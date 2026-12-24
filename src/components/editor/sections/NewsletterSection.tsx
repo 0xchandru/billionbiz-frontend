@@ -10,9 +10,9 @@ const NewsletterSection: React.FC<{ props: Record<string, any> }> = ({ props }) 
   const bgColor = props.bgColor || props.backgroundColor || 'var(--theme-bg-card, var(--theme-bg-surface, #f8fafc))';
   const headingColor = props.headingColor || 'var(--theme-text-heading, #0f172a)';
   const textColor = props.textColor || 'var(--theme-text-body, #334155)';
-  const inputBg = props.inputBg || 'var(--theme-background, #ffffff)';
-  const buttonBg = props.buttonBg || 'var(--theme-btn-primary-bg, var(--theme-brand-primary, #0f172a))';
-  const buttonColor = props.buttonColor || 'var(--theme-btn-primary-text, #ffffff)';
+  const inputBg = props.inputBg;
+  const buttonBg = props.buttonBg;
+  const buttonColor = props.buttonColor;
 
   return (
     <section style={{
@@ -56,27 +56,19 @@ const NewsletterSection: React.FC<{ props: Record<string, any> }> = ({ props }) 
             placeholder="Enter your email address"
             style={{
               flex: 1,
-              padding: '14px 20px',
-              borderRadius: '8px',
-              border: '1px solid var(--theme-border-default, #cbd5e1)',
-              backgroundColor: inputBg,
-              color: textColor,
-              fontSize: '15px',
               outline: 'none',
-              fontFamily: 'inherit',
+              ...(inputBg ? { backgroundColor: inputBg } : {}),
             }}
           />
-          <button style={{
-            padding: '14px 28px',
-            backgroundColor: buttonBg,
-            color: buttonColor,
-            border: 'none',
-            borderRadius: 'var(--theme-btn-primary-radius, 8px)',
-            fontWeight: 600,
-            fontSize: '15px',
-            cursor: 'pointer',
-            whiteSpace: 'nowrap',
-          }}>
+          <button
+            type="button"
+            className="theme-btn-primary"
+            style={{
+              whiteSpace: 'nowrap',
+              ...(buttonBg ? { background: buttonBg } : {}),
+              ...(buttonColor ? { color: buttonColor } : {}),
+            }}
+          >
             {buttonText}
           </button>
         </div>

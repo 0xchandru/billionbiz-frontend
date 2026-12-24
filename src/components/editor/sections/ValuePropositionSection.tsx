@@ -85,6 +85,7 @@ const ValuePropositionSection: React.FC<{ props: Record<string, any> }> = ({ pro
             return (
               <div
                 key={idx}
+                className={layout === 'strip' ? undefined : 'bb-surface-card'}
                 style={{
                   display: 'flex',
                   flexDirection: layout === 'strip' ? 'row' : 'column',

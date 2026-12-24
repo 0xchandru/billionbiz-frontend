@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  ArrowLeft, Undo, Redo, Monitor, Tablet, Smartphone, Columns,
+  ArrowLeft, LogOut, Undo, Redo, Monitor, Tablet, Smartphone, Columns,
   Sparkles, Save, ExternalLink, UploadCloud, ChevronDown,
   CheckCircle2, Palette, Settings, Store, History,
   Maximize2, Minimize2, Library, LayoutTemplate
@@ -28,6 +28,7 @@ import { AuditButton } from './topbar/AuditButton';
 import { VersionCompareModal } from './engine/VersionCompareModal';
 import { usePdpStore } from './pdp/pdpStore';
 import { StoreTemplatesGallery } from './templates/StoreTemplatesGallery';
+import { ExitEditorConfirmModal } from './ui/ExitEditorConfirmModal';
 import styles from './topbar/topbar.module.css';
 
 const PdpTopbarProductSelector: React.FC = () => {
@@ -105,6 +106,7 @@ export const EditorTopBar: React.FC = () => {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isVersionCompareOpen, setIsVersionCompareOpen] = useState(false);
   const [isTemplatesModalOpen, setIsTemplatesModalOpen] = useState(false);
+  const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const activePage = pages.find((p) => p.id === selectedPageId) || pages[0];
@@ -469,14 +471,20 @@ export const EditorTopBar: React.FC = () => {
                   useLandingEditorStore.getState().navigateToPagesList();
                   navigate('/editor/pages');
                 } else {
-                  navigate('/pages');
+                  setIsExitConfirmOpen(true);
                 }
               }}
-              title={isPageEditor ? "Back to All Pages" : "Back to Dashboard"}
-              aria-label={isPageEditor ? "Back to all pages" : "Back to dashboard"}
+              title={isPageEditor ? "Back to All Pages" : "Exit Editor"}
+              aria-label={isPageEditor ? "Back to all pages" : "Exit editor"}
             >
-              <ArrowLeft size={15} />
-              {isPageEditor && <span>All Pages</span>}
+              {isPageEditor ? (
+                <>
+                  <ArrowLeft size={15} />
+                  <span>All Pages</span>
+                </>
+              ) : (
+                <LogOut size={15} style={{ transform: 'rotate(180deg)' }} />
+              )}
             </button>
 
             {isPagesList && (
@@ -858,6 +866,22 @@ export const EditorTopBar: React.FC = () => {
             />
           </div>
         </div>
+      )}
+
+      {isExitConfirmOpen && (
+        <ExitEditorConfirmModal
+          hasUnsavedChanges={hasUnsavedChanges}
+          onCancel={() => setIsExitConfirmOpen(false)}
+          onSaveAndExit={() => {
+            handleSave();
+            setIsExitConfirmOpen(false);
+            navigate('/pages');
+          }}
+          onConfirm={() => {
+            setIsExitConfirmOpen(false);
+            navigate('/pages');
+          }}
+        />
       )}
 
       {/* Toast Feedback Notification */}

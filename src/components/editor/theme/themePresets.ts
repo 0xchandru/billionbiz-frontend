@@ -116,6 +116,18 @@ export interface ThemeButtonVariantStyle {
   borderWidth?: number;
   borderStyle?: 'solid' | 'dashed' | 'dotted' | 'none';
   borderColor?: string;
+  bgType?: 'solid' | 'gradient' | 'image';
+  bgGradient?: string;
+  bgGradientFrom?: string;
+  bgGradientTo?: string;
+  bgGradientAngle?: number;
+  bgImage?: string;
+  bgSize?: 'cover' | 'contain' | 'auto';
+  bgPosition?: string;
+  bgRepeat?: 'no-repeat' | 'repeat';
+  bgOverlayColor?: string;
+  bgOverlayOpacity?: number;
+  surfaceMode?: 'filled' | 'outline' | 'soft' | 'ghost';
   hoverBg?: string;
   hoverText?: string;
   hoverBorder?: string;
@@ -126,11 +138,247 @@ export interface ThemeButtonVariantStyle {
   customWidth?: number;
   paddingX?: number;
   paddingY?: number;
+  minHeight?: number;
+  iconGap?: number;
   fontSize?: number;
   letterSpacing?: number;
   textTransform?: 'none' | 'uppercase' | 'capitalize';
   shadow?: 'none' | 'sm' | 'md' | 'lg';
   hoverOpacity?: number;
+  pressedScale?: number;
+  focusRingColor?: string;
+}
+
+/** Shared single-source-of-truth helper for resolving button solid / gradient / image background CSS. */
+export function buildButtonBgCss(
+  variant: Partial<ThemeButtonVariantStyle> | undefined,
+  fallbackSolidBg: string,
+  fallbackGradTo = '#1d4ed8',
+): {
+  backgroundColor: string;
+  backgroundImage: string;
+  backgroundSize: string;
+  backgroundPosition: string;
+  backgroundRepeat: string;
+  hasCustomMedia: boolean;
+} {
+  const bgType = variant?.bgType || 'solid';
+  if (bgType === 'gradient') {
+    const raw = String(variant?.bgGradient || '')
+      .trim()
+      .replace(/^background(-image)?\s*:\s*/i, '')
+      .replace(/;\s*$/, '')
+      .trim();
+    const grad =
+      raw ||
+      `linear-gradient(${variant?.bgGradientAngle ?? 90}deg, ${variant?.bgGradientFrom || fallbackSolidBg}, ${variant?.bgGradientTo || fallbackGradTo})`;
+    return {
+      backgroundColor: fallbackSolidBg,
+      backgroundImage: grad,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      backgroundRepeat: 'no-repeat',
+      hasCustomMedia: true,
+    };
+  }
+  if (bgType === 'image' && variant?.bgImage) {
+    const opacity = Math.max(0, Math.min(90, Number(variant.bgOverlayOpacity ?? 35))) / 100;
+    const overlayHex = variant.bgOverlayColor || '#0f172a';
+    const imgUrl = `url("${variant.bgImage}")`;
+    const layered =
+      opacity > 0
+        ? `linear-gradient(color-mix(in srgb, ${overlayHex} ${Math.round(opacity * 100)}%, transparent), color-mix(in srgb, ${overlayHex} ${Math.round(opacity * 100)}%, transparent)), ${imgUrl}`
+        : imgUrl;
+    return {
+      backgroundColor: fallbackSolidBg,
+      backgroundImage: layered,
+      backgroundSize: variant.bgSize || 'cover',
+      backgroundPosition: variant.bgPosition || 'center',
+      backgroundRepeat: variant.bgRepeat || 'no-repeat',
+      hasCustomMedia: true,
+    };
+  }
+  return {
+    backgroundColor: fallbackSolidBg,
+    backgroundImage: 'none',
+    backgroundSize: 'auto',
+    backgroundPosition: 'center',
+    backgroundRepeat: 'no-repeat',
+    hasCustomMedia: false,
+  };
+}
+
+export interface ResolvedButtonVariantTokens {
+  surfaceMode: 'filled' | 'outline' | 'soft' | 'ghost';
+  baseBg: string;
+  bg: string;
+  text: string;
+  border: string;
+  borderRadius: string;
+  fontWeight: number;
+  bgMedia: ReturnType<typeof buildButtonBgCss>;
+  sizePreset: 'compact' | 'default' | 'large' | 'custom';
+  widthMode: 'default' | 'full' | 'custom';
+  maxWidth: number;
+  customWidth: number;
+  paddingX: number;
+  paddingY: number;
+  minHeight: number;
+  iconGap: number;
+  fontSize: number;
+  letterSpacing: number;
+  textTransform: 'none' | 'uppercase' | 'capitalize';
+  shadow: 'none' | 'sm' | 'md' | 'lg';
+  shadowCss: string;
+  hoverEffect: ButtonHoverEffect;
+  hoverBg: string;
+  hoverText: string;
+  hoverBorder: string;
+  hoverOpacity: number;
+  hoverShadowCss: string;
+  pressedScale: number;
+  focusRingColor: string;
+}
+
+const getStaticButtonShadowCss = (mode: 'none' | 'sm' | 'md' | 'lg'): string =>
+  mode === 'sm'
+    ? '0 2px 6px rgba(15, 23, 42, 0.08)'
+    : mode === 'md'
+      ? '0 6px 14px rgba(15, 23, 42, 0.12)'
+      : mode === 'lg'
+        ? '0 12px 24px rgba(15, 23, 42, 0.18)'
+        : 'none';
+
+/**
+ * Strictly isolated per-variant button resolver.
+ * Never leaks Primary edits into Secondary/Ghost or vice versa.
+ */
+export function resolveButtonVariantTokens(
+  variantKey: 'primary' | 'secondary' | 'ghost',
+  buttons: Partial<ThemeButtons> | undefined,
+  palette: Partial<ThemeColorPalette> | undefined,
+  typoButton?: { fontSize?: number; letterSpacing?: number },
+): ResolvedButtonVariantTokens {
+  const brandPrimary = palette?.brand?.primary || '#000000';
+  const brandSecondary = palette?.brand?.secondary || '#1d4ed8';
+  const textHeading = palette?.text?.heading || '#0f172a';
+  const textInverse = palette?.text?.inverse || '#ffffff';
+  const bgSurface = palette?.background?.surface || '#f4f4f5';
+  const borderDefault = palette?.border?.border || '#cbd5e1';
+
+  const staticDefaults =
+    variantKey === 'primary'
+      ? {
+          surfaceMode: (buttons?.style || 'filled') as 'filled' | 'outline' | 'soft' | 'ghost',
+          bg: brandPrimary,
+          text: textInverse,
+          border: `1px solid ${brandPrimary}`,
+          hoverBg: brandSecondary,
+          hoverText: textInverse,
+          hoverBorder: 'transparent',
+          hoverEffect: 'lift' as ButtonHoverEffect,
+        }
+      : variantKey === 'secondary'
+        ? {
+            surfaceMode: 'filled' as const,
+            bg: '#ffffff',
+            text: textHeading,
+            border: `1px solid ${borderDefault}`,
+            hoverBg: bgSurface,
+            hoverText: textHeading,
+            hoverBorder: borderDefault,
+            hoverEffect: 'none' as ButtonHoverEffect,
+          }
+        : {
+            surfaceMode: 'ghost' as const,
+            bg: 'transparent',
+            text: brandPrimary,
+            border: '1px solid transparent',
+            hoverBg: bgSurface,
+            hoverText: textHeading,
+            hoverBorder: 'transparent',
+            hoverEffect: 'scale' as ButtonHoverEffect,
+          };
+
+  const raw: Partial<ThemeButtonVariantStyle> = (variantKey === 'ghost' ? buttons?.ghost : buttons?.[variantKey]) || {};
+  const surfaceMode =
+    raw.surfaceMode ||
+    (variantKey === 'primary' ? buttons?.style || 'filled' : variantKey === 'ghost' ? 'ghost' : 'filled');
+
+  const rawBg = !raw.bg || raw.bg === 'inherit' ? staticDefaults.bg : raw.bg;
+  const rawText = !raw.text || raw.text === 'inherit' ? staticDefaults.text : raw.text;
+  const bgMedia = buildButtonBgCss(raw, rawBg, brandSecondary);
+
+  const isOutlineSurface = !bgMedia.hasCustomMedia && surfaceMode === 'outline';
+  const isGhostSurface = !bgMedia.hasCustomMedia && surfaceMode === 'ghost';
+  const isSoftSurface = !bgMedia.hasCustomMedia && surfaceMode === 'soft';
+
+  const bg = isOutlineSurface || isGhostSurface
+    ? 'transparent'
+    : isSoftSurface
+      ? `color-mix(in srgb, ${rawBg} 14%, transparent)`
+      : rawBg;
+
+  const text = isOutlineSurface || isGhostSurface || isSoftSurface
+    ? (rawBg === 'transparent' ? rawText : rawBg)
+    : rawText;
+
+  const border = bgMedia.hasCustomMedia
+    ? (raw.border || '1px solid transparent')
+    : isGhostSurface
+      ? '1px solid transparent'
+      : isOutlineSurface
+        ? (raw.border && raw.border !== 'none' && !raw.border.includes('transparent')
+            ? raw.border
+            : `1px solid ${rawBg === 'transparent' ? rawText : rawBg}`)
+        : (raw.border || staticDefaults.border);
+
+  const shadow = raw.shadow ?? 'none';
+  const shadowCss = getStaticButtonShadowCss(shadow);
+  const hoverEffect = raw.hoverEffect ?? staticDefaults.hoverEffect;
+  const hoverBaseColor = rawBg === 'transparent' ? rawText : rawBg;
+  const hoverShadowCss =
+    hoverEffect === 'glow'
+      ? `0 0 0 4px color-mix(in srgb, ${hoverBaseColor} 26%, transparent)`
+      : hoverEffect === 'shadow-pop'
+        ? `4px 4px 0px ${textHeading}`
+        : hoverEffect === 'lift'
+          ? '0 8px 18px rgba(15, 23, 42, 0.14)'
+          : shadowCss;
+
+  return {
+    surfaceMode,
+    baseBg: rawBg,
+    bg,
+    text,
+    border,
+    borderRadius: raw.borderRadius || '8px',
+    fontWeight: raw.fontWeight ?? 600,
+    bgMedia,
+    sizePreset: raw.sizePreset ?? 'default',
+    widthMode: raw.widthMode ?? 'default',
+    maxWidth: raw.maxWidth ?? 420,
+    customWidth: raw.customWidth ?? 220,
+    paddingX: raw.paddingX ?? 22,
+    paddingY: raw.paddingY ?? 12,
+    minHeight: raw.minHeight ?? 0,
+    iconGap: raw.iconGap ?? 8,
+    fontSize: raw.fontSize ?? typoButton?.fontSize ?? 14,
+    letterSpacing: raw.letterSpacing ?? typoButton?.letterSpacing ?? 0.2,
+    textTransform: raw.textTransform ?? 'none',
+    shadow,
+    shadowCss,
+    hoverEffect,
+    hoverBg: raw.hoverBg || staticDefaults.hoverBg,
+    hoverText: raw.hoverText || (isOutlineSurface || isGhostSurface || isSoftSurface ? text : staticDefaults.hoverText),
+    hoverBorder: raw.hoverBorder && raw.hoverBorder !== 'transparent'
+      ? `1px solid ${raw.hoverBorder}`
+      : (isGhostSurface ? '1px solid transparent' : border),
+    hoverOpacity: raw.hoverOpacity ?? 0.94,
+    hoverShadowCss,
+    pressedScale: raw.pressedScale ?? 0.98,
+    focusRingColor: raw.focusRingColor || (variantKey === 'primary' ? buttons?.states?.focusRingColor : undefined) || brandPrimary,
+  };
 }
 
 export interface ThemeInputsStyle {
@@ -185,9 +433,29 @@ export interface ThemeEffects {
   borderRadius: string;
   shadow: string;
   transition: string;
-  hoverBehavior: 'lift' | 'scale' | 'glow' | 'none';
-  animationStyle: 'smooth' | 'snappy' | 'fade' | 'none';
+  hoverBehavior: 'lift' | 'scale' | 'glow' | 'border' | 'none';
+  animationStyle: 'smooth' | 'snappy' | 'fade' | 'slide-up' | 'zoom' | 'none';
   animationSpeed: 'fast' | 'normal' | 'slow';
+  // Surface & Depth tokens
+  shadowPreset?: 'none' | 'sm' | 'md' | 'lg' | 'xl' | 'pop';
+  shadowIntensity?: number; // 0-100 (%)
+  cardBorderWidth?: number; // 0-4 (px)
+  cardBorderStyle?: 'none' | 'solid' | 'dashed';
+  cardBorderColor?: string; // empty string = inherit --theme-border-border
+  mediaRadius?: string; // CSS length e.g. '12px'
+  badgeRadius?: string; // CSS length e.g. '9999px'
+  surfaceStyle?: 'solid' | 'elevated' | 'bordered' | 'glass';
+  glassBlur?: number; // 0-24 (px)
+  glassOpacity?: number; // 20-98 (%)
+  imageHoverEffect?: 'none' | 'zoom' | 'brighten' | 'lift';
+  imageOverlayOpacity?: number; // 0-40 (%)
+  // Motion & Scroll Reveal tokens
+  scrollRevealStyle?: 'none' | 'fade' | 'slide-up' | 'zoom' | 'blur-in';
+  scrollRevealDuration?: number; // 200-1000 (ms)
+  scrollRevealDistance?: number; // 8-48 (px)
+  scrollRevealStagger?: number; // 0-160 (ms)
+  easingPreset?: 'smooth' | 'snappy' | 'ease-out' | 'spring';
+  respectReducedMotion?: boolean;
 }
 
 export interface GlobalThemeData {
